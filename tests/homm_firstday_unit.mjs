@@ -30,9 +30,51 @@ function runCmd(cmd, args) {
   return spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8' });
 }
 
+function isAllowedIndexHtmlDiff(diffOverride = null) {
+  const rawDiff = diffOverride !== null ? diffOverride : (runCmd('git', ['diff', '--unified=0', '--', 'index.html']).stdout || '');
+  const diffLines = rawDiff
+    .split(/\r?\n/)
+    .filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---'));
+  if (diffLines.length === 0) return true;
+  const remaining = diffLines.slice();
+  if (remaining.length >= 2) {
+    const rmIdx = remaining.findIndex(l => l.startsWith('-') && l.includes('<meta name="viewport"') && !l.includes('viewport-fit=cover'));
+    if (rmIdx >= 0) {
+      const expectedAdd = remaining[rmIdx].replace(/^-/, '+').replace('">', ', viewport-fit=cover">');
+      const addIdx = remaining.indexOf(expectedAdd);
+      if (addIdx >= 0 && addIdx !== rmIdx) {
+        remaining.splice(Math.max(rmIdx, addIdx), 1);
+        remaining.splice(Math.min(rmIdx, addIdx), 1);
+      }
+    }
+  }
+  if (remaining.length === 0) return true;
+  const expectedP11 = [
+    '-<meta property="og:image" content="docs/title.png">',
+    '+<meta property="og:type" content="website">',
+    '+<meta property="og:url" content="https://h3.idiotfan.wang/">',
+    '+<meta property="og:image" content="https://h3.idiotfan.wang/docs/title.png">',
+    '+<meta name="twitter:card" content="summary_large_image">',
+  ];
+  const p11Idx = remaining.findIndex((_, i) =>
+    i + expectedP11.length <= remaining.length &&
+    expectedP11.every((exp, k) => remaining[i + k] === exp)
+  );
+  if (p11Idx >= 0) remaining.splice(p11Idx, expectedP11.length);
+  if (remaining.length === 0) return true;
+  const expectedP25 = [
+    '-<link href="https://fonts.loli.net/css2?family=Ma+Shan+Zheng&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">',
+    '+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>',
+    '+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>',
+    '+<link href="https://fonts.loli.net/css2?family=Ma+Shan+Zheng&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media=\'all\'">',
+    '+<noscript><link href="https://fonts.loli.net/css2?family=Ma+Shan+Zheng&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet"></noscript>',
+  ];
+  return remaining.length === expectedP25.length && remaining.every((l, i) => l === expectedP25[i]);
+}
+
 // ---------- (a) Syntax & hygiene ----------
 console.log('\n=== (a) Syntax, Hygiene & Frozen Files ===');
-for (const f of ['js/main.js', 'js/ui.js', 'js/i18n.js', 'tests/homm_firstday.mjs', 'tests/homm_firstday_unit.mjs']) {
+for (const f of ['js/main.js', 'js/ui.js', 'js/i18n.js', 'js/achievements.js', 'tests/balance_sim.mjs', 'tests/homm_firstday.mjs', 'tests/homm_firstday_unit.mjs']) {
   const r = runCmd(process.execPath, ['--check', f]);
   check('hygiene', `node --check ${f}`, r.status === 0, (r.stderr || '').trim());
 }
@@ -43,8 +85,8 @@ const artDiff = runCmd('git', ['diff', '--exit-code', '--', 'art/export/']);
 check('hygiene', 'art/export/ untouched', artDiff.status === 0);
 
 const allowedDirty = new Set([
-  'js/main.js', 'js/ui.js', 'js/i18n.js', 'index.html', 'css/style.css', 'README.md',
-  'tests/homm_firstday.mjs', 'tests/homm_firstday_unit.mjs',
+  'js/main.js', 'js/ui.js', 'js/i18n.js', 'js/achievements.js', 'index.html', 'css/style.css', 'README.md',
+  'tests/homm_firstday.mjs', 'tests/homm_firstday_unit.mjs', 'tests/balance_sim.mjs',
   'tests/homm_e2e10_steam.mjs', 'tests/homm_capture_all.mjs',
   'tests/homm_e2e3.mjs', 'tests/homm_e2e5.mjs', 'tests/homm_responsive_audit.mjs',
   'scripts/deploy.sh', // Roro 2027-01-02 ssh -F 发布通道修复，有意改动
@@ -573,7 +615,11 @@ if (previewMatch) {
 }
 
 // Behavioral test of REAL UI.prototype.updatePrimaryAction
-const { UI } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+const {
+  UI, effectiveUnitCostFor, getHeroSpecialtyInfo, getClassBuildPriority,
+  getQueueItemMeta, normalizeBuildQueue, resolveBuildQueueAddition,
+  removeFromBuildQueue, getBuildQueueHeadInfo, planSmartReinforce,
+} = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
 const paBtn = makeMockEl('btn-primary-action', { classes: ['btn-gold', 'btn-primary-action', 'hidden'] });
 const endBtn2 = makeMockEl('btn-endturn', { classes: ['btn-gold', 'map-only'] });
 mockElements.set('btn-primary-action', paBtn);
@@ -587,13 +633,18 @@ fakeUi.updatePrimaryAction({ kind: 'fight', target: { x: 9, y: 35 }, cost: 4.5, 
 check('logic', 'updatePrimaryAction(fight): #btn-primary-action is sole primary', !paBtn.classList.contains('hidden') && paBtn.classList.contains('btn-primary') && paBtn.classList.contains('is-primary') && !endBtn2.classList.contains('btn-primary') && !endBtn2.classList.contains('pulse-ready'));
 
 fakeUi.updatePrimaryAction({ kind: 'endTurn', incomeGold: 800, enabled: true });
-check('logic', 'updatePrimaryAction(endTurn): #btn-endturn is sole primary, #btn-primary-action quiet', endBtn2.classList.contains('btn-primary') && endBtn2.classList.contains('pulse-ready') && !paBtn.classList.contains('hidden') && !paBtn.classList.contains('btn-primary') && !paBtn.classList.contains('is-primary'));
+check('logic', 'updatePrimaryAction(endTurn): #btn-endturn is sole primary with income & #btn-primary-action hidden',
+  endBtn2.classList.contains('btn-primary') && endBtn2.classList.contains('pulse-ready') &&
+  endBtn2.classList.contains('has-endturn-income') && endBtn2.dataset.incomeGold === '800' &&
+  /class="et-main"/.test(endBtn2.innerHTML) && /class="et-income">\+800g<\/span>/.test(endBtn2.innerHTML) &&
+  paBtn.classList.contains('hidden') && !paBtn.classList.contains('btn-primary') && !paBtn.classList.contains('is-primary'),
+  endBtn2.innerHTML);
 
 fakeUi.updatePrimaryAction({ kind: 'fight', target: { x: 9, y: 35 }, cost: 4.5, enabled: false, targetName: 'Ghost' });
 const wasDisabled = paBtn.disabled === true && !!paBtn.getAttribute('aria-label');
 fakeUi.updatePrimaryAction(null);
-check('logic', 'updatePrimaryAction(null): both unemphasized, hidden, clears disabled & aria-label',
-  wasDisabled && paBtn.classList.contains('hidden') && !paBtn.classList.contains('btn-primary') && !endBtn2.classList.contains('btn-primary') && !endBtn2.classList.contains('pulse-ready') && paBtn.disabled === false && paBtn.getAttribute('aria-label') === null);
+check('logic', 'updatePrimaryAction(null): both unemphasized, hidden, clears disabled, aria-label & endturn income',
+  wasDisabled && paBtn.classList.contains('hidden') && !paBtn.classList.contains('btn-primary') && !endBtn2.classList.contains('btn-primary') && !endBtn2.classList.contains('pulse-ready') && !endBtn2.classList.contains('has-endturn-income') && endBtn2.dataset.incomeGold === undefined && paBtn.disabled === false && paBtn.getAttribute('aria-label') === null);
 
 // Wave 4 + Phase 3 behavioral test: setAutoBattleIndicator + setBattleEmphasis + setMode reset
 const bbTest = makeMockEl('battlebar');
@@ -707,10 +758,10 @@ check('logic', 'main.js guards photoMode in executePrimaryAction() and _gamepadC
 const clearedNullCount = (mainSrc.match(/_cachedPrimaryAction = null;/g) || []).length;
 check('logic', 'main.js clears _cachedPrimaryAction = null in returnToTitleScreen, startNewGame, continueGame, loadFromSlot',
   clearedNullCount >= 5 &&
-  /state\.mode = 'start';\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*state\._day2InvestHandled = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
-  /function startNewGame\(opts = null\)\s*\{\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*state\._day2InvestHandled = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
-  /function continueGame\(\)\s*\{\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
-  /_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;\s*\n\s*enterMap\(\);/.test(mainSrc),
+  /state\.mode = 'start';\s*\n(?:\s*modelRefresher\?\.onReturnToMap\?\.\(\);\s*\n)?\s*_day1DoubleHaulFired = false;\s*\n\s*state\.buildQueue = \[\];\s*\n\s*state\._day2InvestHandled = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /function startNewGame\(opts = null\)\s*\{\s*\n(?:\s*_skillChoiceSessionActive = false;\s*\n)?(?:\s*setBattleReportHighlight\(false\);\s*\n)?(?:\s*ui\.resetTopbarResourceBaseline\?\.\(\);\s*\n)?\s*_day1DoubleHaulFired = false;\s*\n\s*state\._day2InvestHandled = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /function continueGame\(\)\s*\{\s*\n(?:\s*setBattleReportHighlight\(false\);\s*\n)?(?:\s*ui\.resetTopbarResourceBaseline\?\.\(\);\s*\n)?\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;\s*\n(?:\s*_sharedMidgameObjective = undefined;\s*\n)?\s*enterMap\(\);/.test(mainSrc),
   `assignments=${clearedNullCount}`);
 check('logic', 'ui.js openAdventureSpells() gates activeHighlight on isAdvCastable(sp)',
   /const isAdvCastable = \(sp\) =>/.test(uiSrc) &&
@@ -1668,6 +1719,10 @@ console.log('\n=== (m) 35-Day Parity, Live State Machine & Wave 6a/6b Regression
     mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function summarizePathEnRouteLoot\(steps, opts = null\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function formatPathEnRouteHtml\(summary\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getExploreTargetBaseScore\(obj\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function findBestDay3Exploration\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
   ];
@@ -2043,6 +2098,10 @@ console.log('\n=== (o) Wave 9b Regressions & 40-Map Sanity Sweep ===');
     mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function summarizePathEnRouteLoot\(steps, opts = null\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function formatPathEnRouteHtml\(summary\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getExploreTargetBaseScore\(obj\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function findBestDay3Exploration\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
   ];
@@ -2661,6 +2720,10 @@ console.log('\n=== (t) Phase 2 Day 2 State Machine, Diplomacy Guard & Save/Load 
     mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function summarizePathEnRouteLoot\(steps, opts = null\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function formatPathEnRouteHtml\(summary\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getExploreTargetBaseScore\(obj\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function findBestDay3Exploration\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function executePrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
@@ -2758,14 +2821,14 @@ console.log('\n=== (t) Phase 2 Day 2 State Machine, Diplomacy Guard & Save/Load 
       const fn = new Function(
         'ui', 'state', '_townPrevMode', 'isRecommendedDay2Context', 'scheduleAutoSave',
         'syncMapSceneShadowPause', 'flashTownFade', 'stopCastleMusic', 'stopBgm', 'startBgm', 'startMapAmbience', 'minimap', 'markShadowDirty', 'performance',
-        'cancelPendingHoverRaycast', '_origUiCloseModal', 'controls', 'refreshUI', 'townScene', 'renderer',
+        'cancelPendingHoverRaycast', '_origUiCloseModal', 'controls', 'refreshUI', 'townScene', 'renderer', 'modelRefresher',
         `let _closingTown=false,_townDragActive=false,_townDragMoved=false,_townTouchMode=null,_townTouchDragged=false,_townPinchDist=0,_autoGraceUntil=0;\n${ctsSrc}\nreturn closeTownScreen;`
       );
       const prevFn = fn(
         { isTownOpen: () => true, isModalOpen: () => false, setTownHoverInfo: () => {}, setMode: () => {} },
         st, 'map', () => day2Ctx, (d) => autosaves.push(d),
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, null, () => {}, { now: () => 0 },
-        () => {}, () => {}, { enabled: false }, () => {}, null, { domElement: { style: {} } }
+        () => {}, () => {}, { enabled: false }, () => {}, null, { domElement: { style: {} } }, { onReturnToMap: () => {} }
       );
       prevFn({ restoreMode });
       return { handled: st._day2InvestHandled, autosaves };
@@ -2936,17 +2999,17 @@ console.log('\n=== (t) Phase 2 Day 2 State Machine, Diplomacy Guard & Save/Load 
     s.unlockedSpells = []; s.discoveredRegions = ['royal_heartland']; s.battleHistory = [];
     s.marketArtifacts = null; s.marketSold = {}; s._marketRerollDay = 0; s._summonWeek = 0;
     s._seenEvents = []; s.battlesWon = 1; s.totalKills = 14; s.won = false;
-    const bspFn = new Function('world', 'state', 'getDifficultyKey', `${bspSrc}\nreturn buildSavePayload;`)(m, s, () => 'normal');
+    const bspFn = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc}\nreturn buildSavePayload;`)(m, s, () => 'normal', normalizeBuildQueue);
     const payload = JSON.parse(JSON.stringify(bspFn()));
     const valFn = new Function('UNITS', 'MAP', `${valSrc}\nreturn validateSave;`)(UNITS, MAP);
     const valErr = valFn(payload);
     const applyState = (savedState) => {
       const target = { hero: {}, heroes: [], activeHeroIdx: 0 };
       const fn = new Function(
-        'state', 'setDifficulty', 'createBaseHero', 'TAVERN_HEROES', 'clamp',
+        'state', 'setDifficulty', 'createBaseHero', 'TAVERN_HEROES', 'clamp', 'TOWN_BUILDINGS', 'normalizeBuildQueue', '_enemySpawnStandby',
         `${apsSrc}\nreturn applySavedState;`
       );
-      fn(target, () => {}, () => ({ skills: {}, artifacts: [] }), [], (v, lo, hi) => Math.max(lo, Math.min(hi, v)))(savedState);
+      fn(target, () => {}, () => ({ skills: {}, artifacts: [] }), [], (v, lo, hi) => Math.max(lo, Math.min(hi, v)), TOWN_BUILDINGS, normalizeBuildQueue, new Set())(savedState);
       return target._day2InvestHandled;
     };
     const restTrue = applyState(payload.state);
@@ -3041,6 +3104,10 @@ console.log('\n=== (u) Phase 2 Non-Recommended Day 2 Isolation Sweep ===');
     mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function summarizePathEnRouteLoot\(steps, opts = null\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function formatPathEnRouteHtml\(summary\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getExploreTargetBaseScore\(obj\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function findBestDay3Exploration\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
   ];
@@ -3732,6 +3799,14253 @@ console.log('\n=== (q) Phase 3 "战斗手感" (Astra 1-4 & UI/CSS/i18n Contracts
     const noHelpOld = !/Instant Quick Resolve|一键即时速战|<b>Q<\/b> 速战/.test(uiSrc);
     check('p3-i18n', 'zero dishonest immediately/立即接管/速战/Instant Quick copy in Phase 3 keys & UI help legends',
       badCopy.length === 0 && noHelpOld, badCopy.join(' | '));
+  }
+}
+
+// ---------- (r) Phase 4 "城镇决策简练": 7 Carbon Acceptance Criteria ----------
+console.log('\n=== (r) Phase 4 "城镇决策简练" (Specialty / Smart Reinforce / Build Queue / Noise / Bilingual) ===');
+{
+  const { MAP, UNITS, BARRACKS_COST, RECRUITABLE, RECRUITABLE2 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { TOWN_BUILDINGS, TAVERN_HEROES } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const armyPowFn = new Function('UNITS', `${mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0]}\nreturn armyPower;`)(UNITS);
+  const canAffordSrc = mainSrc.match(/function canAffordCost\(res, cost\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const canAffordCost = new Function(`${canAffordSrc}\nreturn canAffordCost;`)();
+  const kebabToCamel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+
+  const makeP4Container = (id) => {
+    let htmlStr = '';
+    const elsById = new Map();
+    const elList = [];
+    const el = makeMockEl(id);
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return htmlStr; },
+      set(v) {
+        htmlStr = String(v ?? '');
+        elsById.clear();
+        elList.length = 0;
+        const re = /<(button|input|div|span)\b([^>]*)>/gi;
+        let m;
+        while ((m = re.exec(htmlStr))) {
+          const tag = m[1].toUpperCase();
+          const raw = m[2];
+          const attrs = {};
+          for (const a of raw.matchAll(/([a-zA-Z0-9_-]+)(?:="([^"]*)")?/g)) {
+            attrs[a[1]] = a[2] === undefined ? '' : a[2];
+          }
+          const n = makeMockEl(attrs.id || '', { classes: (attrs.class || '').split(/\s+/).filter(Boolean) });
+          n.tagName = tag;
+          n.disabled = Object.prototype.hasOwnProperty.call(attrs, 'disabled');
+          for (const [k, val] of Object.entries(attrs)) {
+            n.setAttribute(k, val);
+            if (k.startsWith('data-')) n.dataset[kebabToCamel(k.slice(5))] = val;
+          }
+          elList.push(n);
+          if (attrs.id) elsById.set(attrs.id, n);
+        }
+      },
+    });
+    const matchSel = (n, sel) => {
+      const s = sel.trim();
+      if (s === 'button') return n.tagName === 'BUTTON';
+      if (s.startsWith('#')) return n.id === s.slice(1).split(/[\s[:.]/)[0];
+      if (s === '.tab-btn' || s === '.tab-btn[data-tab]') return n.classList.contains('tab-btn') && n.getAttribute('data-tab') !== null;
+      if (s === '.tab-btn.active') return n.classList.contains('tab-btn') && n.classList.contains('active');
+      if (s === 'button[data-build]') return n.tagName === 'BUTTON' && n.getAttribute('data-build') !== null;
+      if (s === 'button[data-invest-barracks]') return n.tagName === 'BUTTON' && n.getAttribute('data-invest-barracks') !== null;
+      if (s === 'button[data-hire]') return n.tagName === 'BUTTON' && n.getAttribute('data-hire') !== null;
+      if (s === 'input[data-qty-slider]') return n.tagName === 'INPUT' && n.getAttribute('data-qty-slider') !== null;
+      if (s === '.town-army-slot') return n.classList.contains('town-army-slot');
+      if (s === '.town-cam-btn' || s === '[data-cam-preset]') return n.getAttribute('data-cam-preset') !== null;
+      if (s === '.castle-unit-card') return n.classList.contains('castle-unit-card');
+      if (s === '.castle-bld-card') return n.classList.contains('castle-bld-card');
+      const attrM = s.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\](?::not\(\[disabled\]\))?$/);
+      if (attrM) {
+        if (s.includes(':not([disabled])') && n.disabled) return false;
+        const av = n.getAttribute(attrM[1]);
+        return attrM[2] === undefined ? av !== null : av === attrM[2];
+      }
+      if (s.startsWith('.')) return n.classList.contains(s.slice(1));
+      return false;
+    };
+    el.querySelector = (sel) => {
+      if (sel.startsWith('#')) {
+        const idPart = sel.slice(1).split(/[\s[:.]/)[0];
+        const b = elsById.get(idPart) || null;
+        if (!b) return null;
+        if (sel.includes(':not([disabled])') && b.disabled) return null;
+        return b;
+      }
+      return elList.find(n => matchSel(n, sel)) || null;
+    };
+    el.querySelectorAll = (sel) => {
+      const parts = sel.split(',').map(x => x.trim()).filter(Boolean);
+      return elList.filter(n => parts.some(p => matchSel(n, p)));
+    };
+    el.getButton = (bid) => elsById.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+
+  const openP4Town = (st, { lang = 'zh', castleTheme = 'royal', activeCastleIdx = 0 } = {}) => {
+    i18n.setLang(lang);
+    const ts = makeMockEl('town-screen', { classes: ['hidden'] });
+    const townHeader = makeP4Container('town-header');
+    const townBpPanel = makeP4Container('town-bp-panel');
+    const townDrawer = makeP4Container('town-drawer');
+    const townDock = makeP4Container('town-dock');
+    const townQuickPills = makeP4Container('town-quick-pills');
+    const cs = [townHeader, townBpPanel, townDrawer, townDock, townQuickPills];
+    const toasts = [];
+    const origGetById = globalThis.document.getElementById;
+    ts.querySelector = (sel) => { for (const c of cs) { const r = c.querySelector(sel); if (r) return r; } return null; };
+    ts.querySelectorAll = (sel) => cs.flatMap(c => c.querySelectorAll(sel));
+    ts.contains = () => false;
+    globalThis.document.getElementById = (id) => {
+      for (const c of cs) { const b = c.getButton(id); if (b) return b; }
+      return origGetById(id);
+    };
+    const u = Object.create(UI.prototype);
+    u.els = {
+      townScreen: ts, townBpPanel, townDrawer, townDock, townHeader, townQuickPills,
+      townHotkeyStrip: makeMockEl('town-hotkey-strip'), townShowcaseExit: makeMockEl('town-showcase-exit'),
+      townWhisper: makeMockEl('town-whisper'), modal: makeMockEl('modal', { classes: ['hidden'] }),
+      modalBox: makeMockEl('modal-box'), toasts: { querySelectorAll: () => [] }, labels: null, floaters: null,
+    };
+    u.hideTooltip = () => {}; u.stopConfetti = () => {}; u.clearStackHoverPreview = () => {};
+    u.hideRegionDiscovery = () => {}; u.hideWeekBanner = () => {}; u.setTownHoverInfo = () => {};
+    u.showTownBuildBanner = () => {}; u.attachTooltips = () => {};
+    u.toast = (msg, kind = 'info') => { toasts.push({ msg: String(msg), kind }); };
+    u.isTownOpen = () => !ts.classList.contains('hidden');
+    const castles = castleTheme === 'dread'
+      ? [{ id: 'capital', name: 'Emerald Royal Capital', theme: 'royal', captured: false }, { id: 'dread_1', name: 'Liberated Dread Keep', theme: 'dread', captured: true }]
+      : [{ id: 'capital', name: 'Emerald Royal Capital', theme: 'royal', captured: false }];
+    u.openCastle(st, () => {}, { castleTheme, activeCastleIdx: castleTheme === 'dread' ? 1 : activeCastleIdx, castles });
+    const fullHtml = () => cs.map(c => c.getRawHtml()).join('\n');
+    const clickTab = (tab) => {
+      const btn = cs.flatMap(c => c.querySelectorAll('.tab-btn[data-tab]')).find(b => b.getAttribute('data-tab') === tab);
+      btn?.onclick?.();
+      return !!btn;
+    };
+    const getEnabledPrimaries = () => cs.flatMap(c => c.querySelectorAll('button')).filter(b => b.classList.contains('btn-primary') && !b.disabled);
+    const cleanup = () => { globalThis.document.getElementById = origGetById; };
+    return { ts, townHeader, townDrawer, townDock, townQuickPills, toasts, fullHtml, clickTab, getEnabledPrimaries, cleanup };
+  };
+
+  const mkP4Hero = (overrides = {}) => ({
+    id: 'h0', name: 'Roland', classId: 'paladin', level: 3, atk: 2, def: 2, mp: 10, mpMax: 10,
+    army: [{ type: 'pikeman', count: 10 }, { type: 'archer', count: 8 }],
+    skills: {}, artifacts: [],
+    ...overrides,
+  });
+  const mkP4State = (overrides = {}) => ({
+    day: 3, res: { gold: 5000, wood: 20, ore: 20 }, mines: { gold: 1, sawmill: 1, ore: 1 },
+    buildings: { tavern: true }, barracksUpgraded: false, buildQueue: [], capturedCastles: 0, garrison: [],
+    hero: mkP4Hero(), heroes: [], activeHeroIdx: 0,
+    ...overrides,
+  });
+
+  // (1) Day 2 coexistence sanity: queue=[] leaves #btn-recruit-all as sole primary & exact Day 2 math intact (paired with sections s/v)
+  {
+    const st = {
+      day: 2, res: { gold: 4530, wood: 15, ore: 15 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+      buildings: { city_hall: true }, barracksUpgraded: false, buildQueue: [], capturedCastles: 0, garrison: [],
+      hero: mkP4Hero({ army: [{ type: 'pikeman', count: 25 }, { type: 'archer', count: 12 }, { type: 'griffin', count: 4 }, { type: 'swordsman', count: 6 }] }),
+    };
+    st.res = { gold: 2530, wood: 10, ore: 10 };
+    const t = openP4Town(st, { lang: 'zh' });
+    try {
+      const p0 = t.getEnabledPrimaries().map(b => b.id);
+      t.townDrawer.getButton('btn-recruit-all')?.onclick?.();
+      const pow = Math.round(armyPowFn(st.hero.army));
+      check('p4-1', 'Day 2 regression coexistence: queue=[] keeps #btn-recruit-all sole primary & hits exact power 2583',
+        p0.length === 1 && p0[0] === 'btn-recruit-all' && pow === 2583,
+        `p0=${JSON.stringify(p0)} pow=${pow}`);
+    } finally { t.cleanup(); }
+  }
+
+  // (2) Specialty recommendations across ALL 4 classes + ALL 8 tavern sub-heroes + base unit collapse
+  {
+    const expectClass = {
+      paladin:  { base: ['pikeman', 'swordsman'], up: ['pikeman2', 'swordsman2'], arch: false },
+      ranger:   { base: ['archer'],               up: ['archer2'],               arch: false },
+      warlord:  { base: ['griffin', 'champion'],  up: ['griffin2', 'champion2'], arch: false },
+      archmage: { base: ['archer', 'pikeman'],    up: ['archer2', 'pikeman2'],   arch: true },
+    };
+    const classErrs = [];
+    for (const [cid, exp] of Object.entries(expectClass)) {
+      const sb = getHeroSpecialtyInfo({ hero: mkP4Hero({ classId: cid }), barracksUpgraded: false });
+      const su = getHeroSpecialtyInfo({ hero: mkP4Hero({ classId: cid }), barracksUpgraded: true });
+      if (sb.classId !== cid || sb.isArchmage !== exp.arch || JSON.stringify(sb.recommendedTypes) !== JSON.stringify(exp.base) || JSON.stringify(su.recommendedTypes) !== JSON.stringify(exp.up)) {
+        classErrs.push(`${cid}:${JSON.stringify(sb.recommendedTypes)}/${JSON.stringify(su.recommendedTypes)}`);
+      }
+      // Verify real openCastle() pinning & tags (ZH & EN, base & upgraded + base collapse)
+      for (const upg of [false, true]) {
+        const st = mkP4State({
+          barracksUpgraded: upg,
+          buildings: { tavern: true, grail_shrine: upg && cid === 'paladin' },
+          hero: mkP4Hero({ classId: cid, army: [{ type: upg ? 'pikeman2' : 'pikeman', count: 5 }] }),
+        });
+        const t = openP4Town(st, { lang: upg ? 'en' : 'zh' });
+        try {
+          const allCards = t.townDrawer.querySelectorAll('.castle-unit-card');
+          const expCount = upg ? (cid === 'paladin' ? 6 : 5) : 5;
+          if (allCards.length !== expCount) classErrs.push(`${cid}/upg=${upg}:cards=${allCards.length}!=${expCount}`);
+          const specCards = allCards.filter(c => c.getAttribute('data-specialty-unit') === '1');
+          const specTypes = specCards.map(c => c.getAttribute('data-unit-card'));
+          const wantTypes = upg ? exp.up : exp.base;
+          if (JSON.stringify(specTypes) !== JSON.stringify(wantTypes)) classErrs.push(`${cid}/upg=${upg}:spec=${JSON.stringify(specTypes)}`);
+          // Pinned first (excluding featured Grail angel card rendered in .castle-angel-feature above the grid)
+          const gridCards = allCards.filter(c => c.getAttribute('data-unit-card') !== 'angel');
+          const firstNTypes = gridCards.slice(0, wantTypes.length).map(c => c.getAttribute('data-unit-card'));
+          if (JSON.stringify(firstNTypes) !== JSON.stringify(wantTypes)) classErrs.push(`${cid}/upg=${upg}:order=${JSON.stringify(firstNTypes)}`);
+          const drawerHtml = t.townDrawer.getRawHtml();
+          const wantPill = upg ? '★ Specialty' : '★ 主将专长';
+          if ((drawerHtml.match(new RegExp(wantPill, 'g')) || []).length !== wantTypes.length) classErrs.push(`${cid}/upg=${upg}:pillCount`);
+          if (upg) {
+            const tg = t.townDrawer.getButton('btn-toggle-base-units');
+            if (!tg || tg.getAttribute('aria-expanded') !== 'false' || t.townDrawer.getButton('town-base-units-wrap')) {
+              classErrs.push(`${cid}:baseNotCollapsed`);
+            } else {
+              tg.onclick();
+              const wrap = t.townDrawer.getButton('town-base-units-wrap');
+              const expAfter = t.townDrawer.getButton('btn-toggle-base-units')?.getAttribute('aria-expanded');
+              const expandedCards = t.townDrawer.querySelectorAll('.castle-unit-card');
+              const baseCardList = expandedCards.filter(c => RECRUITABLE.includes(c.getAttribute('data-unit-card')));
+              const badBaseSpec = baseCardList.filter(c => c.getAttribute('data-specialty-unit') === '1' || c.classList.contains('is-specialty-unit'));
+              if (!wrap || expAfter !== 'true' || baseCardList.length !== 5 || badBaseSpec.length > 0) {
+                classErrs.push(`${cid}:baseExpandBad(${baseCardList.length},${badBaseSpec.length})`);
+              }
+              t.townDrawer.getButton('btn-toggle-base-units')?.onclick?.();
+              if (t.townDrawer.getButton('town-base-units-wrap')) classErrs.push(`${cid}:baseReCollapseBad`);
+            }
+          }
+        } finally { t.cleanup(); }
+      }
+    }
+    // Verify ALL 8 tavern sub-heroes
+    const tavernIds = ['darius', 'lyra', 'elena', 'garrick', 'kael', 'sylva', 'vera', 'drako'];
+    const tvErrs = [];
+    for (const tid of tavernIds) {
+      const tv = TAVERN_HEROES.find(x => x.id === tid);
+      if (!tv) { tvErrs.push(`${tid}:missing`); continue; }
+      const info = getHeroSpecialtyInfo({ hero: tv, barracksUpgraded: false });
+      const want = expectClass[tv.classId].base;
+      if (JSON.stringify(info.recommendedTypes) !== JSON.stringify(want)) tvErrs.push(`${tid}:rec=${JSON.stringify(info.recommendedTypes)}`);
+      const bZh = info.bonusFor(want[0], false);
+      const bEn = info.bonusFor(want[0], true);
+      if (!bZh || !bEn || CJK_RE.test(bEn)) tvErrs.push(`${tid}:bonus=${bZh}|${bEn}`);
+      if (tid === 'lyra' && (!bZh.includes('+15%') || !bEn.includes('+15%'))) tvErrs.push(`lyra:passive=${bZh}|${bEn}`);
+      if (tid === 'darius' && (!bZh.includes('狮鹫+20%') || !bEn.includes('Griffin+20%'))) tvErrs.push(`darius:passive=${bZh}|${bEn}`);
+    }
+    // effectiveUnitCostFor discount verification
+    const discChamp = effectiveUnitCostFor({ buildings: { stables_town: true }, capturedCastles: 2 }, 'champion');
+    const discGrif = effectiveUnitCostFor({ weekEvent: { id: 'griffin' }, capturedCastles: 1 }, 'griffin');
+    const discFloor = effectiveUnitCostFor({ capturedCastles: 10 }, 'pikeman');
+    const discOk = discChamp.gold === Math.max(10, Math.round(Math.round(900 * 0.9) * 0.9)) &&
+      discGrif.gold === Math.max(10, Math.round(Math.round(200 * 0.8) * 0.95)) &&
+      discFloor.gold === Math.round(60 * 0.9);
+    check('p4-2', 'getHeroSpecialtyInfo() + openCastle() across 4 classes & 8 tavern heroes + base collapse (5 elite / 6 w/ grail) + effectiveUnitCostFor()',
+      classErrs.length === 0 && tvErrs.length === 0 && discOk,
+      JSON.stringify({ classErrs, tvErrs, discChamp: discChamp.gold, discGrif: discGrif.gold, discFloor: discFloor.gold }));
+  }
+
+  // (3) planSmartReinforce() + real #btn-auto-recruit (zero fake-enabled, 2× specialty weight, no obsolete base, exact preview === delta)
+  {
+    // 3a) 300g with only griffin/swordsman -> totalCount=0 & #btn-auto-recruit disabled
+    const st300 = mkP4State({
+      res: { gold: 300, wood: 5, ore: 5 },
+      hero: mkP4Hero({ classId: 'warlord', army: [{ type: 'griffin', count: 1 }, { type: 'swordsman', count: 1 }] }),
+    });
+    const p300 = planSmartReinforce(st300);
+    const t300 = openP4Town(st300, { lang: 'en' });
+    let btn300Dis = false;
+    try {
+      const btn = t300.townDrawer.getButton('btn-auto-recruit');
+      btn300Dis = !!btn && btn.disabled === true;
+    } finally { t300.cleanup(); }
+
+    // 3b) Specialty 2× weight check (warlord: griffin 200g [w=2] vs swordsman 300g [w=1]; or paladin: pikeman [w=2] vs archer [w=1])
+    const stWt = mkP4State({
+      res: { gold: 2400, wood: 10, ore: 10 },
+      hero: mkP4Hero({ classId: 'paladin', army: [{ type: 'pikeman', count: 1 }, { type: 'archer', count: 1 }] }),
+    });
+    const pWt = planSmartReinforce(stWt);
+    const pikeIt = pWt.items.find(x => x.type === 'pikeman');
+    const archIt = pWt.items.find(x => x.type === 'archer');
+    const weightOk = !!pikeIt && pikeIt.isSpecialty && !!archIt && !archIt.isSpecialty &&
+      (pikeIt.cost.gold > archIt.cost.gold);
+
+    // 3c) barracksUpgraded=true never reinforces obsolete base tier (maps owned base to elite)
+    const stUpg = mkP4State({
+      barracksUpgraded: true,
+      res: { gold: 4000, wood: 15, ore: 15 },
+      hero: mkP4Hero({ classId: 'ranger', army: [{ type: 'archer', count: 5 }, { type: 'pikeman', count: 5 }] }),
+    });
+    const pUpg = planSmartReinforce(stUpg);
+    const noBaseBought = pUpg.items.length > 0 && pUpg.items.every(it => !RECRUITABLE.includes(it.type) && RECRUITABLE2.includes(it.type)) &&
+      pUpg.items.some(it => it.type === 'archer2');
+
+    // 3d) Exact preview === actual state delta on real #btn-auto-recruit click (uses js/ui.js calcArmyPower formula)
+    const uiCalcPower = (arr = []) => arr.reduce((s, a) => {
+      const u = UNITS[a.type];
+      return s + (u ? Math.round(a.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
+    }, 0);
+    const stDelta = mkP4State({
+      res: { gold: 3200, wood: 12, ore: 12 },
+      hero: mkP4Hero({ classId: 'paladin', army: [{ type: 'pikeman', count: 10 }, { type: 'archer', count: 6 }] }),
+    });
+    const planBefore = planSmartReinforce(stDelta);
+    const powBefore = uiCalcPower(stDelta.hero.army);
+    const resBefore = { ...stDelta.res };
+    const tDelta = openP4Town(stDelta, { lang: 'zh' });
+    try {
+      tDelta.townDrawer.getButton('btn-auto-recruit')?.onclick?.();
+    } finally { tDelta.cleanup(); }
+    const powDelta = Math.round(uiCalcPower(stDelta.hero.army) - powBefore);
+    const costDelta = {
+      gold: resBefore.gold - stDelta.res.gold,
+      wood: resBefore.wood - stDelta.res.wood,
+      ore: resBefore.ore - stDelta.res.ore,
+    };
+    const exactMatch = planBefore.canExecute &&
+      Math.round(planBefore.totalPower) === powDelta &&
+      JSON.stringify(planBefore.cost) === JSON.stringify(costDelta);
+
+    check('p4-3', 'planSmartReinforce() + #btn-auto-recruit: 300g disabled, specialty 2× weight, no base tier when upgraded, preview === delta',
+      p300.totalCount === 0 && !p300.canExecute && btn300Dis && weightOk && noBaseBought && exactMatch,
+      JSON.stringify({ p300: p300.totalCount, btn300Dis, weightOk, pItems: pWt.items.map(x => `${x.type}:${x.count}/${x.cost.gold}`), noBaseBought, exactMatch, expPwr: Math.round(planBefore.totalPower), gotPwr: powDelta, costDelta }));
+  }
+
+  // (4) Build queue exports + class priority + real openCastle queue interaction + reserve protection
+  {
+    const qEmptyCh = { ...mkP4State({ buildings: { city_hall: true }, buildQueue: [] }) };
+    const addCap2 = resolveBuildQueueAddition(qEmptyCh, 'capitol'); // expects ['citadel', 'capitol']
+    const addCap3 = resolveBuildQueueAddition(mkP4State({ buildings: {}, buildQueue: [] }), 'capitol'); // expects ['city_hall', 'citadel', 'capitol']
+    const addFull = resolveBuildQueueAddition(mkP4State({ buildings: { city_hall: true }, buildQueue: ['tavern', 'marketplace'] }), 'capitol'); // needs 2, free 1
+    const addGrail = resolveBuildQueueAddition(mkP4State({ grailFound: true }), 'grail_shrine');
+    const rmCascade = removeFromBuildQueue(mkP4State({ buildings: { city_hall: true }, buildQueue: ['citadel', 'capitol', 'tavern'] }), 'citadel');
+    const headNoMat = getBuildQueueHeadInfo(mkP4State({ res: { gold: 5000, wood: 0, ore: 0 }, buildQueue: ['citadel'] }), { gold: 500, wood: 0, ore: 0 });
+    const headEta = getBuildQueueHeadInfo(mkP4State({ res: { gold: 800, wood: 10, ore: 10 }, buildQueue: ['citadel'] }), { gold: 500, wood: 1, ore: 1 });
+    const prioArch = getClassBuildPriority({ hero: { classId: 'archmage' } });
+    const prioRang = getClassBuildPriority({ hero: { classId: 'ranger' } });
+    const prioWar = getClassBuildPriority({ hero: { classId: 'warlord' } });
+    const prioOk = prioArch.indexOf('mage_guild_2') < prioArch.indexOf('tavern') &&
+      prioRang[1] === 'barracks' && prioRang[2] === 'citadel' &&
+      prioWar[1] === 'barracks' && prioWar[2] === 'citadel';
+    const metaBrk = getQueueItemMeta('barracks');
+    const metaGrail = getQueueItemMeta('grail_shrine');
+
+    // Real openCastle() queue workflow: add capitol (city_hall built) -> ['citadel','capitol'], recruit tab sole .btn-primary = #btn-auto-recruit, reserve enforced, #btn-recruit-all warns, manual build removes head
+    const stQ = mkP4State({
+      buildings: { tavern: true, city_hall: true },
+      res: { gold: 2500, wood: 6, ore: 8 },
+      buildQueue: [],
+      hero: mkP4Hero({ army: [{ type: 'pikeman', count: 5 }, { type: 'archer', count: 5 }] }),
+    });
+    const tQ = openP4Town(stQ, { lang: 'en' });
+    let qFlowOk = false;
+    let qDetail = {};
+    try {
+      tQ.clickTab('build');
+      const addCapBtn = tQ.townDrawer.querySelector('[data-queue-add="capitol"]');
+      addCapBtn?.onclick?.();
+      const afterAdd = [...stQ.buildQueue];
+      const hasQueuedBar = tQ.townDrawer.getButton('castle-advisor-bar')?.classList.contains('has-build-queue');
+      // Switch to recruit tab -> sole .btn-primary should be #btn-auto-recruit & warn on #btn-recruit-all
+      tQ.clickTab('recruit');
+      const recPrim = tQ.getEnabledPrimaries().map(b => b.id);
+      const warnEn = tQ.townDrawer.getRawHtml().includes('Uses queue reserve');
+      // Execute #btn-auto-recruit -> must NOT dip below citadel cost (1800/6/8)
+      tQ.townDrawer.getButton('btn-auto-recruit')?.onclick?.();
+      const reserveHeld = stQ.res.gold >= 1800 && stQ.res.wood >= 6 && stQ.res.ore >= 8;
+      // Switch to build & manually build citadel -> removes citadel from queue leaving ['capitol']
+      tQ.clickTab('build');
+      const buildCitBtn = tQ.townDrawer.querySelector('[data-build="citadel"]');
+      buildCitBtn?.onclick?.();
+      const afterBuild = [...stQ.buildQueue];
+      qDetail = { afterAdd, hasQueuedBar, recPrim, warnEn, resAfterAuto: stQ.res, reserveHeld, afterBuild };
+      qFlowOk = JSON.stringify(afterAdd) === '["citadel","capitol"]' &&
+        hasQueuedBar && recPrim.length === 1 && recPrim[0] === 'btn-auto-recruit' &&
+        warnEn && reserveHeld && JSON.stringify(afterBuild) === '["capitol"]';
+    } finally { tQ.cleanup(); }
+
+    // ZH reserve warning check
+    const stQZh = mkP4State({ buildings: { tavern: true, city_hall: true }, res: { gold: 2500, wood: 6, ore: 8 }, buildQueue: ['citadel'] });
+    const tQZh = openP4Town(stQZh, { lang: 'zh' });
+    let warnZh = false;
+    try { warnZh = tQZh.townDrawer.getRawHtml().includes('将动用队列预留'); } finally { tQZh.cleanup(); }
+
+    check('p4-4', 'Build queue exports + class priority + real openCastle queue/reserve/warn/manual-build prune',
+      addCap2.ok && JSON.stringify(addCap2.added) === '["citadel","capitol"]' &&
+      addCap3.ok && JSON.stringify(addCap3.added) === '["city_hall","citadel","capitol"]' &&
+      !addFull.ok && addFull.reason === 'full' && addFull.needSlots === 2 && addFull.freeSlots === 1 &&
+      !addGrail.ok && metaGrail === null && metaBrk?.isBarracks === true &&
+      JSON.stringify(rmCascade.queue) === '["tavern"]' && JSON.stringify(rmCascade.removed) === '["citadel","capitol"]' &&
+      headNoMat?.blockedByMat === true && headNoMat?.etaDays === null && headEta?.etaDays === 2 &&
+      prioOk && qFlowOk && warnZh,
+      JSON.stringify({ qDetail, warnZh, prioOk, eta: headEta?.etaDays, blk: headNoMat?.blockedByMat }));
+  }
+
+  // (5) VM-executed processDawnBuildQueue() + endTurn() merged toast + v:2 save/load round-trip
+  {
+    const pdbqSrc = mainSrc.match(/function processDawnBuildQueue\(st = state\) \{[\s\S]*?\n\}/)?.[0] || '';
+    const runPdbq = new Function('state', 'TOWN_BUILDINGS', 'BARRACKS_COST', 'canAffordCost', 'normalizeBuildQueue', 'buildingName', 'applyBarracksUpgradeEffects', 'applyTownBuildingEffects', 'playUiSfx',
+      `${pdbqSrc}\nreturn processDawnBuildQueue;`);
+    const liveEffects = [];
+    const mockMainState = {
+      res: { gold: 5000, wood: 20, ore: 20 }, buildings: {}, barracksUpgraded: false, buildQueue: ['barracks', 'mage_guild_2', 'stables_town'],
+      heroes: [{ mp: 10, mpMax: 10 }],
+    };
+    const pdbq = runPdbq(
+      mockMainState, TOWN_BUILDINGS, BARRACKS_COST, canAffordCost, normalizeBuildQueue,
+      (id, fb) => i18n.buildingName(id, fb),
+      () => { mockMainState.buildQueue = normalizeBuildQueue(mockMainState); liveEffects.push('barracks'); },
+      (id) => {
+        const b = TOWN_BUILDINGS[id];
+        if (b?.mpBonus) mockMainState.heroes.forEach(h => { h.mpMax += b.mpBonus; h.mp += b.mpBonus; });
+        if (b?.moveBonus) liveEffects.push(`move+${b.moveBonus}`);
+        mockMainState.buildQueue = normalizeBuildQueue(mockMainState);
+        liveEffects.push(id);
+      },
+      () => liveEffects.push('sfx:build')
+    );
+    const d1 = pdbq(mockMainState); // builds barracks only (max 1/dawn)
+    const d2 = pdbq(mockMainState); // builds mage_guild_2 (+3 mpMax)
+    const d3 = pdbq(mockMainState); // builds stables_town (+2 moveBonus effect)
+    // Insufficient funds noop & resource clamping on external mock state
+    const poorSt = { res: { gold: 100, wood: 0, ore: 0 }, buildings: {}, barracksUpgraded: false, buildQueue: ['citadel'] };
+    const dPoor = pdbq(poorSt);
+    const floatSt = { res: { gold: 1800.9, wood: 6.4, ore: 8.7 }, buildings: {}, barracksUpgraded: false, buildQueue: ['citadel'] };
+    const dFloat = pdbq(floatSt);
+    // Check endTurn() wiring + merged dawn toast + EN localization
+    const endTurnFull = mainSrc.slice(mainSrc.indexOf('function endTurn()'), mainSrc.indexOf('function endTurn()') + 4000);
+    const incIdx = endTurnFull.indexOf('state.res.gold += inc.gold;');
+    const qIdx = endTurnFull.indexOf('processDawnBuildQueue(state);');
+    const toastIdx = endTurnFull.indexOf('ui.toast(enTurn');
+    const dawnToastZh = '第 4 天：金币+1300 木材+2 矿石+1 · 🏰 队列建成【内城堡垒】';
+    const dawnToastBrkZh = '第 2 天：金币+800 木材+0 矿石+0 · 🏰 队列建成【精锐兵营】';
+    i18n.setLang('en');
+    const dawnLoc1 = i18n.localizeRuntimeText(dawnToastZh);
+    const dawnLoc2 = i18n.localizeRuntimeText(dawnToastBrkZh);
+    const topbarHasBq = /bqSig\s*=\s*\(state\.buildQueue\s*\|\|\s*\[\]\)\.join\(','\)/.test(mainSrc);
+
+    // Save/load round-trip with buildQueue, legacy default [], non-array rejection
+    const bspSrc = mainSrc.match(/function buildSavePayload\(\) \{[\s\S]*?\n\}/)?.[0];
+    const valSrc = mainSrc.match(/function validateSave\(data\) \{[\s\S]*?\n\}/)?.[0];
+    const apsSrc = mainSrc.match(/function applySavedState\(s\) \{[\s\S]*?\n\}/)?.[0];
+    const saveState = {
+      diff: 'normal', scenario: 'classic', heroClass: 'paladin', campaignChapter: null, mutators: [],
+      day: 4, dayLocked: false, res: { gold: 3000, wood: 10, ore: 10 }, mines: { sawmill: 1, ore: 1, gold: 1 },
+      hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 2, xp: 10, atk: 2, def: 2, mp: 10, mpMax: 10, army: [{ type: 'pikeman', count: 10 }], skills: {}, artifacts: [] },
+      heroes: [], activeHeroIdx: 0, buildings: { city_hall: true }, warMachines: {}, garrison: [], relicStash: [],
+      weekEvent: null, obelisksVisited: 0, obeliskTotal: 3, grailFound: false, landmarksVisited: 0,
+      unlockedSpells: [], chronicle: [], discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+      marketArtifacts: null, marketSold: {}, _marketRerollDay: 0, _summonWeek: 0, _seenEvents: [],
+      battlesWon: 0, totalKills: 0, barracksUpgraded: false, buildQueue: ['citadel', 'capitol', 'grail_shrine'], _day2InvestHandled: true, won: false,
+    };
+    const mockW = {
+      mapSeed: 'ISLE-673', dayLocked: false,
+      serialize: () => ({
+        types: Array.from({ length: MAP.H }, () => 'g'.repeat(MAP.W)),
+        objects: [], hero: { x: 4, y: 34, movePoints: 10, moveMax: 10 },
+        startPos: { x: 4, y: 34 }, castlePos: { x: 3, y: 34 }, bossPos: { x: 35, y: 5 },
+      }),
+    };
+    const payload = JSON.parse(JSON.stringify(new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc}\nreturn buildSavePayload;`)(mockW, saveState, () => 'normal', normalizeBuildQueue)()));
+    const valFn = new Function('UNITS', 'MAP', `${valSrc}\nreturn validateSave;`)(UNITS, MAP);
+    const badBq = JSON.parse(JSON.stringify(payload)); badBq.state.buildQueue = 'citadel';
+    const applyFn = (saved) => {
+      const target = { hero: {}, heroes: [], activeHeroIdx: 0 };
+      new Function('state', 'setDifficulty', 'createBaseHero', 'TAVERN_HEROES', 'clamp', 'TOWN_BUILDINGS', 'normalizeBuildQueue', '_enemySpawnStandby', `${apsSrc}\nreturn applySavedState;`)(
+        target, () => {}, () => ({ skills: {}, artifacts: [] }), [], (v, lo, hi) => Math.max(lo, Math.min(hi, v)), TOWN_BUILDINGS, normalizeBuildQueue, new Set()
+      )(saved);
+      return target.buildQueue;
+    };
+    const restBq = applyFn(payload.state);
+    const legacyS = JSON.parse(JSON.stringify(payload.state)); delete legacyS.buildQueue;
+    const legacyBq = applyFn(legacyS);
+    check('p4-5', 'processDawnBuildQueue() (1/dawn, mpBonus/moveBonus, clamp, poor noop), merged toast ZH/EN, topbarSig & v:2 buildQueue save/load',
+      d1?.id === 'barracks' && d2?.id === 'mage_guild_2' && mockMainState.heroes[0].mpMax === 13 &&
+      d3?.id === 'stables_town' && liveEffects.includes('move+2') && dPoor === null && poorSt.buildQueue.length === 1 &&
+      dFloat?.id === 'citadel' && floatSt.res.gold === 0 && floatSt.res.wood === 0 && floatSt.res.ore === 0 &&
+      incIdx > 0 && qIdx > incIdx && toastIdx > qIdx && topbarHasBq &&
+      !CJK_RE.test(dawnLoc1) && dawnLoc1.includes('Queue built') && !CJK_RE.test(dawnLoc2) && dawnLoc2.includes('Elite Barracks') &&
+      payload.v === 2 && valFn(payload) === null && typeof valFn(badBq) === 'string' &&
+      JSON.stringify(payload.state.buildQueue) === '["citadel","capitol"]' &&
+      JSON.stringify(restBq) === '["citadel","capitol"]' && JSON.stringify(legacyBq) === '[]',
+      JSON.stringify({ d1: d1?.id, d2: d2?.id, d3: d3?.id, mp: mockMainState.heroes[0].mpMax, effects: liveEffects, dawnLoc1, dawnLoc2, saved: payload.state.buildQueue, restBq, legacyBq, badErr: valFn(badBq) }));
+  }
+
+  // (6) UI noise hard metrics + [data-rec-bld="1"] for ranger/warlord + #town-army-hint toggle
+  {
+    const stN = mkP4State({
+      buildings: { tavern: true, city_hall: true },
+      res: { gold: 6000, wood: 20, ore: 20 },
+      hero: mkP4Hero({ classId: 'warlord', army: [{ type: 'griffin', count: 4 }] }),
+    });
+    const tN = openP4Town(stN, { lang: 'zh' });
+    let noiseOk = false;
+    let nd = {};
+    try {
+      const qtyCount = tN.ts.querySelectorAll('input[data-qty-slider]').length;
+      const dockRecCount = tN.townDock.querySelectorAll('.town-dock-recruit').length;
+      const weekPillCount = tN.townHeader.querySelectorAll('.town-week-pill').length;
+      const fortPillCount = tN.townHeader.querySelectorAll('.town-fort-pill').length;
+      const camPresetsCount = tN.townHeader.querySelectorAll('[data-cam-preset]').length;
+      const hasShowcaseBtn = !!tN.townHeader.getButton('btn-town-showcase');
+      const hintUnselected = !!tN.townDock.getButton('town-army-hint');
+      // Select filled hero army slot -> #town-army-hint appears
+      tN.townDock.querySelectorAll('.town-army-slot').find(el => el.getAttribute('data-army-row') === 'hero' && el.classList.contains('is-filled'))?.onclick?.({ shiftKey: false });
+      const hintSelected = !!tN.townDock.getButton('town-army-hint');
+      // Build tab: zero #town-build-progress, zero #castle-bonus-strip, zero growth banner, [data-rec-bld="1"] present for warlord!
+      tN.clickTab('build');
+      const bHtml = tN.townDrawer.getRawHtml();
+      const hasProg = bHtml.includes('town-build-progress') || bHtml.includes('town-build-prog');
+      const hasBonusStrip = bHtml.includes('castle-bonus-strip');
+      const hasRecBld = !!tN.townDrawer.querySelector('[data-rec-bld="1"]');
+      // Also check ranger
+      tN.cleanup();
+      const tRg = openP4Town(mkP4State({ buildings: { tavern: true }, hero: mkP4Hero({ classId: 'ranger' }) }), { lang: 'zh' });
+      let rgRecBld = false;
+      try { tRg.clickTab('build'); rgRecBld = !!tRg.townDrawer.querySelector('[data-rec-bld="1"]'); } finally { tRg.cleanup(); }
+      const cssCollapseCam = /#town-screen:not\(\.town-pills-open\)\s+\.town-cam-bar[\s\S]*?#town-screen:not\(\.town-pills-open\)\s+#btn-town-showcase\s*\{[^}]*display:\s*none\s*!important;/s.test(css);
+      const cssMobCam = /@media\s*\(max-width:\s*820px\)[\s\S]*?\.town-cam-bar[\s\S]*?#btn-town-showcase[\s\S]*?display:\s*none\s*!important;/s.test(css);
+      const cssLandCam = /@media\s*\(max-height:\s*460px\)[\s\S]*?\.town-cam-bar[\s\S]*?#btn-town-showcase[\s\S]*?display:\s*none\s*!important;/s.test(css);
+      nd = { qtyCount, dockRecCount, weekPillCount, fortPillCount, camPresetsCount, hasShowcaseBtn, hintUnselected, hintSelected, hasProg, hasBonusStrip, hasRecBld, rgRecBld, cssCollapseCam, cssMobCam, cssLandCam };
+      noiseOk = qtyCount === 0 && dockRecCount === 0 && weekPillCount === 0 && fortPillCount === 0 &&
+        camPresetsCount === 6 && hasShowcaseBtn && !hintUnselected && hintSelected &&
+        !hasProg && !hasBonusStrip && hasRecBld && rgRecBld && cssCollapseCam && cssMobCam && cssLandCam;
+    } finally { tN.cleanup(); }
+    check('p4-6', 'UI noise metrics (0 sliders, 0 dock-recruit, 0 week/fort pills, 0 build progress/bonus strip, cam collapsed until pills-open, hint on select, rec-bld on warlord/ranger)',
+      noiseOk, JSON.stringify(nd));
+  }
+
+  // (7) All 6 town tabs <= 1 enabled .btn-primary & ZERO CJK in EN (with/without buildQueue, royal & dread) + Phase 4 CSS & brace balance
+  {
+    const tabs = ['recruit', 'build', 'tavern', 'market', 'mage', 'garrison'];
+    const tabErrs = [];
+    for (const theme of ['royal', 'dread']) {
+      for (const q of [[], ['barracks'], ['citadel', 'capitol']]) {
+        for (const lang of ['zh', 'en']) {
+          const st6 = mkP4State({
+            buildings: { tavern: true, city_hall: true, marketplace: true, blacksmith: true, stables_town: true },
+            res: { gold: 9000, wood: 25, ore: 25 },
+            buildQueue: q,
+            garrison: [{ type: 'pikeman', count: 10 }],
+            hero: mkP4Hero({ classId: 'warlord', army: [{ type: 'griffin', count: 4 }, { type: 'archer', count: 8 }] }),
+          });
+          const t6 = openP4Town(st6, { lang, castleTheme: theme });
+          try {
+            for (const tab of tabs) {
+              t6.clickTab(tab);
+              const prims = t6.getEnabledPrimaries().map(b => b.id || b.getAttribute('data-build') || b.getAttribute('data-hire') || 'btn');
+              if (prims.length > 1) tabErrs.push(`${theme}/${lang}/q=${q.join(',')}/${tab}:prims=${JSON.stringify(prims)}`);
+              if (lang === 'en') {
+                const stripped = t6.fullHtml().replace(/<!--[\s\S]*?-->/g, '');
+                const cjkMatches = stripped.match(/[\u4e00-\u9fff]+/g);
+                if (cjkMatches) tabErrs.push(`${theme}/en/q=${q.join(',')}/${tab}:CJK=${cjkMatches.slice(0, 4).join(',')}`);
+              }
+            }
+          } finally { t6.cleanup(); }
+        }
+      }
+    }
+    const p4CssTokens = [
+      '.castle-unit-card.is-specialty-unit', '.castle-spec-pill', '.castle-spec-note',
+      '.town-base-toggle', '.town-base-units-grid',
+      '#castle-advisor-bar.has-build-queue', '.bq-slots', '.bq-chip', '.bq-arrow', '.bq-rm-btn', '.bq-foot', '.bq-eta', '.bq-add-btn', '.bq-queued-btn',
+      '.trt-smart', '.trt-reserve-warn',
+      '#town-screen.theme-dread', 'body.cb-mode', ':focus-visible', 'body.perf-low',
+    ];
+    const missCss = p4CssTokens.filter(tk => !css.includes(tk));
+    const prmP4 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const mqOk = /@media\s*\(max-width:\s*820px\)/.test(css) && /@media\s*\(max-height:\s*460px\)/.test(css);
+    let p4Depth = 0, p4Min = 0, p4Str = null, p4Cmt = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (p4Cmt) { if (ch === '*' && nx === '/') { p4Cmt = false; i++; } continue; }
+      if (p4Str) { if (ch === '\\') { i++; continue; } if (ch === p4Str) p4Str = null; continue; }
+      if (ch === '/' && nx === '*') { p4Cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { p4Str = ch; continue; }
+      if (ch === '{') p4Depth++;
+      else if (ch === '}') { p4Depth--; if (p4Depth < p4Min) p4Min = p4Depth; }
+    }
+    check('p4-7', 'All 6 town tabs <= 1 enabled .btn-primary & ZERO CJK in EN (royal/dread × 3 queue states) + Phase 4 CSS & brace balance',
+      tabErrs.length === 0 && missCss.length === 0 && mqOk && prmP4.length > 0 && p4Depth === 0 && p4Min === 0,
+      JSON.stringify({ tabErrs: tabErrs.slice(0, 6), missCss, mqOk, p4Depth, p4Min }));
+  }
+
+  // (w3) Wave 3 targeted regressions: negative-res clamp, Object.hasOwn prototype guard, focus restore, CSS specificity/modifiers/dead removal
+  {
+    // 1) getBuildQueueHeadInfo() clamps NaN / negative / undefined stock
+    const headNeg = getBuildQueueHeadInfo(
+      mkP4State({ buildings: {}, res: { gold: NaN, wood: -3, ore: undefined }, buildQueue: ['city_hall'] }),
+      { gold: 500, wood: 0, ore: 0 }
+    );
+    const negOk = headNeg?.shortfall?.gold === TOWN_BUILDINGS.city_hall.cost.gold &&
+      headNeg?.shortfall?.wood === TOWN_BUILDINGS.city_hall.cost.wood &&
+      headNeg?.shortfall?.ore === TOWN_BUILDINGS.city_hall.cost.ore &&
+      headNeg?.blockedByMat === true && headNeg?.etaDays === null;
+
+    // 2) applySavedState() rejects prototype keys like 'toString' via Object.hasOwn before .slice(0, 3)
+    const apsSrc = mainSrc.match(/function applySavedState\(s\) \{[\s\S]*?\n\}/)?.[0];
+    const target = { hero: {}, heroes: [], activeHeroIdx: 0 };
+    new Function('state', 'setDifficulty', 'createBaseHero', 'TAVERN_HEROES', 'clamp', 'TOWN_BUILDINGS', 'normalizeBuildQueue', '_enemySpawnStandby', `${apsSrc}\nreturn applySavedState;`)(
+      target, () => {}, () => ({ skills: {}, artifacts: [] }), [], (v, lo, hi) => Math.max(lo, Math.min(hi, v)), TOWN_BUILDINGS, normalizeBuildQueue, new Set()
+    )({
+      day: 3, res: { gold: 1000, wood: 0, ore: 0 }, mines: { sawmill: 0, ore: 0, gold: 0 },
+      buildings: {}, hero: { level: 1, xp: 0, atk: 1, def: 1, mp: 10, mpMax: 10, army: [] },
+      buildQueue: ['toString', 'citadel', 'tavern', 'marketplace'],
+    });
+    const protoOk = JSON.stringify(target.buildQueue) === '["citadel","tavern","marketplace"]' &&
+      /Object\.hasOwn\(TOWN_BUILDINGS,\s*id\)/.test(apsSrc);
+
+    // 3) openCastle() restores focus after #btn-toggle-base-units, [data-queue-add], and [data-queue-remove] when activeElement === document.body
+    const stF = mkP4State({
+      barracksUpgraded: true,
+      buildings: { tavern: true, city_hall: true },
+      res: { gold: 1000, wood: 2, ore: 2 },
+      buildQueue: [],
+      hero: mkP4Hero({ army: [{ type: 'pikeman2', count: 5 }] }),
+    });
+    const tF = openP4Town(stF, { lang: 'en' });
+    let focusToggle = null, focusAdd = null, focusRm = null;
+    try {
+      const prevAct = globalThis.document.activeElement;
+      const origDrawerQ = tF.townDrawer.querySelector.bind(tF.townDrawer);
+      const origTsQ = tF.ts.querySelector.bind(tF.ts);
+      let lastFocus = null;
+      const spyFocus = (el, sel) => {
+        if (el) el.focus = () => { lastFocus = el.id || (el.getAttribute('data-queue-remove') ? `rm:${el.getAttribute('data-queue-remove')}` : el.getAttribute('data-queue-add') ? `add:${el.getAttribute('data-queue-add')}` : sel); };
+        return el;
+      };
+      tF.townDrawer.querySelector = (sel) => spyFocus(origDrawerQ(sel), sel);
+      tF.ts.querySelector = (sel) => spyFocus(origTsQ(sel), sel);
+      globalThis.document.activeElement = globalThis.document.body;
+      lastFocus = null;
+      tF.townDrawer.getButton('btn-toggle-base-units')?.onclick?.();
+      focusToggle = lastFocus;
+
+      tF.clickTab('build');
+      globalThis.document.activeElement = globalThis.document.body;
+      lastFocus = null;
+      tF.townDrawer.querySelector('[data-queue-add="citadel"]')?.onclick?.();
+      focusAdd = lastFocus;
+
+      globalThis.document.activeElement = globalThis.document.body;
+      lastFocus = null;
+      tF.townDrawer.querySelector('[data-queue-remove="citadel"]')?.onclick?.();
+      focusRm = lastFocus;
+      globalThis.document.activeElement = prevAct;
+    } finally { tF.cleanup(); }
+    const focusOk = focusToggle === 'btn-toggle-base-units' && focusAdd === 'rm:citadel' && focusRm === 'add:citadel';
+
+    // 4) CSS specificity, modifiers, .bq-chip ellipsis, zero .town-week-pill / .town-fort-pill, brace balance
+    const w3CssOk = [
+      '.card-btns button.bq-add-btn',
+      '.card-btns button.bq-queued-btn',
+      '.trt-smart.is-empty',
+      '.bq-sub',
+      '.bq-eta.is-mat-warn',
+      '.bq-eta.is-ready',
+    ].every(tk => css.includes(tk)) &&
+      /\.bq-chip\s*>\s*span\s*\{[^}]*text-overflow:\s*ellipsis/s.test(css) &&
+      !css.includes('.town-week-pill') &&
+      !css.includes('.town-fort-pill');
+    let w3Depth = 0, w3Min = 0, w3Str = null, w3Cmt = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (w3Cmt) { if (ch === '*' && nx === '/') { w3Cmt = false; i++; } continue; }
+      if (w3Str) { if (ch === '\\') { i++; continue; } if (ch === w3Str) w3Str = null; continue; }
+      if (ch === '/' && nx === '*') { w3Cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { w3Str = ch; continue; }
+      if (ch === '{') w3Depth++;
+      else if (ch === '}') { w3Depth--; if (w3Depth < w3Min) w3Min = w3Depth; }
+    }
+
+    check('p4-w3', 'Wave 3 regressions: negative-res clamp, Object.hasOwn buildQueue guard, focus restore (toggle/add/rm) & CSS fixes/dead removal',
+      negOk && protoOk && focusOk && w3CssOk && w3Depth === 0 && w3Min === 0,
+      JSON.stringify({ negOk, short: headNeg?.shortfall, protoOk, bq: target.buildQueue, focusToggle, focusAdd, focusRm, w3CssOk, w3Depth, w3Min }));
+  }
+}
+
+// ---------- (s) Phase 5 "顺路战利品与次日后探索" (Astra AC 1-7) ----------
+console.log('\n=== (s) Phase 5 "顺路战利品与次日后探索" (Astra AC 1-7) ===');
+{
+  const { MAP, UNITS, MINES, BARRACKS_COST } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const p5Extract = (sig) => mainSrc.match(new RegExp(`function ${sig} \\{[\\s\\S]*?\\n\\}`))?.[0] || '';
+  const sumSrc = p5Extract('summarizePathEnRouteLoot\\(steps, opts = null\\)');
+  const fmtSrc = p5Extract('formatPathEnRouteHtml\\(summary\\)');
+  const baseScoreSrc = p5Extract('getExploreTargetBaseScore\\(obj\\)');
+  const exploreSrc = p5Extract('findBestDay3Exploration\\(\\)');
+  const hlSrc = p5Extract('handleLandmark\\(obj\\)');
+  const hoverSrc = p5Extract('buildMapHoverHtml\\(obj\\)');
+  const armyPowerSrc = p5Extract('armyPower\\(stacks = \\[\\]\\)');
+  const gpSrc = p5Extract('getMonsterGrowthPreview\\(obj, st = state, diff = DIFF\\)');
+  const p5PaFns = [
+    mainSrc.match(/function round1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function fmtMove1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedRunBaseContext\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isFirstKingdomInvestmentOpen\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordCost\(res, cost\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordFirstKingdomInvestment\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isTileExplored\(x, y\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    sumSrc, fmtSrc, baseScoreSrc, exploreSrc,
+    mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
+  ];
+
+  // p5-1 (Astra AC1): En-route loot summary, formatPathEnRouteHtml & runHoverRaycast wiring
+  {
+    const mkSum = (w, exploredSet, lang = 'en') => {
+      i18n.setLang(lang);
+      const fn = new Function(
+        'world', 'isTileExplored', 'getLang', 'i18nT',
+        `${sumSrc}\n${fmtSrc}\n${baseScoreSrc}\nreturn { summarizePathEnRouteLoot, formatPathEnRouteHtml, getExploreTargetBaseScore };`
+      );
+      return fn(
+        w,
+        (x, y) => exploredSet.has(`${x},${y}`),
+        () => lang,
+        (k, d) => i18n.t(k) === k ? d : i18n.t(k)
+      );
+    };
+    const objs = new Map([
+      ['1,0', { kind: 'pickup', x: 1, y: 0, data: { res: 'gold', amount: 500 } }],
+      ['2,0', { kind: 'pickup', x: 2, y: 0, data: { res: 'wood', amount: 3 } }],
+      ['3,0', { kind: 'pickup', x: 3, y: 0, data: { res: 'chest', amount: 1200 } }],
+      ['4,0', { kind: 'pickup', x: 4, y: 0, data: { res: 'ore', amount: 2 } }],
+      ['5,0', { kind: 'pickup', x: 5, y: 0, data: { res: 'gold', amount: 900 } }], // fogged
+      ['6,0', { kind: 'pickup', x: 6, y: 0, data: { res: 'gold', amount: 700 } }], // on guard
+      ['7,0', { kind: 'pickup', x: 7, y: 0, data: { res: 'gold', amount: 800 } }], // behind guard
+      ['8,0', { kind: 'pickup', x: 8, y: 0, data: { res: 'ore', amount: 4 } }],    // targetTile
+    ]);
+    const explored = new Set(['1,0', '2,0', '3,0', '4,0', '6,0', '7,0', '8,0']);
+    const wMock = {
+      hero: { movePoints: 4 },
+      objects: objs,
+      guardAt: (x, y) => (x === 6 && y === 0) ? { x: 6, y: 0 } : null,
+    };
+    const api = mkSum(wMock, explored, 'en');
+    // Normal mp=4 boundary (+0.001) includes steps 1..4, skips dup (1,0), excludes fog (5,0) & beyond mp
+    const sBasic = api.summarizePathEnRouteLoot([
+      { x: 1, y: 0, cost: 1 },
+      { x: 1, y: 0, cost: 0 }, // dup
+      { x: 2, y: 0, cost: 1 },
+      { x: 3, y: 0, cost: 1 },
+      { x: 4, y: 0, cost: 1.0005 }, // within +0.001 tolerance!
+      { x: 5, y: 0, cost: 0.02 },   // exceeds mp + 0.001
+    ], { movePoints: 4, targetTile: { x: 8, y: 0 } });
+    // Ambush truncation BEFORE collecting st (even with enough movePoints)
+    const sAmbush = api.summarizePathEnRouteLoot([
+      { x: 4, y: 0, cost: 1 },
+      { x: 5, y: 0, cost: 1 }, // fogged -> skipped
+      { x: 6, y: 0, cost: 1 }, // guard -> break BEFORE collecting 700g
+      { x: 7, y: 0, cost: 1 }, // behind guard -> never collected
+      { x: 8, y: 0, cost: 1 }, // targetTile
+    ], { movePoints: 10, targetTile: { x: 8, y: 0 } });
+    // Destination tile excluded even when reachable & explored
+    const sDest = api.summarizePathEnRouteLoot([
+      { x: 8, y: 0, cost: 1 },
+    ], { movePoints: 5, targetTile: { x: 8, y: 0 } });
+    const expectedScore = (500 / 100) + (3 * 1.2) + (2 * 1.2);
+    const htmlEn = api.formatPathEnRouteHtml(sBasic);
+    const emptyHtml = api.formatPathEnRouteHtml(sDest);
+    i18n.setLang('zh');
+    const htmlZh = mkSum(wMock, explored, 'zh').formatPathEnRouteHtml(sBasic);
+
+    // Order check: [gold, wood, ore, chests]
+    const orderOkEn = htmlEn.indexOf('+500g') < htmlEn.indexOf('+3 Wood') &&
+      htmlEn.indexOf('+3 Wood') < htmlEn.indexOf('+2 Ore') &&
+      htmlEn.indexOf('+2 Ore') < htmlEn.indexOf('Chest ×1');
+    const orderOkZh = htmlZh.indexOf('+500金') < htmlZh.indexOf('+3木') &&
+      htmlZh.indexOf('+3木') < htmlZh.indexOf('+2矿') &&
+      htmlZh.indexOf('+2矿') < htmlZh.indexOf('宝箱×1');
+
+    // runHoverRaycast static wiring audit (0 extra findPath calls, ambushWarn before enRouteHtml, !obj && enRouteHtml, stablesHoverPath)
+    const hrStart = mainSrc.indexOf('function runHoverRaycast(');
+    const hrEnd = mainSrc.indexOf("} else if (state.mode === 'battle' && battle) {", hrStart);
+    const hrMapBody = hrStart > 0 && hrEnd > hrStart ? mainSrc.slice(hrStart, hrEnd) : '';
+    const hrWireOk = !hrMapBody.includes('findPath(') &&
+      /world\?\._previewPathSteps\?\.length/.test(hrMapBody) &&
+      /html \+ eta \+ ambushWarn \+ enRouteHtml/.test(hrMapBody) &&
+      /ambushWarn \+ eta \+ enRouteHtml/.test(hrMapBody) &&
+      /warnTitle \+ ambushWarn \+ eta \+ enRouteHtml/.test(hrMapBody) &&
+      /else if \(enRouteHtml\) \{\s*ui\.showTooltip\(clientX, clientY, eta \+ enRouteHtml\);/.test(hrMapBody) &&
+      /const stablesHoverPath = hpNow \|\| \(\(world\.hero && world\.hero\.x === t\.x && world\.hero\.y === t\.y\)\s*\?\s*\{ cost: 0, days: 1, ambush: null \}\s*:\s*null\);/.test(hrMapBody);
+
+    // Base scores check
+    const scoresOk = api.getExploreTargetBaseScore({ kind: 'pickup', data: { res: 'gold', amount: 500 } }) === 5 &&
+      api.getExploreTargetBaseScore({ kind: 'pickup', data: { res: 'chest', amount: 1200 } }) === 12 &&
+      Math.abs(api.getExploreTargetBaseScore({ kind: 'pickup', data: { res: 'wood', amount: 4 } }) - 4.8) < 1e-9 &&
+      Math.abs(api.getExploreTargetBaseScore({ kind: 'pickup', data: { res: 'ore', amount: 3 } }) - 3.6) < 1e-9 &&
+      api.getExploreTargetBaseScore({ kind: 'mine', data: { owned: false } }) === 10 &&
+      api.getExploreTargetBaseScore({ kind: 'mine', data: { owned: true } }) === 0 &&
+      api.getExploreTargetBaseScore({ kind: 'landmark', data: { landmark: 'windmill' } }) === 6 &&
+      api.getExploreTargetBaseScore({ kind: 'landmark', data: { landmark: 'tower' } }) === 5;
+
+    check('p5-1', 'Astra AC1: summarizePathEnRouteLoot (mp tol, ambush-first, dedup, fog, chest!=gold, dest skip), formatPathEnRouteHtml (ZH/EN order, zero CJK) & runHoverRaycast (0 findPath)',
+      !!sumSrc && !!fmtSrc && !!baseScoreSrc &&
+      sBasic.gold === 500 && sBasic.wood === 3 && sBasic.ore === 2 && sBasic.chests === 1 && sBasic.count === 4 && sBasic.hasGain === true &&
+      Math.abs(sBasic.resourceScore - expectedScore) < 1e-9 &&
+      sAmbush.gold === 0 && sAmbush.ore === 2 && sAmbush.count === 1 &&
+      sDest.count === 0 && sDest.hasGain === false && emptyHtml === '' &&
+      htmlEn.includes('class="tt-enroute"') && !CJK_RE.test(htmlEn) && orderOkEn && orderOkZh &&
+      hrWireOk && scoresOk,
+      JSON.stringify({ sBasic, sAmbush, htmlEn, htmlZh, hrWireOk, scoresOk }));
+  }
+
+  // p5-2 (Astra AC2): Day 3+ exploration, <=8 findPath cap, real WorldMap equal-cost & tie-break, queuedGoal, loop() & undoMove
+  {
+    const mkP5Env = (m, st, lang = 'en') => {
+      m.built = true;
+      i18n.setLang(lang);
+      const fn = new Function(
+        'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'REC_DAY2_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS',
+        'TOWN_BUILDINGS', 'BARRACKS_COST', 'ARTIFACTS_FULL', 'LANDMARKS',
+        'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'i18nT',
+        'unitName', 'mineName', 'resName', 'artifactName', 'landmarkName', 'heroShortName',
+        'getMonsterGrowthPreview', '_cachedPrimaryAction',
+        `${p5PaFns.join('\n')}\nreturn { getPrimaryAction, findBestDay3Exploration, getExploreTargetBaseScore };`
+      );
+      return fn(
+        { mapSeed: 'ISLE-673' },
+        { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+        { gold: { x: 11, y: 29 }, tower: { x: 14, y: 27 }, orc: { x: 17, y: 29 }, boots: { x: 16, y: 30 }, windmill: { x: 17, y: 24 } },
+        MINES, UNITS, ADVENTURE_SPELLS, TOWN_BUILDINGS, BARRACKS_COST, ARTIFACTS_FULL, LANDMARKS,
+        st, m, { isModalOpen: () => false, computeDailyIncome: () => ({ gold: 800 }) },
+        () => lang, () => 'normal', (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+        i18n.unitName, i18n.mineName, i18n.resName, i18n.artifactName, i18n.landmarkName, (h) => h?.name || 'Roland',
+        () => null, null
+      );
+    };
+    const mkSt = (day, extra = {}) => {
+      const h0 = { id: 'h0', name: 'Roland', classId: 'paladin', level: 3, mp: 10, mpMax: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: {}, army: [{ type: 'pikeman', count: 20 }], ...(extra.hero || {}) };
+      return {
+        mode: 'map', over: false, arena: null, skirmish: null, campaignChapter: null,
+        mutators: [], day, scenario: 'classic', activeHeroIdx: 0, hero: h0, heroes: [h0],
+        res: { gold: 3000, wood: 10, ore: 10 }, mines: { gold: 0, sawmill: 0, ore: 0 },
+        buildings: { city_hall: true }, barracksUpgraded: false, _day2InvestHandled: true,
+        capturedCastles: 0, chronicle: [], ...extra, hero: h0, heroes: [h0],
+      };
+    };
+
+    // 2a) Guards: null on Day 1, Day 2, sleeping hero, mp < 1; <=8 findPath cap with 14 candidates
+    let fpCapCalls = 0;
+    const wCap = {
+      built: true,
+      hero: { x: 10, y: 10, movePoints: 10 },
+      objects: new Map(),
+      explored: Array.from({ length: 30 }, () => Array(30).fill(true)),
+      guardAt: () => null,
+      findPath: (fx, fy, tx, ty) => {
+        fpCapCalls++;
+        const d = Math.abs(tx - fx) + Math.abs(ty - fy);
+        return { total: d, steps: [{ x: tx, y: ty, cost: d }] };
+      },
+    };
+    for (let i = 1; i <= 14; i++) {
+      wCap.objects.set(`${10 + (i % 5)},${10 + Math.floor(i / 5) + 1}`, { kind: 'pickup', x: 10 + (i % 5), y: 10 + Math.floor(i / 5) + 1, data: { res: 'gold', amount: i * 100 } });
+    }
+    const rD1 = mkP5Env(wCap, mkSt(1)).findBestDay3Exploration();
+    const rD2 = mkP5Env(wCap, mkSt(2)).findBestDay3Exploration();
+    const rSleep = mkP5Env(wCap, mkSt(3, { hero: { _sleeping: true } })).findBestDay3Exploration();
+    wCap.hero.movePoints = 0.5;
+    const rLowMp = mkP5Env(wCap, mkSt(3)).findBestDay3Exploration();
+    wCap.hero.movePoints = 10;
+    fpCapCalls = 0;
+    const rCap = mkP5Env(wCap, mkSt(3)).findBestDay3Exploration();
+    const capOk = rD1 === null && rD2 === null && rSleep === null && rLowMp === null && !!rCap && fpCapCalls === 8;
+
+    // 2b) Intermediate landmark/chest exclusion, >8 cost exclusion, owned mine / visited tower / same-week windmill skip, tie-break shorter cost
+    const wTie = {
+      built: true, hero: { x: 5, y: 5, movePoints: 12 }, objects: new Map(),
+      explored: Array.from({ length: 30 }, () => Array(30).fill(true)),
+      guardAt: () => null,
+      findPath: (_fx, _fy, tx, ty) => {
+        if (tx === 6 && ty === 5) return { total: 2, steps: [{ x: 6, y: 5, cost: 2 }] }; // 4/(2+2)=1.0
+        if (tx === 7 && ty === 5) return { total: 4, steps: [{ x: 7, y: 5, cost: 4 }] }; // 6/(4+2)=1.0
+        if (tx === 8 && ty === 5) return { total: 5, steps: [{ x: 8, y: 4, cost: 2 }, { x: 8, y: 5, cost: 3 }] }; // mid landmark!
+        if (tx === 9 && ty === 5) return { total: 5, steps: [{ x: 9, y: 4, cost: 2 }, { x: 9, y: 5, cost: 3 }] }; // mid chest!
+        if (tx === 10 && ty === 5) return { total: 8.5, steps: [{ x: 10, y: 5, cost: 8.5 }] }; // > 8!
+        return null;
+      },
+    };
+    wTie.objects.set('6,5', { kind: 'pickup', x: 6, y: 5, data: { res: 'gold', amount: 400 } });   // base=4, cost=2 -> 1.0
+    wTie.objects.set('7,5', { kind: 'pickup', x: 7, y: 5, data: { res: 'gold', amount: 600 } });   // base=6, cost=4 -> 1.0
+    wTie.objects.set('8,4', { kind: 'landmark', x: 8, y: 4, data: { landmark: 'windmill', lastWeek: 1 } }); // already used (not candidate)
+    wTie.objects.set('8,5', { kind: 'pickup', x: 8, y: 5, data: { res: 'gold', amount: 9000 } });  // huge, blocked by mid landmark!
+    wTie.objects.set('9,4', { kind: 'pickup', x: 9, y: 4, data: { res: 'chest', amount: 1200 } }); // chest
+    wTie.objects.set('9,5', { kind: 'pickup', x: 9, y: 5, data: { res: 'gold', amount: 9000 } });  // huge, blocked by mid chest!
+    wTie.objects.set('10,5', { kind: 'pickup', x: 10, y: 5, data: { res: 'gold', amount: 9999 } }); // > 8 cost
+    wTie.objects.set('5,6', { kind: 'mine', x: 5, y: 6, data: { mine: 'gold', owned: true } });    // owned skipped
+    wTie.objects.set('5,7', { kind: 'landmark', x: 5, y: 7, data: { landmark: 'tower', visited: true } }); // visited skipped
+    // Temporarily delete chest so (9,4) itself isn't picked, wait: put huge blocked behind (9,4) and make (9,4) excluded via low cost? No: test mid-chest directly!
+    wTie.objects.delete('9,4');
+    wTie.objects.set('9,4', { kind: 'pickup', x: 9, y: 4, data: { res: 'chest', amount: 100 } });
+    wTie.objects.set('8,5', { kind: 'pickup', x: 8, y: 5, data: { res: 'gold', amount: 9000 } });
+    // Put huge gold at 9,5 and ensure (9,4) chest loses to 6,5 (100/100=1 -> 1/4=0.25 vs 1.0), while (9,5) would be 90/7=12.8 if not excluded!
+    const wTieApi = mkP5Env({
+      ...wTie,
+      findPath: (fx, fy, tx, ty) => {
+        if (tx === 9 && ty === 4) return { total: 2, steps: [{ x: 9, y: 4, cost: 2 }] };
+        return wTie.findPath(fx, fy, tx, ty);
+      },
+    }, mkSt(3));
+    const rTie = wTieApi.findBestDay3Exploration();
+    const tieAndExclOk = rTie?.kind === 'loot' && rTie.target?.x === 6 && rTie.target?.y === 5 && rTie.cost === 2 && rTie.subText === 'Cost 2 · +400g';
+
+    // 2c) Real WorldMap ISLE-673 equal-cost route test (2 routes both cost 2.0; route with en-route pickup wins!)
+    const eqM = makeIsle673('normal');
+    eqM.day = 3;
+    eqM.hero.x = 10; eqM.hero.y = 30; eqM.hero.movePoints = 12;
+    eqM.objects = new Map();
+    eqM.objects.set('12,30', { kind: 'pickup', x: 12, y: 30, data: { res: 'gold', amount: 400 } }); // East: direct 2 tiles (cost 2.0)
+    eqM.objects.set('10,31', { kind: 'pickup', x: 10, y: 31, data: { res: 'wood', amount: 3 } });   // South en-route pickup (+3.6)
+    eqM.objects.set('10,32', { kind: 'pickup', x: 10, y: 32, data: { res: 'gold', amount: 400 } }); // South target (cost 2.0; (4+3.6)/4 = 1.9 > 3.6/3 = 1.2 > 4/4 = 1.0)
+    eqM.revealRadius(10, 30, 6);
+    const pEast = eqM.findPath(10, 30, 12, 30);
+    const pSouth = eqM.findPath(10, 30, 10, 32);
+    const eqSameCost = pEast.total === 2 && pSouth.total === 2;
+    const eqActEn = mkP5Env(eqM, mkSt(3), 'en').getPrimaryAction();
+    const eqActZh = mkP5Env(eqM, mkSt(3), 'zh').getPrimaryAction();
+    // Mine / Windmill / Tower kind mapping check
+    const kindM = {
+      built: true, hero: { x: 5, y: 5, movePoints: 10 },
+      explored: Array.from({ length: 15 }, () => Array(15).fill(true)),
+      guardAt: () => null,
+      objects: new Map([['6,5', { kind: 'mine', x: 6, y: 5, data: { mine: 'gold', owned: false } }]]),
+      findPath: (_fx, _fy, tx, ty) => ({ total: 1, steps: [{ x: tx, y: ty, cost: 1 }] }),
+    };
+    const rMine = mkP5Env(kindM, mkSt(3), 'en').getPrimaryAction();
+    kindM.objects = new Map([['6,5', { kind: 'landmark', x: 6, y: 5, data: { landmark: 'windmill' } }]]);
+    const rMill = mkP5Env(kindM, mkSt(3), 'en').getPrimaryAction();
+    kindM.objects = new Map([['6,5', { kind: 'landmark', x: 6, y: 5, data: { landmark: 'tower', visited: false } }]]);
+    const rTower = mkP5Env(kindM, mkSt(3), 'en').getPrimaryAction();
+    // queuedGoal precedence + subText only when rawDeficit<=0.001 && enRoute.count>0
+    eqM.hero.queuedGoal = { x: 10, y: 32, targetX: 10, targetY: 32 };
+    const rQgEnRoute = mkP5Env(eqM, mkSt(3), 'en').getPrimaryAction();
+    eqM.hero.queuedGoal = { x: 12, y: 30, targetX: 12, targetY: 30 };
+    const rQgPlain = mkP5Env(eqM, mkSt(3), 'en').getPrimaryAction();
+    eqM.hero.queuedGoal = null;
+
+    // 2d) refreshUI() paSig tracks world?.forestCost || 2 & loop() has zero full-map scan
+    const refSlice = mainSrc.slice(mainSrc.indexOf('function refreshUI('), mainSrc.indexOf('if (force || paSig !== _lastPrimaryActionSig)'));
+    const paSigForestOk = refSlice.includes('world?.forestCost || 2');
+    const loopSrc = mainSrc.slice(mainSrc.indexOf('function loop() {'), mainSrc.indexOf('loop();', mainSrc.indexOf('function loop() {')));
+    const loopCleanOk = loopSrc.length > 500 &&
+      !/findBestDay3Exploration|world\.findPath|world\.objects\.values|for\s*\([^)]*MAP\.[WH]/.test(loopSrc);
+
+    // 2e) Real WorldMap.prototype.undoMove() + real onUndoPickup() grant-ledger rollback
+    const ledgerSrc = mainSrc.slice(mainSrc.indexOf('const GRANT_LOG_MAX = 32;'), mainSrc.indexOf('function rollMarketArtifacts()'));
+    const onUndoSrc = mainSrc.match(/onUndoPickup\(kind, data\) \{[\s\S]*?\n  \},/)?.[0] || '';
+    const uState = { res: { gold: 1000, wood: 5, ore: 5 }, mines: { gold: 0, sawmill: 0, ore: 0 } };
+    const uHarness = new Function(
+      'state', 'getDay1TargetObjects', 'revertArtifact', 'refreshUI',
+      `let _day1DoubleHaulFired = false;\n${ledgerSrc}\nconst ev = { ${onUndoSrc} };\nreturn { logGrant, onUndoPickup: ev.onUndoPickup };`
+    )(uState, () => ({ mine: null }), () => {}, () => {});
+    const uw = Object.create(WorldMap.prototype);
+    uw.events = { onUndoPickup: uHarness.onUndoPickup };
+    uw.moving = false;
+    uw.objects = new Map([['10,10', { kind: 'mine', x: 10, y: 10, data: { mine: 'gold', owned: true }, mesh: null }]]);
+    uw.hero = { x: 12, y: 10, movePoints: 5 };
+    uw.heroMesh = { position: { set() {} }, userData: {} };
+    uw._lastGroundOnBridge = false;
+    uw.tileWorld = () => ({ x: 0, z: 0 });
+    uw.getTileGroundY = () => 0;
+    uw._syncHeroGroundContact = () => {};
+    uw.addObject = function (kind, x, y, data) { this.objects.set(`${x},${y}`, { kind, x, y, data, mesh: null }); };
+    uw.setMineOwner = function (obj, owner) { if (obj) obj.data.owned = !!owner; };
+    uw._restoreExplored = () => {};
+    uw.updateFog = () => {};
+    uw.hidePath = () => {};
+    const gData = { res: 'gold', amount: 500 };
+    const wData = { res: 'wood', amount: 4 };
+    const mObj = uw.objects.get('10,10');
+    uState.res.gold += 500; uHarness.logGrant('pickup', gData);
+    uState.res.wood += 4; uHarness.logGrant('pickup', wData);
+    uState.mines.gold += 1; uHarness.logGrant('mine', mObj.data);
+    uw._undoState = {
+      x: 8, y: 10, movePoints: 10, explored: [],
+      pending: [
+        { kind: 'pickup', x: 9, y: 10, data: gData },
+        { kind: 'pickup', x: 11, y: 10, data: wData },
+        { kind: 'mine', x: 10, y: 10, obj: mObj, data: mObj.data, prevOwner: false },
+      ],
+    };
+    const undo1 = uw.undoMove();
+    const undo2 = uw.undoMove();
+    const undoOk = undo1 === true && undo2 === false &&
+      uw.hero.x === 8 && uw.hero.y === 10 && uw.hero.movePoints === 10 &&
+      uState.res.gold === 1000 && uState.res.wood === 5 && uState.mines.gold === 0 &&
+      uw.objects.has('9,10') && uw.objects.has('11,10') && uw.objects.get('10,10')?.data?.owned === false;
+
+    check('p5-2', 'Astra AC2: Day 3+ guards, <=8 findPath cap, tie-break/mid-excl, real WorldMap equal-cost route, queuedGoal, paSig forestCost, loop() clean & undoMove rollback',
+      capOk && tieAndExclOk && eqSameCost &&
+      eqActEn?.kind === 'loot' && eqActEn.target?.x === 10 && eqActEn.target?.y === 32 && eqActEn.subText?.includes('+1 en route') &&
+      eqActZh?.subText?.includes('顺收1处') &&
+      rMine?.kind === 'capture' && rMine.subText?.includes('+300g/d') &&
+      rMill?.kind === 'visit' && rMill.subText?.includes('+250g +1W +1O') &&
+      rTower?.kind === 'visit' && rTower.subText?.includes('Clear Fog') &&
+      rQgEnRoute?.kind === 'continue' && rQgEnRoute.subText?.includes('+1 en route') &&
+      rQgPlain?.kind === 'continue' && rQgPlain.subText === null &&
+      paSigForestOk && loopCleanOk && undoOk,
+      JSON.stringify({ capOk, fpCapCalls, tieAndExclOk, rTie, eqSameCost, pE: pEast.total, pS: pSouth.total, eqActEn, rMine, rMill, rTower, rQgEnRoute, rQgPlain, paSigForestOk, loopCleanOk, undoOk }));
+  }
+
+  // p5-3 (Astra AC3): Windmill fixed supply (+250g/+1W/+1O), repeat, hero-switch, serialize()->restore, Day 8 reset & hover
+  {
+    const mkHlRunner = (st, wd, lang = 'en') => {
+      i18n.setLang(lang);
+      const out = { toasts: [], floaters: [], sfx: [] };
+      const fn = new Function(
+        'state', 'world', 'ui', 'getLang', 'addCareerStat', 'unlockAchievement', 'worldFloater', 'playRichSfx', 'sfx', 'refreshUI', 'saveGame',
+        `${hlSrc}\nreturn handleLandmark;`
+      );
+      const run = fn(
+        st, wd, { toast: (m, c) => out.toasts.push({ m, c }) }, () => lang,
+        () => {}, () => {}, (txt, cls) => out.floaters.push({ txt, cls }), (s) => out.sfx.push(s), (s) => out.sfx.push(s),
+        () => {}, () => {}
+      );
+      return { run, out };
+    };
+    const wmObj = { kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill' } };
+    const wmSt = { day: 3, landmarksVisited: 0, res: { gold: 1000, wood: 2, ore: 3 }, hero: { id: 'h0', mp: 10, mpMax: 10 } };
+    const wmWd = { hero: { x: 17, y: 24, movePoints: 5 }, objects: new Map([['17,24', wmObj]]) };
+    const r1 = mkHlRunner(wmSt, wmWd, 'en');
+    r1.run(wmObj);
+    const after1 = { ...wmSt.res, lw: wmObj.data.lastWeek };
+    const r2 = mkHlRunner(wmSt, wmWd, 'zh');
+    r2.run(wmObj); // repeat same week
+    wmSt.day = 4; wmSt.hero = { id: 'h1', mp: 10, mpMax: 10 };
+    const r3 = mkHlRunner(wmSt, wmWd, 'en');
+    r3.run(wmObj); // hero switch same week
+    // Real WorldMap.serialize() JSON round-trip -> restore object map -> Day 7 still locked, Day 8 resets!
+    const serW = makeIsle673('normal');
+    serW.objects.set('17,24', { kind: 'landmark', x: 17, y: 24, data: { ...wmObj.data }, mesh: null });
+    const serJson = JSON.parse(JSON.stringify(serW.serialize()));
+    const restoredMill = serJson.objects.find(o => o.x === 17 && o.y === 24);
+    const wmObjRest = { kind: restoredMill.kind, x: restoredMill.x, y: restoredMill.y, data: { ...restoredMill.data } };
+    wmSt.day = 7;
+    const rDay7 = mkHlRunner(wmSt, wmWd, 'en');
+    rDay7.run(wmObjRest);
+    wmSt.day = 8;
+    const rDay8 = mkHlRunner(wmSt, wmWd, 'zh');
+    rDay8.run(wmObjRest);
+
+    // buildMapHoverHtml for windmill (no world/round1/fmtMove1 in sandbox)
+    const mkHoverNoWorld = (day, lang) => {
+      i18n.setLang(lang);
+      const fn = new Function(
+        'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'artifactSetName', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+        `${armyPowerSrc}\n${gpSrc}\n${hoverSrc}\nreturn buildMapHoverHtml;`
+      );
+      return fn(
+        UNITS, MINES, getLiveDiff(), { day, mutators: [], hero: { army: [{ type: 'pikeman', count: 10 }], artifacts: [] }, relicStash: [] },
+        () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+        i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel, i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName, i18n.landmarkName, i18n.landmarkDesc,
+        ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS
+      );
+    };
+    const wmHvReadyEn = mkHoverNoWorld(3, 'en')({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill' } });
+    const wmHvUsedEn = mkHoverNoWorld(3, 'en')({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill', lastWeek: 1 } });
+    const wmHvReadyZh = mkHoverNoWorld(3, 'zh')({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill' } });
+    const wmHvUsedZh = mkHoverNoWorld(3, 'zh')({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill', lastWeek: 1 } });
+    i18n.setLang('en');
+    const locWmNew = i18n.localizeRuntimeText('风车磨坊补给：+250 金币、+1 木材、+1 矿石');
+    const locWmOld = i18n.localizeRuntimeText('风车磨坊赠予金币 +500');
+    const d2CoordOk = /windmill:\s*\{\s*x:\s*17,\s*y:\s*24\s*\}/.test(mainSrc);
+
+    check('p5-3', 'Astra AC3: Windmill fixed +250g/+1W/+1O, repeat/hero-switch/serialize/Day 7 locked, Day 8 resets, hover ZH/EN & legacy regexes',
+      after1.gold === 1250 && after1.wood === 3 && after1.ore === 4 && after1.lw === 1 &&
+      r1.out.toasts[0]?.m === 'Windmill supplied +250 Gold, +1 Wood, +1 Ore' &&
+      r1.out.floaters[0]?.txt === '+250g +1W +1O' && r1.out.sfx[0] === 'coin' &&
+      r2.out.toasts[0]?.m === '风车本周的物资已经领取过了' &&
+      r3.out.toasts[0]?.m === 'Windmill supplies already collected this week' &&
+      restoredMill?.data?.lastWeek === 1 &&
+      rDay7.out.toasts[0]?.m === 'Windmill supplies already collected this week' &&
+      wmSt.res.gold === 1500 && wmSt.res.wood === 4 && wmSt.res.ore === 5 && wmObjRest.data.lastWeek === 2 &&
+      rDay8.out.toasts[0]?.m === '风车磨坊补给：+250 金币、+1 木材、+1 矿石' &&
+      rDay8.out.floaters[0]?.txt === '+250金 +1木 +1矿' &&
+      wmHvReadyEn.includes('Available: +250g · +1 Wood · +1 Ore') && wmHvUsedEn.includes('Used this week') &&
+      !CJK_RE.test(wmHvReadyEn) && !CJK_RE.test(wmHvUsedEn) &&
+      wmHvReadyZh.includes('本周可领') && wmHvUsedZh.includes('本周已用') &&
+      locWmNew === 'Windmill supplied +250 Gold, +1 Wood, +1 Ore' && locWmOld === 'Windmill granted +500 Gold' && d2CoordOk,
+      JSON.stringify({ after1, finalRes: wmSt.res, lwRest: restoredMill?.data?.lastWeek, d8Lw: wmObjRest.data.lastWeek, locWmNew }));
+  }
+
+  // p5-4 (Astra AC4): Stables clarity (+4 MP today, EN toast fix, weekly lock, Day 8 reset & full 7-case hover matrix)
+  {
+    const mkHlStables = (st, wd, lang = 'en') => {
+      i18n.setLang(lang);
+      const out = { toasts: [], floaters: [] };
+      const fn = new Function(
+        'state', 'world', 'ui', 'getLang', 'addCareerStat', 'unlockAchievement', 'worldFloater', 'playRichSfx', 'sfx', 'refreshUI', 'saveGame',
+        `${hlSrc}\nreturn handleLandmark;`
+      );
+      return {
+        run: fn(st, wd, { toast: (m, c) => out.toasts.push({ m, c }) }, () => lang, () => {}, () => {}, (t) => out.floaters.push(t), () => {}, () => {}, () => {}, () => {}),
+        out,
+      };
+    };
+    const sbObj = { kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } };
+    const sbSt = { day: 3, landmarksVisited: 0, hero: { id: 'h0', mp: 10, mpMax: 10 } };
+    const sbWd = { hero: { x: 5, y: 5, movePoints: 6 } };
+    const s1 = mkHlStables(sbSt, sbWd, 'en'); s1.run(sbObj);
+    const mp1 = sbWd.hero.movePoints;
+    const s2 = mkHlStables(sbSt, sbWd, 'zh'); s2.run(sbObj);
+    sbSt.hero = { id: 'h1', mp: 10, mpMax: 10 };
+    const s3 = mkHlStables(sbSt, sbWd, 'en'); s3.run(sbObj);
+    sbSt.day = 8;
+    const s4 = mkHlStables(sbSt, sbWd, 'zh'); s4.run(sbObj);
+
+    const mkHoverSB = (day, lang) => {
+      i18n.setLang(lang);
+      const fn = new Function(
+        'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'artifactSetName', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+        `${armyPowerSrc}\n${gpSrc}\n${hoverSrc}\nreturn buildMapHoverHtml;`
+      );
+      return fn(
+        UNITS, MINES, getLiveDiff(), { day, mutators: [], hero: { army: [{ type: 'pikeman', count: 10 }], artifacts: [] }, relicStash: [] },
+        () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+        i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel, i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName, i18n.landmarkName, i18n.landmarkDesc,
+        ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS
+      );
+    };
+    const hvEn = mkHoverSB(3, 'en');
+    const sbUsed = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables', lastWeek: 1 } }, { cost: 1, days: 1, ambush: null });
+    const sbGain = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, { cost: 1.5, days: 1, ambush: null });
+    const sbHeroOn = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, { cost: 0, days: 1, ambush: null });
+    const sbEven = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, { cost: 4, days: 1, ambush: null });
+    const sbLoss = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, { cost: 5.5, days: 1, ambush: null });
+    const sbMulti = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, { cost: 7, days: 2, ambush: null });
+    const sbAmb = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, { cost: 2, days: 1, ambush: 'Ghost' });
+    const sbReady = hvEn({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } });
+    const sbZhGain = mkHoverSB(3, 'zh')({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, { cost: 1.5, days: 1, ambush: null });
+    i18n.setLang('en');
+    const locSb1 = i18n.localizeRuntimeText('驿站马厩为你备好快马：今日移动力 +4！');
+    const locSb2 = i18n.localizeRuntimeText('本周已在驿站马厩更换过骏马');
+    const noGlobalsOk = !/\b(world|round1|fmtMove1)\b/.test(hoverSrc);
+
+    check('p5-4', 'Astra AC4: Stables +4 MP today, Waystation EN toast, weekly/hero/Day 8 lock, 7-case hover matrix (no globals) & EN zero CJK',
+      mp1 === 10 && sbWd.hero.movePoints === 14 &&
+      s1.out.toasts[0]?.m === 'Waystation Stables provided fresh horses: +4 Move Points today!' &&
+      s2.out.toasts[0]?.m === '本周已在驿站马厩更换过骏马' &&
+      s3.out.toasts[0]?.m === 'Fresh mounts already claimed at Stables this week' &&
+      s4.out.toasts[0]?.m === '驿站马厩为你备好快马：今日移动力 +4！' &&
+      sbUsed.includes('tt-stables-used') && sbUsed.includes('Used this week') &&
+      sbGain.includes('tt-stables-net is-gain') && sbGain.includes('Cost 1.5 · Net +2.5 Move today') &&
+      sbHeroOn.includes('tt-stables-net is-gain') && sbHeroOn.includes('Cost 0 · Net +4 Move today') &&
+      sbEven.includes('tt-stables-net is-even') && sbEven.includes('Cost 4 · Break-even Move today') &&
+      sbLoss.includes('tt-stables-net is-loss') && sbLoss.includes('Cost 5.5 · Net -1.5 Move today') &&
+      sbMulti.includes('tt-trait') && sbMulti.includes('+4 Move on arrival day') &&
+      !sbAmb.includes('tt-stables-net') && !sbAmb.includes('tt-safe') &&
+      sbReady.includes('tt-safe') && sbReady.includes('Available this week: +4 Move today') &&
+      [sbUsed, sbGain, sbHeroOn, sbEven, sbLoss, sbMulti, sbAmb, sbReady].every(h => !CJK_RE.test(h)) &&
+      sbZhGain.includes('耗1.5 · 今日净赚2.5移动力') &&
+      locSb1 === 'Waystation Stables provided fresh horses: +4 Move Points today!' &&
+      locSb2 === 'Fresh mounts already claimed at Stables this week' && noGlobalsOk,
+      JSON.stringify({ mp1, mpEnd: sbWd.hero.movePoints, noGlobalsOk, sbGain, sbEven, sbLoss, sbAmb }));
+  }
+
+  // p5-5 (Astra AC5): Save schema v:2 (0 new save fields), 4 __game hooks & frozen content.js / untouched index.html
+  {
+    const bspSrc = mainSrc.match(/function buildSavePayload\(\) \{[\s\S]*?\n\}/)?.[0];
+    const valSrc = mainSrc.match(/function validateSave\(data\) \{[\s\S]*?\n\}/)?.[0];
+    const sW = makeIsle673('normal');
+    const sSt = {
+      diff: 'normal', scenario: 'classic', heroClass: 'paladin', campaignChapter: null, mutators: [],
+      day: 3, dayLocked: false, res: { gold: 3000, wood: 10, ore: 10 }, mines: { sawmill: 0, ore: 0, gold: 1 },
+      hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 2, xp: 10, atk: 2, def: 2, mp: 10, mpMax: 10, army: [{ type: 'pikeman', count: 10 }], skills: {}, artifacts: [] },
+      heroes: [], activeHeroIdx: 0, buildings: {}, warMachines: {}, garrison: [], relicStash: [],
+      weekEvent: null, obelisksVisited: 0, obeliskTotal: 3, grailFound: false, landmarksVisited: 0,
+      unlockedSpells: [], chronicle: [], discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+      marketArtifacts: null, marketSold: {}, _marketRerollDay: 0, _summonWeek: 0, _seenEvents: [],
+      battlesWon: 0, totalKills: 0, barracksUpgraded: false, buildQueue: [], _day2InvestHandled: false, won: false,
+    };
+    const payload = JSON.parse(JSON.stringify(new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc}\nreturn buildSavePayload;`)(sW, sSt, () => 'normal', normalizeBuildQueue)()));
+    const valErr = new Function('UNITS', 'MAP', `${valSrc}\nreturn validateSave;`)(UNITS, MAP)(payload);
+    const noExtraSaveFields = !Object.keys(payload.state).some(k => /enRoute|explore|stablesNet|windmillFixed/i.test(k));
+    const gameExports = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+    const hooksOk = ['summarizePathEnRouteLoot', 'formatPathEnRouteHtml', 'getExploreTargetBaseScore', 'findBestDay3Exploration'].every(k => new RegExp(`\\b${k}\\b`).test(gameExports));
+    const idxViewportOnly5 = isAllowedIndexHtmlDiff();
+    const frozenUiHtml = runCmd('git', ['diff', '--exit-code', '--', 'js/content.js', 'js/minimap.js']).status === 0 && idxViewportOnly5;
+    check('p5-5', 'Astra AC5: save schema stays v:2 (0 new fields), 4 __game hooks exposed, content.js/minimap.js untouched & index.html allowed diff only',
+      payload.v === 2 && valErr === null && noExtraSaveFields && hooksOk && frozenUiHtml,
+      JSON.stringify({ v: payload.v, valErr, noExtraSaveFields, hooksOk, frozenUiHtml, idxViewportOnly5 }));
+  }
+
+  // p5-6 (Astra AC6): landmarkDesc overrides, openMapObjectInspect weekly status & Codex stale wording exclusion
+  {
+    i18n.setLang('zh');
+    const dWmZh = i18n.landmarkDesc('windmill', LANDMARKS.windmill.desc);
+    const dSbZh = i18n.landmarkDesc('stables', LANDMARKS.stables.desc);
+    i18n.setLang('en');
+    const dWmEn = i18n.landmarkDesc('windmill', LANDMARKS.windmill.desc);
+    const dSbEn = i18n.landmarkDesc('stables', LANDMARKS.stables.desc);
+    const descOk = dWmZh === '每周一次，固定补给 +250 金币、+1 木材、+1 矿石' &&
+      dSbZh === '每周一次，今日移动力 +4' &&
+      dWmEn === 'Once per week: collect +250 Gold, +1 Wood, and +1 Ore.' &&
+      dSbEn === 'Once per week: +4 Movement Points today.' &&
+      !CJK_RE.test(dWmEn) && !CJK_RE.test(dSbEn);
+
+    // openMapObjectInspect weekly status across Week 1 unused, Week 1 used, Week 2 refreshed, and non-weekly tower
+    let inspOut = '';
+    const insUi = Object.create(UI.prototype);
+    insUi._isRerenderingModal = true;
+    insUi.openModal = (h) => { inspOut = String(h ?? ''); };
+    insUi.attachTooltips = () => {};
+    const runInsp = (obj, day, lang) => { i18n.setLang(lang); insUi.openMapObjectInspect(obj, { day, hero: { level: 1, skills: {} } }, 100, 0); return inspOut; };
+    const wmW1Ready = runInsp({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill' } }, 3, 'zh');
+    const wmW1UsedZh = runInsp({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill', lastWeek: 1 } }, 3, 'zh');
+    const wmW1UsedEn = runInsp({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill', lastWeek: 1 } }, 3, 'en');
+    const wmW2RefEn = runInsp({ kind: 'landmark', x: 17, y: 24, data: { landmark: 'windmill', lastWeek: 1 } }, 8, 'en');
+    const sbW1ReadyEn = runInsp({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables' } }, 3, 'en');
+    const sbW1UsedEn = runInsp({ kind: 'landmark', x: 5, y: 5, data: { landmark: 'stables', lastWeek: 1 } }, 3, 'en');
+    const twReadyEn = runInsp({ kind: 'landmark', x: 14, y: 27, data: { landmark: 'tower' } }, 3, 'en');
+    const twDoneEn = runInsp({ kind: 'landmark', x: 14, y: 27, data: { landmark: 'tower', visited: true } }, 3, 'en');
+    const inspOk = !wmW1Ready.includes('barracks done') && wmW1Ready.includes('尚未探索') && wmW1Ready.includes('每周一次，固定补给') &&
+      wmW1UsedZh.includes('barracks done') && wmW1UsedZh.includes('✔ 本周已用') &&
+      wmW1UsedEn.includes('✔ Used this week') && !CJK_RE.test(wmW1UsedEn) &&
+      !wmW2RefEn.includes('barracks done') && wmW2RefEn.includes('Available again this week') && wmW2RefEn.includes('+250 Gold, +1 Wood, +1 Ore') &&
+      sbW1ReadyEn.includes('Available this week: +4 Move Points today') && sbW1UsedEn.includes('✔ Used this week') &&
+      twReadyEn.includes('Unexplored (Ready)') && twDoneEn.includes('Visited / Cleared') &&
+      !CJK_RE.test(sbW1ReadyEn) && !CJK_RE.test(wmW2RefEn);
+
+    // Real UI.prototype.openCodex() search tests
+    const cdxBox = makeMockEl('modal-box');
+    const cdxStore = new Map();
+    const origGetById = globalThis.document.getElementById;
+    const makeCdxHtml = () => {
+      let raw = '';
+      const byId = new Map();
+      const tabs = [];
+      Object.defineProperty(cdxBox, 'innerHTML', {
+        configurable: true,
+        get() { return raw; },
+        set(v) {
+          raw = String(v ?? '');
+          byId.clear(); tabs.length = 0;
+          for (const m of raw.matchAll(/<(button|input)\b([^>]*)>/g)) {
+            const tag = m[1].toUpperCase(), attrs = {};
+            for (const a of m[2].matchAll(/([a-zA-Z0-9_-]+)(?:="([^"]*)")?/g)) attrs[a[1]] = a[2] ?? '';
+            const n = makeMockEl(attrs.id || '', { classes: (attrs.class || '').split(/\s+/).filter(Boolean) });
+            n.tagName = tag; n.value = attrs.value || ''; n.setSelectionRange = () => {};
+            for (const [k, val] of Object.entries(attrs)) {
+              n.setAttribute(k, val);
+              if (k.startsWith('data-')) n.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = val;
+            }
+            if (attrs.id) byId.set(attrs.id, n);
+            if (attrs['data-ct']) tabs.push(n);
+            n.addEventListener = (ev, cb) => { cdxStore.set(`${attrs.id}:${ev}`, cb); };
+          }
+        },
+      });
+      cdxBox.querySelectorAll = (sel) => sel === '[data-ct]' ? tabs : [];
+      cdxBox.getButton = (id) => byId.get(id) || null;
+      cdxBox.getRaw = () => raw;
+    };
+    makeCdxHtml();
+    globalThis.document.getElementById = (id) => cdxBox.getButton(id) || origGetById(id);
+    const cdxUi = Object.create(UI.prototype);
+    cdxUi.els = { modalBox: cdxBox };
+    cdxUi.openModal = (h) => { cdxBox.innerHTML = h; };
+    cdxUi.closeModal = () => {};
+    let staleHit1 = true, staleHit2 = true, newWmHit = false, newSbHit = false, cdxEnClean = false;
+    try {
+      i18n.setLang('zh');
+      cdxUi.openCodex();
+      cdxBox.querySelectorAll('[data-ct]').find(b => b.dataset.ct === 'landmarks')?.onclick?.();
+      const setQuery = (q) => {
+        const inp = cdxBox.getButton('codex-search');
+        inp.value = q;
+        inp.oninput?.();
+        return cdxBox.getRaw();
+      };
+      const qStale1 = setQuery('随机资源补给');
+      const qStale2 = setQuery('本周剩余时间每日移动力');
+      const qNewWm = setQuery('固定补给');
+      const qNewSb = setQuery('今日移动力 +4');
+      staleHit1 = qStale1.includes('cdx-landmark-card');
+      staleHit2 = qStale2.includes('cdx-landmark-card');
+      newWmHit = qNewWm.includes('cdx-landmark-card') && qNewWm.includes('风车磨坊') && !qNewWm.includes('随机资源补给');
+      newSbHit = qNewSb.includes('cdx-landmark-card') && qNewSb.includes('驿站马厩') && !qNewSb.includes('本周剩余时间每日移动力');
+      i18n.setLang('en');
+      cdxUi.openCodex();
+      cdxBox.querySelectorAll('[data-ct]').find(b => b.dataset.ct === 'landmarks')?.onclick?.();
+      const qEn = setQuery('Windmill');
+      const qEnCard = qEn.match(/<div class="card cdx-landmark-card">[\s\S]*?<div class="card-stats"[^>]*>[\s\S]*?<\/div>\s*<\/div>/)?.[0] || '';
+      cdxEnClean = !!qEnCard && qEnCard.includes('Once per week: collect +250 Gold, +1 Wood, and +1 Ore.') && !CJK_RE.test(qEnCard);
+    } finally {
+      globalThis.document.getElementById = origGetById;
+    }
+    check('p5-6', 'Astra AC6: landmarkDesc overrides, openMapObjectInspect weekly/refreshed/tower status & Codex excludes stale content.js wording',
+      descOk && inspOk && !staleHit1 && !staleHit2 && newWmHit && newSbHit && cdxEnClean,
+      JSON.stringify({ descOk, inspOk, staleHit1, staleHit2, newWmHit, newSbHit, cdxEnClean }));
+  }
+
+  // p5-7 (Astra AC7): 20 new i18n keys, updatePrimaryAction <=2 lines, CSS/cb-mode/WCAG contrast/brace balance & README bullet
+  {
+    const p5Keys = [
+      ['map.enRoute', ['{items}']],
+      ['map.enRouteGold', ['{n}']],
+      ['map.enRouteWood', ['{n}']],
+      ['map.enRouteOre', ['{n}']],
+      ['map.enRouteChest', ['{n}']],
+      ['map.weeklyUsed', []],
+      ['map.windmillReady', []],
+      ['map.stablesReady', []],
+      ['map.stablesMultiDay', []],
+      ['map.stablesNetGain', ['{cost}', '{net}']],
+      ['map.stablesNetEven', ['{cost}']],
+      ['map.stablesNetLoss', ['{cost}', '{loss}']],
+      ['pa.exploreEnRouteSub', ['{cost}', '{n}']],
+      ['pa.exploreGoldSub', ['{cost}', '{n}']],
+      ['pa.exploreWoodSub', ['{cost}', '{n}']],
+      ['pa.exploreOreSub', ['{cost}', '{n}']],
+      ['pa.exploreChestSub', ['{cost}']],
+      ['pa.exploreMineSub', ['{cost}', '{inc}']],
+      ['pa.exploreWindmillSub', ['{cost}']],
+      ['pa.exploreTowerSub', ['{cost}']],
+    ];
+    const keyErrs = [];
+    for (const [k, phs] of p5Keys) {
+      i18n.setLang('zh'); const zv = i18n.t(k);
+      i18n.setLang('en'); const ev = i18n.t(k);
+      if (!zv || zv === k || !ev || ev === k) keyErrs.push(`${k}:missing`);
+      if (CJK_RE.test(ev)) keyErrs.push(`${k}:cjk`);
+      for (const ph of phs) {
+        if (!zv.includes(ph) || !ev.includes(ph)) keyErrs.push(`${k}:ph=${ph}`);
+      }
+    }
+    // updatePrimaryAction Day 3+ loot/capture/visit/continue <= 2 lines (.pa-main + .pa-sub) + aria-label
+    i18n.setLang('en');
+    const paCases = [
+      { kind: 'loot', cost: 2.5, enabled: true, targetName: 'Gold', subText: 'Cost 2.5 · +1 en route' },
+      { kind: 'capture', cost: 6.5, enabled: true, targetName: 'Gold Mine', subText: 'Cost 6.5 · +2 en route' },
+      { kind: 'visit', cost: 2.5, enabled: true, targetName: 'Waystation Stables', subText: 'Cost 2.5 · +1 en route' },
+      { kind: 'continue', cost: 4, enabled: true, targetName: 'Windmill', subText: 'Cost 4 · +1 en route' },
+    ];
+    const paOk = paCases.every(a => {
+      fakeUi.updatePrimaryAction(a);
+      const htmlPa = paBtn.innerHTML;
+      const aria = paBtn.getAttribute('aria-label') || '';
+      const spanCnt = (htmlPa.match(/<span class="pa-(main|sub)">/g) || []).length;
+      return spanCnt === 2 && !CJK_RE.test(htmlPa) && aria.includes(a.subText);
+    });
+
+    // CSS rules, cb-mode overrides, brace balance, primary-action ellipsis & WCAG >= 4.5:1 contrast
+    const p5CssToks = [
+      '.tt-enroute', '.tt-stables-net', '.tt-stables-net.is-gain', '.tt-stables-net.is-even',
+      '.tt-stables-net.is-loss', '.tt-stables-used',
+      'body.cb-mode .tt-enroute', 'body.cb-mode .tt-stables-net.is-gain',
+      'body.cb-mode .tt-stables-net.is-even', 'body.cb-mode .tt-stables-net.is-loss',
+      'body.cb-mode .tt-stables-used',
+    ];
+    const missP5Css = p5CssToks.filter(tk => !css.includes(tk));
+    const parseHex = (h) => {
+      const s = h.replace('#', '');
+      const full = s.length === 3 ? s.split('').map(c => c + c).join('') : s;
+      return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+    };
+    const relLum = ([r, g, b]) => {
+      const ch = [r, g, b].map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    };
+    const contrast = (c1, c2) => {
+      const l1 = relLum(c1), l2 = relLum(c2);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    const blend = (top, topA, bot) => top.map((v, i) => Math.round(v * topA + bot[i] * (1 - topA)));
+    const tipBase = blend([26, 20, 12], 0.93, [0, 0, 0]);
+    const contrastBad = [];
+    for (const sel of ['.tt-enroute', '.tt-stables-net.is-gain', '.tt-stables-net.is-even', '.tt-stables-net.is-loss', '.tt-stables-used',
+      'body.cb-mode .tt-enroute', 'body.cb-mode .tt-stables-net.is-gain', 'body.cb-mode .tt-stables-net.is-even', 'body.cb-mode .tt-stables-net.is-loss', 'body.cb-mode .tt-stables-used']) {
+      const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const blk = css.match(new RegExp(`^${esc}\\s*\\{([^}]*)\\}`, 'm'))?.[1] || '';
+      const fgHex = blk.match(/color:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+      const op = Number(blk.match(/opacity:\s*([0-9.]+)/)?.[1] ?? 1);
+      const rgbaM = blk.match(/rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)/);
+      const bg = rgbaM ? blend([+rgbaM[1], +rgbaM[2], +rgbaM[3]], +rgbaM[4], tipBase) : tipBase;
+      const fg = fgHex ? blend(parseHex(fgHex), op, bg) : null;
+      const cr = fg ? contrast(fg, bg) : 0;
+      if (cr < 4.5) contrastBad.push(`${sel}=${cr.toFixed(2)}`);
+    }
+    const ellipOk = /\.pa-main[\s\S]{0,200}text-overflow:\s*ellipsis/.test(css) &&
+      /\.pa-sub[\s\S]{0,200}text-overflow:\s*ellipsis/.test(css);
+    let p5Depth = 0, p5Min = 0, p5Str = null, p5Cmt = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (p5Cmt) { if (ch === '*' && nx === '/') { p5Cmt = false; i++; } continue; }
+      if (p5Str) { if (ch === '\\') { i++; continue; } if (ch === p5Str) p5Str = null; continue; }
+      if (ch === '/' && nx === '*') { p5Cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { p5Str = ch; continue; }
+      if (ch === '{') p5Depth++;
+      else if (ch === '}') { p5Depth--; if (p5Depth < p5Min) p5Min = p5Depth; }
+    }
+    const readmeSrc = read('README.md');
+    const readmeOk = /顺路战利品/.test(readmeSrc) && /250 金币/.test(readmeSrc) && /马厩/.test(readmeSrc);
+    check('p5-7', 'Astra AC7: 20 i18n keys (ZH/EN zero CJK), updatePrimaryAction <=2 lines, CSS/cb-mode/WCAG>=4.5/brace={0,0} & README bullet',
+      keyErrs.length === 0 && paOk && missP5Css.length === 0 && contrastBad.length === 0 && ellipOk && p5Depth === 0 && p5Min === 0 && readmeOk,
+      JSON.stringify({ keyErrs, paOk, missP5Css, contrastBad, ellipOk, p5Depth, p5Min, readmeOk }));
+  }
+}
+
+// ---------- (t) Phase 6 "新手前10分钟" (Carbon AC 1-7) ----------
+console.log('\n=== (t) Phase 6 "新手前10分钟" (Carbon AC 1-7) ===');
+{
+  const { SKILLS } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { CLASS_CORE_SKILLS, fisherYatesShuffle, pickLevelUpSkills } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+  const extractFnExact = (src, name) => src.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))?.[0] || '';
+  const extractAsyncFnExact = (src, name) => src.match(new RegExp(`async function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))?.[0] || '';
+
+  // p6-1 (Carbon AC2): Start entering feedback (0 second click, mid-wait lang switch) + single ISLE-673 boot build reuse
+  {
+    const setBtnSrc = extractFnExact(mainSrc, 'setStartButtonsEnabled');
+    const beginSrc = extractAsyncFnExact(mainSrc, 'beginGame');
+    const mkStartHarness = (initLang = 'zh') => {
+      i18n.setLang(initLang);
+      let lang = initLang;
+      const btnRec = makeMockEl('btn-start-recommended', { text: lang === 'en' ? 'Start Campaign' : '开始征程' });
+      btnRec.innerHTML = btnRec.textContent;
+      const btnCont = makeMockEl('btn-continue-save', { text: '继续征程' });
+      btnCont.innerHTML = '<span class="save-resume-lbl">继续征程</span>';
+      btnCont.title = 'Save Day 3';
+      const btnCamp = makeMockEl('btn-start-campaign', { text: 'Campaign' });
+      btnCamp.innerHTML = 'Campaign';
+      const btnArena = makeMockEl('btn-start-arena', { text: 'Arena' });
+      btnArena.innerHTML = 'Arena';
+      const btnEasy = makeMockEl('', { text: 'Easy' }); btnEasy.dataset.diff = 'easy'; btnEasy.innerHTML = 'Easy';
+      const btnNorm = makeMockEl('', { text: 'Normal' }); btnNorm.dataset.diff = 'normal'; btnNorm.innerHTML = 'Normal';
+      const byId = new Map([
+        ['btn-start-recommended', btnRec], ['btn-continue-save', btnCont],
+        ['btn-start-campaign', btnCamp], ['btn-start-arena', btnArena],
+      ]);
+      const diffBtns = [btnEasy, btnNorm];
+      let resolveBoot = null, rejectBoot = null;
+      let syncContCalls = 0, renderPickerCalls = 0;
+      const stateMock = { mode: 'start' };
+      const p = new Promise((res, rej) => { resolveBoot = res; rejectBoot = rej; });
+      const docMock = {
+        querySelectorAll: (sel) => sel === 'button[data-diff]' ? diffBtns : [],
+        getElementById: (id) => byId.get(id) || null,
+      };
+      const api = new Function(
+        'document', 'state', 'ui', 'getLang', 'i18nT', 'syncContinueSaveButton', 'initBootPromise',
+        `let bootDone = false; let bootPromise = initBootPromise; let startPending = false;
+         ${setBtnSrc}
+         ${beginSrc}
+         return {
+           beginGame, setStartButtonsEnabled,
+           markBootDone() { bootDone = true; },
+           getPending: () => startPending,
+           setBootPromise(np) { bootPromise = np; bootDone = false; },
+         };`
+      )(
+        docMock, stateMock, { renderStartPickers: () => { renderPickerCalls++; } },
+        () => lang, (k, d) => { i18n.setLang(lang); const v = i18n.t(k); return v === k ? d : v; },
+        () => { syncContCalls++; btnCont.innerHTML = lang === 'en' ? 'Continue (EN)' : '继续征程'; }, p
+      );
+      return { api, stateMock, btnRec, btnCont, btnCamp, btnArena, diffBtns, resolveBoot, rejectBoot, setLang: (l) => { lang = l; i18n.setLang(l); }, getCounts: () => ({ syncContCalls, renderPickerCalls }) };
+    };
+
+    // 1a) Early click on #btn-start-recommended while !bootDone (ZH -> mid-wait EN switch -> auto-run once!)
+    const h1 = mkStartHarness('zh');
+    let fnRuns1 = 0;
+    const pr1 = h1.api.beginGame(() => { fnRuns1++; h1.stateMock.mode = 'map'; }, h1.btnRec);
+    const duringEnterZh = h1.btnRec.disabled === true &&
+      h1.btnRec.getAttribute('aria-busy') === 'true' &&
+      h1.btnRec.classList.contains('is-entering') &&
+      h1.btnRec.textContent === '正在进入…' &&
+      h1.btnCont.disabled === true && h1.btnCont.dataset.prevTitle === 'Save Day 3' &&
+      h1.btnCamp.disabled === true && h1.btnArena.disabled === true &&
+      h1.diffBtns.every(b => b.disabled === true) &&
+      fnRuns1 === 0;
+    // Second click during pending must be ignored (0 duplicate launch)
+    await h1.api.beginGame(() => { fnRuns1++; }, h1.btnRec);
+    h1.setLang('en');
+    h1.api.markBootDone();
+    h1.resolveBoot();
+    await pr1;
+    const afterEnterRec = fnRuns1 === 1 &&
+      h1.btnRec.getAttribute('aria-busy') === null &&
+      !h1.btnRec.classList.contains('is-entering') &&
+      h1.btnRec.textContent === 'Start Campaign' &&
+      h1.btnRec.disabled === false &&
+      h1.btnCont.disabled === false && h1.btnCont.title === 'Save Day 3' && h1.btnCont.dataset.prevTitle === undefined &&
+      h1.api.getPending() === false;
+
+    // 1b) Early click in EN on #btn-continue-save with boot rejection fallback + mid-wait lang change -> calls syncContinueSaveButton
+    const h2 = mkStartHarness('en');
+    let fnRuns2 = 0;
+    const pr2 = h2.api.beginGame(() => { fnRuns2++; }, h2.btnCont);
+    const duringEnterEn = h2.btnCont.textContent === 'Entering…' && h2.btnCont.getAttribute('aria-busy') === 'true';
+    h2.setLang('zh');
+    h2.rejectBoot(new Error('boot failed'));
+    await pr2;
+    const afterRejectOk = fnRuns2 === 1 && h2.getCounts().syncContCalls === 1 && h2.btnCont.innerHTML === '继续征程' && !h2.btnCont.classList.contains('is-entering');
+
+    // 1c) Early click on #btn-start-campaign with mid-wait lang change -> calls ui.renderStartPickers()
+    const h3 = mkStartHarness('zh');
+    let fnRuns3 = 0;
+    const pr3 = h3.api.beginGame(() => { fnRuns3++; }, h3.btnCamp);
+    h3.setLang('en');
+    h3.resolveBoot();
+    await pr3;
+    const campLangOk = fnRuns3 === 1 && h3.getCounts().renderPickerCalls === 1 && h3.btnCamp.getAttribute('aria-busy') === null;
+
+    // 1c2) applyStaticI18n() preserves aria-busy="true" entering text across ZH<->EN & syncAllLanguageUI guards startPending
+    const prevRecEl = mockElements.get('btn-start-recommended');
+    const busyRec = makeMockEl('btn-start-recommended', { text: '正在进入…' });
+    busyRec.setAttribute('aria-busy', 'true');
+    mockElements.set('btn-start-recommended', busyRec);
+    i18n.setLang('en'); i18n.applyStaticI18n();
+    const busyEnOk = busyRec.textContent === 'Entering…';
+    i18n.setLang('zh'); i18n.applyStaticI18n();
+    const busyZhOk = busyRec.textContent === '正在进入…';
+    if (prevRecEl) mockElements.set('btn-start-recommended', prevRecEl); else mockElements.delete('btn-start-recommended');
+    const startFallbackOk = !beginSrc.includes("'Start Journey'") && beginSrc.includes("'Start Campaign'");
+    const syncLangGuardOk = /if \(!startPending\) syncContinueSaveButton\?\.\(\);|if \(!startPending\) syncContinueSaveButton\(\);/.test(mainSrc) || /if \(!startPending\)[\s\S]{0,120}syncContinueSaveButton/.test(mainSrc);
+
+    // 1d) boot() prebuilds ISLE-673 when !SMOKE && !bootSave && isRecommendedFirstRun()
+    const bootSrc = mainSrc.slice(mainSrc.indexOf('async function boot() {'));
+    const bootPrebuildOk = /else if \(!SMOKE && isRecommendedFirstRun\(\)\) \{[\s\S]*?world\.mapSeed = RECOMMENDED_RUN\.mapSeed;[\s\S]*?world\.build\(null\);[\s\S]*?_bootPrebuiltShowcaseClean = true;/.test(bootSrc) &&
+      /if \(bootSave && state\.mode === 'start' && !startPending\)/.test(bootSrc);
+
+    // 1e) Real startNewGame showcase reuse gate (clean ISLE-673 -> 1 build, moveMax=15/15 no double-add; dirty -> 2 builds)
+    const sngStart = mainSrc.indexOf('const reqScenario = (opts && opts.scenario) || \'classic\';');
+    const sngEnd = mainSrc.indexOf('// 跨章节战役英雄继承', sngStart);
+    const sngReuseBlock = sngStart > 0 && sngEnd > sngStart ? mainSrc.slice(sngStart, sngEnd) : '';
+    const runReuse = ({ clean, opts, fromSave = false, showcaseMode = true, worldSeed = 'ISLE-673', diffKey = 'normal', worldScenario = 'classic', startMoveMax = 17 }) => {
+      let buildCalls = 0, disposeCalls = 0, showcaseSetTo = null, hidePathCalls = 0;
+      const st = { scenario: 'classic', heroClass: 'paladin', day: 1, dayLocked: false, battlesWon: 0, over: false, won: false };
+      const wd = {
+        built: true, fromSave, showcaseMode, scenario: worldScenario, mapSeed: worldSeed,
+        pending: { stale: true }, _undoState: { stale: true }, queuedGoal: { x: 1, y: 1 },
+        hero: { moveMax: startMoveMax, movePoints: 9, queuedGoal: { x: 2, y: 2 } },
+        setShowcaseMode: (v) => { showcaseSetTo = v; wd.showcaseMode = v; },
+        hidePath: () => { hidePathCalls++; },
+        build: () => { buildCalls++; wd.built = true; wd.hero = { moveMax: 15, movePoints: 15 }; },
+      };
+      setDifficulty(diffKey);
+      let fn;
+      try {
+        fn = new Function(
+          'opts', 'world', 'state', 'DIFF', 'SCENARIOS', 'HERO_CLASSES', 'getDifficultyKey', 'resetState', 'disposeWorldSafe', 'initClean', 'modelRefresher', 'getLoaderCacheStats',
+          `let _bootPrebuiltShowcaseClean = initClean;\n${sngReuseBlock}\nreturn { reused: !_bootPrebuiltShowcaseClean && canReuseShowcase, cleanLeft: _bootPrebuiltShowcaseClean };`
+        );
+      } catch (e) { return { err: e.message }; }
+      const r = fn(
+        opts, wd, st, getLiveDiff(), { classic: {}, twin: {} }, { paladin: { bonus: {} } },
+        () => diffKey,
+        (o) => { st.scenario = o?.scenario || 'classic'; st.heroClass = o?.heroClass || 'paladin'; st.day = 1; },
+        () => { disposeCalls++; },
+        clean, { syncCachedCount: () => {} }, () => ({ cachedGlbs: 0 })
+      );
+      return { ...r, buildCalls, disposeCalls, showcaseSetTo, hidePathCalls, moveMax: wd.hero.moveMax, movePoints: wd.hero.movePoints, pending: wd.pending, undo: wd._undoState, qg: wd.queuedGoal, hqg: wd.hero.queuedGoal };
+    };
+    const recOpts = { scenario: 'classic', heroClass: 'paladin', mapSeed: 'ISLE-673', mutators: [] };
+    const cleanRun = runReuse({ clean: true, opts: recOpts, startMoveMax: 17 });
+    const dirtyFlag = runReuse({ clean: false, opts: recOpts });
+    const dirtySave = runReuse({ clean: true, opts: recOpts, fromSave: true });
+    const dirtyMut = runReuse({ clean: true, opts: { ...recOpts, mutators: ['ironman'] } });
+    const dirtySeed = runReuse({ clean: true, opts: { ...recOpts, mapSeed: 'OTHER-1' } });
+    const dirtyDiff = runReuse({ clean: true, opts: recOpts, diffKey: 'hard' });
+    const dirtySc = runReuse({ clean: true, opts: { ...recOpts, scenario: 'twin' } });
+    setDifficulty('normal');
+    const reuseOk = cleanRun.reused === true && cleanRun.buildCalls === 0 && cleanRun.disposeCalls === 0 &&
+      cleanRun.showcaseSetTo === false && cleanRun.hidePathCalls === 1 &&
+      cleanRun.moveMax === 15 && cleanRun.movePoints === 15 &&
+      cleanRun.pending === null && cleanRun.undo === null && cleanRun.qg === null && cleanRun.hqg === null &&
+      cleanRun.cleanLeft === false &&
+      [dirtyFlag, dirtySave, dirtyMut, dirtySeed, dirtyDiff, dirtySc].every(d => d.reused === false && d.buildCalls === 1 && d.disposeCalls === 1);
+
+    check('p6-1', 'Carbon AC2: beginGame entering state (ZH/EN, 0 dup click, mid-wait lang restore, reject fallback) & boot ISLE-673 single-build reuse',
+      duringEnterZh && afterEnterRec && duringEnterEn && afterRejectOk && campLangOk && busyEnOk && busyZhOk && startFallbackOk && syncLangGuardOk && bootPrebuildOk && !!sngReuseBlock && reuseOk,
+      JSON.stringify({ duringEnterZh, afterEnterRec, duringEnterEn, afterRejectOk, campLangOk, busyEnOk, busyZhOk, startFallbackOk, syncLangGuardOk, bootPrebuildOk, cleanRun, dirtyLens: [dirtyFlag, dirtySave, dirtyMut, dirtySeed, dirtyDiff, dirtySc].map(x => x.buildCalls) }));
+  }
+
+  // p6-2 (Carbon AC3): Primary-action 3D preview + Day 1-2 auto-ping/nudge + guide suppression
+  {
+    const prevSrc = extractFnExact(mainSrc, 'previewPrimaryActionPath');
+    const nudgeSrc = extractFnExact(mainSrc, 'computePrimaryActionCameraNudge');
+    const autoPingSrc = extractFnExact(mainSrc, 'maybeAutoPingPrimaryAction');
+    const guideStepSrc = extractFnExact(mainSrc, 'guideStep');
+
+    const calls = { hover: [], showPath: [], setHover: [], hidePath: 0, pingW: [], pingM: [], focus: [] };
+    const mkWorld = (opts = {}) => ({
+      built: true, moving: false, enemyTurn: false, dimDoorActive: false, pending: null,
+      hero: { x: 4, y: 36 }, _previewPathSteps: [{ x: 5, y: 36, cost: 1 }],
+      lastHoverPath: { days: 1, ambush: null },
+      hoverRing: { visible: true },
+      hoverTile: (x, y) => { calls.hover.push([x, y]); return opts.obj || { kind: 'monster', x, y }; },
+      showPath: (steps, intent) => { calls.showPath.push({ n: steps.length, intent }); },
+      setHoverTile: (x, y, tint) => { calls.setHover.push({ x, y, tint }); },
+      hidePath: () => { calls.hidePath++; },
+      pingTile: (x, y, col) => { calls.pingW.push({ x, y, col }); },
+      worldToTile: () => opts.camTile || { x: 0, y: 36 },
+      tileWorld: (x, y) => ({ x: x * 2, z: y * 2 }),
+      ...opts,
+    });
+    const runP2 = (w, st, act, recCtx = true, explored = true, dragging = false) => {
+      return new Function(
+        'state', 'world', 'minimap', 'controls', 'ui', 'photoMode', '_cachedPrimaryAction', '_controlsDragging',
+        'isTileExplored', 'isRecommendedRunBaseContext', 'focusWorldPos', 'isRecommendedDay1', 'guideFlag',
+        `let _paPreviewActive = false; const _autoPingedPaTargets = new Set();
+         ${prevSrc}\n${nudgeSrc}\n${autoPingSrc}\n${guideStepSrc}
+         return { previewPrimaryActionPath, computePrimaryActionCameraNudge, maybeAutoPingPrimaryAction, guideStep, getActive: () => _paPreviewActive, pingSet: _autoPingedPaTargets };`
+      )(
+        st, w, { pingTile: (x, y, c) => calls.pingM.push({ x, y, c }) }, { target: { x: 0, z: 72 } },
+        { isModalOpen: () => false, guide: (m) => { st._guides.push(m); } }, false, act, dragging,
+        () => explored, () => recCtx, (wx, wz, o) => calls.focus.push({ wx, wz, o }),
+        () => recCtx && st.day === 1, () => true
+      );
+    };
+
+    const stD1 = { mode: 'map', over: false, day: 1, _guides: [] };
+    const w1 = mkWorld({ camTile: { x: 0, y: 36 } }); // dist to (9,35) = hypot(9,-1) = 9.055 > 7
+    const a1 = { target: { x: 9, y: 35 } };
+    const env1 = runP2(w1, stD1, a1, true, true);
+    env1.previewPrimaryActionPath(true);
+    const previewOnOk = calls.hover.length === 1 && calls.hover[0][0] === 9 && calls.hover[0][1] === 35 &&
+      calls.showPath.length === 1 && calls.showPath[0].intent === 'combat' &&
+      calls.setHover.length === 1 && calls.setHover[0].x === 9 && calls.setHover[0].tint === 0xef4444 &&
+      env1.getActive() === true;
+    // Clear when !pending && !moving
+    env1.previewPrimaryActionPath(false);
+    const previewOffOk = calls.hidePath === 1 && w1.hoverRing.visible === false &&
+      calls.setHover[1]?.x === null && env1.getActive() === false;
+    // Do NOT hide when world.moving or world.pending
+    env1.previewPrimaryActionPath(true);
+    const hideBefore = calls.hidePath;
+    w1.moving = true;
+    env1.previewPrimaryActionPath(false);
+    const keepWhenMovingOk = calls.hidePath === hideBefore;
+    const envPend = runP2(mkWorld({ pending: { x: 5, y: 36 } }), stD1, a1, true, true);
+    envPend.previewPrimaryActionPath(true);
+    const hideBeforeP = calls.hidePath;
+    envPend.previewPrimaryActionPath(false);
+    const keepWhenPendingOk = calls.hidePath === hideBeforeP;
+    // Wave 3 guards: _controlsDragging blocks preview & camera nudge; pinned path not clobbered; refreshUI clears lingering preview
+    const hvBeforeDrag = calls.hover.length;
+    const envDrag = runP2(mkWorld({ camTile: { x: 0, y: 36 } }), stD1, a1, true, true, true);
+    envDrag.previewPrimaryActionPath(true);
+    const focBeforeDrag = calls.focus.length;
+    envDrag.maybeAutoPingPrimaryAction(a1);
+    const dragGuardOk = calls.hover.length === hvBeforeDrag && envDrag.getActive() === false && calls.focus.length === focBeforeDrag;
+    const hvBeforePin = calls.hover.length;
+    const envPin = runP2(mkWorld({ _destPinGroup: { visible: true } }), stD1, a1, true, true, false);
+    envPin.previewPrimaryActionPath(true);
+    const pinGuardOk = calls.hover.length === hvBeforePin && envPin.getActive() === false;
+    const refreshClearOk = /if \(_paPreviewActive && \(ui\.isModalOpen\?\.\(\) \|\| photoMode \|\| state\.mode !== 'map'\)\) \{?\s*previewPrimaryActionPath\(false\);\s*\}?/.test(mainSrc);
+
+    // ui.js #btn-primary-action listeners call onPrimaryActionPreview
+    const uiPaWired = /paBtn\.addEventListener\?\.\('pointerenter'[\s\S]*?onPrimaryActionPreview\?\.\(true\)/.test(uiSrc) &&
+      /paBtn\.addEventListener\?\.\('pointerleave'[\s\S]*?onPrimaryActionPreview\?\.\(false\)/.test(uiSrc) &&
+      /paBtn\.addEventListener\?\.\('focus'[\s\S]*?:focus-visible[\s\S]*?onPrimaryActionPreview\?\.\(true\)/.test(uiSrc) &&
+      /paBtn\.addEventListener\?\.\('blur'[\s\S]*?onPrimaryActionPreview\?\.\(false\)/.test(uiSrc) &&
+      /paBtn\.onclick = \(\) => \{\s*this\.h\.onPrimaryActionPreview\?\.\(false\);/.test(uiSrc);
+
+    // computePrimaryActionCameraNudge
+    const nFar = env1.computePrimaryActionCameraNudge({ x: 4, y: 36 }, { x: 14, y: 36 }, { x: 4, y: 36 }); // dist=10
+    const nEdge = env1.computePrimaryActionCameraNudge({ x: 4, y: 36 }, { x: 11, y: 36 }, { x: 4, y: 36 }); // dist=7
+    const nNear = env1.computePrimaryActionCameraNudge({ x: 4, y: 36 }, { x: 8, y: 36 }, { x: 4, y: 36 }); // dist=4
+    const nudgeOk = nFar?.dur === 0.28 && Math.abs(nFar.x - 7.5) < 1e-9 && nFar.y === 36 && nEdge === null && nNear === null &&
+      env1.computePrimaryActionCameraNudge(null, { x: 1, y: 1 }, { x: 0, y: 0 }) === null;
+
+    // maybeAutoPingPrimaryAction: once per day:x,y, nudge only when dist > 7, skipped on Day 3 / non-rec / fog
+    w1.moving = false;
+    calls.pingW.length = 0; calls.pingM.length = 0; calls.focus.length = 0;
+    const p1 = env1.maybeAutoPingPrimaryAction(a1);
+    const p1Dup = env1.maybeAutoPingPrimaryAction(a1);
+    const p1Near = env1.maybeAutoPingPrimaryAction({ target: { x: 2, y: 35 } }); // dist to (0,36) <= 7
+    const envD3 = runP2(mkWorld(), { mode: 'map', over: false, day: 3, _guides: [] }, a1, true, true);
+    const pD3 = envD3.maybeAutoPingPrimaryAction(a1);
+    const envNonRec = runP2(mkWorld(), { mode: 'map', over: false, day: 1, _guides: [] }, a1, false, true);
+    const pNonRec = envNonRec.maybeAutoPingPrimaryAction(a1);
+    const envFog = runP2(mkWorld(), stD1, a1, true, false);
+    const pFog = envFog.maybeAutoPingPrimaryAction(a1);
+    const guardDedupeSrcOk = /const gKey = `1:\$\{guardObj\.x\},\$\{guardObj\.y\}`;\s*\n\s*if \(!_autoPingedPaTargets\.has\(gKey\)\) \{\s*\n\s*world\.pingTile\?\.\(guardObj\.x, guardObj\.y, 0xffd76b\);\s*\n\s*_autoPingedPaTargets\.add\(gKey\);/.test(mainSrc);
+
+    const autoPingOk = p1 === true && p1Dup === false && p1Near === true &&
+      calls.pingW.length === 2 && calls.pingM.length === 2 &&
+      calls.focus.length === 1 && calls.focus[0].o?.dur === 0.28 &&
+      pD3 === false && pNonRec === false && pFog === false && guardDedupeSrcOk;
+
+    // Guide suppression in rec Day 1-2 (castle, guideStep, firstWin), still fires on Day 3+ / non-rec
+    const stRecD1 = { mode: 'map', day: 1, _guides: [] };
+    const stRecD2 = { mode: 'map', day: 2, _guides: [] };
+    const stRecD3 = { mode: 'map', day: 3, _guides: [] };
+    const stNonRec = { mode: 'map', day: 1, _guides: [] };
+    runP2(mkWorld(), stRecD1, a1, true, true).guideStep();
+    runP2(mkWorld(), stRecD2, a1, true, true).guideStep();
+    runP2(mkWorld(), stRecD3, a1, true, true).guideStep();
+    runP2(mkWorld(), stNonRec, a1, false, true).guideStep();
+    const castleSuppressOk = /if \(!\(isRecommendedRunBaseContext\(\) && state\.day <= 2\) && guideFlag\('castle'\)\) ui\.guide\(/.test(mainSrc);
+    const firstWinSuppressOk = /const suppressRecEarlyGuide = isRecommendedRunBaseContext\(\) && state\.day <= 2;\s*\n(?:\s*setBattleReportHighlight\((?:!!report\s*&&\s*)?shouldHighlightBattleReport\([\s\S]*?\)\);\s*\n)?\s*if \(!suppressRecEarlyGuide\) \{\s*\n\s*if \(!mineGuardCleared && guideFlag\('firstWin'\)\) \{\s*\n\s*ui\.guide\(/.test(mainSrc);
+    const guideOk = stRecD1._guides.length === 0 && stRecD2._guides.length === 0 &&
+      stRecD3._guides.length === 1 && stNonRec._guides.length === 1 &&
+      castleSuppressOk && firstWinSuppressOk;
+
+    check('p6-2', 'Carbon AC3: PA 3D preview & UI listeners, camera nudge (>7px -> 0.28s 35%), Day 1-2 auto-ping dedupe, drag/pin guards & guide suppression',
+      previewOnOk && previewOffOk && keepWhenMovingOk && keepWhenPendingOk && dragGuardOk && pinGuardOk && refreshClearOk && uiPaWired && nudgeOk && autoPingOk && guideOk,
+      JSON.stringify({ previewOnOk, previewOffOk, keepWhenMovingOk, keepWhenPendingOk, dragGuardOk, pinGuardOk, refreshClearOk, uiPaWired, nudgeOk, autoPingOk, guideOk, p1Focus: calls.focus }));
+  }
+
+  // p6-3 (Carbon AC4): Mandatory choice modals double-ESC zero-loss through REAL main.js dispatch + chest callback ordering
+  {
+    const escSnippetCount = (mainSrc.match(/const keep = fn\(\) === false;\s*\n\s*if \(!keep && ui\._modalOnEsc === fn\) ui\._modalOnEsc = null;\s*\n\s*if \(keep\) return;/g) || []).length;
+    const origPerfNow = globalThis.performance?.now;
+    let fakeNow = 100; // < 650 to verify first ESC ALWAYS toasts!
+    if (globalThis.performance) globalThis.performance.now = () => fakeNow;
+    const dispatchEsc = (u) => {
+      let returnedEarly = false;
+      if (typeof u._modalOnEsc === 'function') {
+        const fn = u._modalOnEsc;
+        const keep = fn() === false;
+        if (!keep && u._modalOnEsc === fn) u._modalOnEsc = null;
+        if (keep) { returnedEarly = true; return { returnedEarly, closed: false }; }
+      }
+      return { returnedEarly, closed: true };
+    };
+    const testMandatory = (label, openFn) => {
+      let closes = 0, focusHits = 0;
+      const toasts = [];
+      const u = Object.create(UI.prototype);
+      const box = makeMockEl('modal-box');
+      let lastHtml = '';
+      box.querySelector = () => ({ focus: () => { focusHits++; } });
+      box.querySelectorAll = () => [];
+      u.els = { modalBox: box };
+      u.hideTooltip = () => {};
+      u.openModal = (h) => { lastHtml = String(h ?? ''); };
+      u.closeModal = () => { closes++; };
+      u.toast = (m, c) => { toasts.push({ m, c, at: fakeNow }); };
+      fakeNow = 100;
+      openFn(u);
+      const r1 = dispatchEsc(u);
+      const armedAfter1 = typeof u._modalOnEsc === 'function';
+      fakeNow = 250; // within 650ms -> throttled
+      const r2 = dispatchEsc(u);
+      const armedAfter2 = typeof u._modalOnEsc === 'function';
+      fakeNow = 1000; // > 650ms later -> toast fires again
+      const r3 = dispatchEsc(u);
+      return {
+        label, lastHtml, closes, focusHits,
+        ok: r1.returnedEarly && r2.returnedEarly && r3.returnedEarly &&
+          closes === 0 && armedAfter1 && armedAfter2 && typeof u._modalOnEsc === 'function' &&
+          focusHits === 3 && toasts.length === 2 && toasts[0].at === 100 && toasts[1].at === 1000,
+        toasts,
+      };
+    };
+
+    const prevCg = mockElements.get('chest-gold'), prevCx = mockElements.get('chest-xp');
+    const prevAa = mockElements.get('arena-atk'), prevAd = mockElements.get('arena-def');
+    mockElements.set('chest-gold', makeMockEl('chest-gold'));
+    mockElements.set('chest-xp', makeMockEl('chest-xp'));
+    mockElements.set('arena-atk', makeMockEl('arena-atk'));
+    mockElements.set('arena-def', makeMockEl('arena-def'));
+    let mResults = [];
+    try {
+      i18n.setLang('en');
+      mResults = [
+        testMandatory('chest', u => u.openChestChoice(1200, 300, () => {}, { fromLv: 1, toLv: 3, spGain: 2, recPick: 'xp' })),
+        testMandatory('skill', u => u.openSkillChoice({ level: 2, skills: {} }, () => {})),
+        testMandatory('arena', u => u.openArenaChoice(() => {})),
+        testMandatory('event', u => u.openKingdomEvent({ id: 'test_ev', icon: 'crown', title: 'Test', desc: 'Desc', choices: [{ label: 'A', desc: 'Desc A' }, { label: 'B', desc: 'Desc B' }] }, { res: { gold: 500 } }, () => {})),
+      ];
+    } finally {
+      if (globalThis.performance && origPerfNow) globalThis.performance.now = origPerfNow;
+      if (prevCg) mockElements.set('chest-gold', prevCg); else mockElements.delete('chest-gold');
+      if (prevCx) mockElements.set('chest-xp', prevCx); else mockElements.delete('chest-xp');
+      if (prevAa) mockElements.set('arena-atk', prevAa); else mockElements.delete('arena-atk');
+      if (prevAd) mockElements.set('arena-def', prevAd); else mockElements.delete('arena-def');
+    }
+
+    const evHtml = mResults.find(x => x.label === 'event')?.lastHtml || '';
+    const noDishonestEscHints = !/ESC\s*关闭|Esc to close/i.test(evHtml) &&
+      ['zh', 'en'].every(lg => {
+        i18n.setLang(lg);
+        return ['modal.eventHint', 'modal.retryHint', 'modal.restartHint'].every(k => !/ESC\s*关闭|Esc to close/i.test(i18n.t(k)));
+      });
+
+    // Execute real chest onPick callback order for BOTH 'gold' and 'xp'
+    const chestCbStart = mainSrc.indexOf('ui.openChestChoice(goldAmt, xpAmt, pick => {');
+    const chestCbEnd = mainSrc.indexOf('}, xpPreview);', chestCbStart);
+    const chestCbFn = chestCbStart > 0 && chestCbEnd > chestCbStart
+      ? `${mainSrc.slice(chestCbStart + 'ui.openChestChoice(goldAmt, xpAmt, '.length, chestCbEnd + 1)}`
+      : '';
+    const runChestPick = (pick) => {
+      const order = [];
+      const st = { res: { gold: 1000 }, hero: { level: 1, xp: 0 } };
+      new Function(
+        'state', 'goldAmt', 'xpAmt', 'obj', 'getLang', 'playRichSfx', 'sfx', 'worldFloater', 'ui', 'grantHeroXp', 'maybeTriggerDay1DoubleHaul', 'refreshUI', 'saveGame', 'offerSkillChoices',
+        `const cb = ${chestCbFn}; cb('${pick}');`
+      )(
+        st, 1200, 300, { x: 8, y: 29 }, () => 'en', () => {}, () => {}, () => {}, { toast: () => {} },
+        () => ' Lv.3', () => order.push('doubleHaul'), () => order.push('refreshUI'), () => order.push('saveGame'), () => order.push('offerSkills')
+      );
+      return { order, gold: st.res.gold };
+    };
+    const rGold = runChestPick('gold');
+    const rXp = runChestPick('xp');
+    const chestOrderOk = rGold.gold === 2200 && rGold.order.join(',') === 'doubleHaul,refreshUI,saveGame' &&
+      rXp.order.join(',') === 'doubleHaul,refreshUI,saveGame,offerSkills';
+
+    check('p6-3', 'Carbon AC4: 4 mandatory modals keep open & re-arm across double ESC (toast at <650ms, throttled), honest hints & chest pick order',
+      escSnippetCount === 2 && mResults.every(r => r.ok) && noDishonestEscHints && chestOrderOk,
+      JSON.stringify({ escSnippetCount, mOk: mResults.map(r => [r.label, r.ok, r.toasts.length]), noDishonestEscHints, rGold, rXp }));
+  }
+
+  // p6-4 (Carbon AC5): Chest recPick + 200x4 class anchor trials + openSkillChoice de-clutter & lang re-render stability
+  {
+    const recFnSrc = extractFnExact(mainSrc, 'getChestRecommendedPick');
+    const getRec = new Function(`${recFnSrc}\nreturn getChestRecommendedPick;`)();
+    const recMatrixOk =
+      getRec({ fromLv: 1, toLv: 3 }, 3730, 800) === 'xp' &&
+      getRec({ fromLv: 1, toLv: 2 }, 3090, 800) === 'xp' &&
+      getRec({ fromLv: 1, toLv: 2 }, 1500, 2389) === 'gold' &&
+      getRec({ fromLv: 1, toLv: 2 }, 2500, 500) === null &&
+      getRec({ fromLv: 2, toLv: 2 }, 1999, 5000) === 'gold' &&
+      getRec({ fromLv: 2, toLv: 2 }, 2000, 5000) === null;
+
+    const prevCg = mockElements.get('chest-gold'), prevCx = mockElements.get('chest-xp');
+    mockElements.set('chest-gold', makeMockEl('chest-gold'));
+    mockElements.set('chest-xp', makeMockEl('chest-xp'));
+    let chestBadgeOk = true;
+    try {
+      const cu = Object.create(UI.prototype);
+      let ch = '';
+      cu.els = { modalBox: makeMockEl('modal-box') };
+      cu.openModal = (h) => { ch = String(h ?? ''); };
+      for (const lg of ['zh', 'en']) {
+        i18n.setLang(lg);
+        cu.openChestChoice(1200, 300, () => {}, { fromLv: 1, toLv: 3, spGain: 2, recPick: 'xp' });
+        const xpCnt = (ch.match(/class="choice-rec-badge"/g) || []).length;
+        const xpOnRight = /id="chest-xp"[\s\S]{0,180}choice-rec-badge/.test(ch) && /id="chest-gold"[^>]*is-rec-choice/.test(ch) === false;
+        cu.openChestChoice(1200, 300, () => {}, { fromLv: 1, toLv: 3, spGain: 2, recPick: 'gold' });
+        const gCnt = (ch.match(/class="choice-rec-badge"/g) || []).length;
+        const gOnRight = /id="chest-gold"[\s\S]{0,180}choice-rec-badge/.test(ch) && /id="chest-xp"[^>]*is-rec-choice/.test(ch) === false;
+        cu.openChestChoice(1200, 300, () => {}, { fromLv: 2, toLv: 2, spGain: 0, recPick: null });
+        const nCnt = (ch.match(/class="choice-rec-badge"/g) || []).length;
+        cu.openChestChoice(1200, 300, () => {}, { fromLv: 2, toLv: 2, spGain: 0, recPick: 'bogus' });
+        const bCnt = (ch.match(/class="choice-rec-badge"/g) || []).length;
+        const cjkOk = lg !== 'en' || !CJK_RE.test(ch);
+        if (!(xpCnt === 1 && xpOnRight && gCnt === 1 && gOnRight && nCnt === 0 && bCnt === 0 && cjkOk)) chestBadgeOk = false;
+      }
+    } finally {
+      if (prevCg) mockElements.set('chest-gold', prevCg); else mockElements.delete('chest-gold');
+      if (prevCx) mockElements.set('chest-xp', prevCx); else mockElements.delete('chest-xp');
+    }
+
+    // 200 trials x 4 classes at Lv.<=3
+    const classes = ['paladin', 'ranger', 'warlord', 'archmage'];
+    let trialFailures = 0;
+    for (const cls of classes) {
+      const core = CLASS_CORE_SKILLS[cls];
+      for (let t = 0; t < 200; t++) {
+        const lv = (t % 3) + 1;
+        const { pickedKeys, recKey } = pickLevelUpSkills({ classId: cls, level: lv, skills: {} });
+        const uniq = new Set(pickedKeys).size;
+        if (pickedKeys.length !== 3 || uniq !== 3 || !recKey || pickedKeys[0] !== recKey || !core.includes(recKey)) {
+          trialFailures++;
+        }
+      }
+    }
+    const lv4Res = pickLevelUpSkills({ classId: 'paladin', level: 4, skills: {} });
+    const allCoreMaxRes = pickLevelUpSkills({ classId: 'paladin', level: 2, skills: { offense: 3, logistics: 3, estates: 3 } });
+    const allMaxSkills = Object.fromEntries(Object.entries(SKILLS).map(([k, s]) => [k, s.max]));
+    const emptyRes = pickLevelUpSkills({ classId: 'paladin', level: 1, skills: allMaxSkills });
+    const fyRes = fisherYatesShuffle([1, 2, 3, 4], () => 0.5);
+    const pickerEdgesOk = trialFailures === 0 && lv4Res.recKey === null && lv4Res.pickedKeys.length === 3 &&
+      allCoreMaxRes.recKey === null && allCoreMaxRes.pickedKeys.length === 3 &&
+      emptyRes.pickedKeys.length === 0 && emptyRes.recKey === null && fyRes.length === 4;
+
+    // openSkillChoice de-clutter, willMax + recKey simultaneous, and language re-render stability
+    const su = Object.create(UI.prototype);
+    let skHtml = '';
+    su.els = { modalBox: makeMockEl('modal-box') };
+    su.openModal = (h) => { skHtml = String(h ?? ''); };
+    i18n.setLang('zh');
+    su.openSkillChoice({ classId: 'paladin', level: 2, skills: {} }, () => {});
+    const skZhKeys = [...skHtml.matchAll(/data-skill="([^"]+)"/g)].map(m => m[1]);
+    const nonMaxClean = (skHtml.match(/sk-rec-badge/g) || []).length === 1 &&
+      (skHtml.match(/is-class-rec/g) || []).length === 1 &&
+      !skHtml.includes('sk-gm-preview') &&
+      !skHtml.includes('sk-gm-perk-box');
+    i18n.setLang('en');
+    su._modalRerender();
+    const skEnKeys = [...skHtml.matchAll(/data-skill="([^"]+)"/g)].map(m => m[1]);
+    const rerenderStableOk = skZhKeys.length === 3 && skZhKeys.join(',') === skEnKeys.join(',') && !CJK_RE.test(skHtml);
+    // Simultaneous willMax + class rec card (all non-core maxed except offense=2, logistics=2, estates=2)
+    const almostMax = Object.fromEntries(Object.entries(SKILLS).map(([k, s]) => [k, s.max - (['offense', 'logistics', 'estates'].includes(k) ? 1 : 0)]));
+    su.openSkillChoice({ classId: 'paladin', level: 2, skills: almostMax }, () => {});
+    const willMaxRecOk = skHtml.includes('skill-card is-class-rec is-mastery-ready') &&
+      skHtml.includes('data-rec-reason="mastery"') && skHtml.includes('sk-rec-badge') &&
+      skHtml.includes('skill-mastery') && !skHtml.includes('skill-card-gm') &&
+      !skHtml.includes('sk-gm-ribbon') && !skHtml.includes('sk-gm-perk-box') && !skHtml.includes('sk-gm-preview');
+
+    check('p6-4', 'Carbon AC5: getChestRecommendedPick, chest badge (ZH/EN), 200x4 class anchor trials, skill de-clutter & lang re-render stability',
+      recMatrixOk && chestBadgeOk && pickerEdgesOk && nonMaxClean && rerenderStableOk && willMaxRecOk,
+      JSON.stringify({ recMatrixOk, chestBadgeOk, trialFailures, pickerEdgesOk, nonMaxClean, rerenderStableOk, willMaxRecOk }));
+  }
+
+  // p6-5 (Carbon AC6): Defeat return-to-map + true restart (retreat wipeout & regular defeat)
+  {
+    const retStart = mainSrc.indexOf('const canBack = !isIronman && preBattleSnapshot');
+    const retEndM = retStart > 0 ? mainSrc.slice(retStart).match(/return;\n    \}\n(?:    setBattleReportHighlight\(false\);\n)?    h\.army = surviving;/) : null;
+    const retEnd = retEndM ? retStart + retEndM.index : -1;
+    const retBranch = retStart > 0 && retEnd > retStart ? mainSrc.slice(retStart, retEnd) : '';
+    const regStart = mainSrc.indexOf('const canBack = !isIronman && preBattleSnapshot', retEnd);
+    const regEnd = mainSrc.indexOf('// ---------- 战绩存档 ----------', regStart);
+    const regBranch = regStart > 0 && regEnd > regStart ? mainSrc.slice(regStart, regEnd) : '';
+    const branchesOk = !!retBranch && !!regBranch &&
+      !/location\.reload/.test(retBranch) && !/location\.reload/.test(regBranch) &&
+      (mainSrc.match(/location\.reload\(/g) || []).length === 0 &&
+      retBranch.includes('() => restartFreshCampaignFromEnd()') &&
+      retBranch.includes('canBack ? () => restorePreBattleMapState(preBattleSnapshot) : null') &&
+      regBranch.includes('() => restartFreshCampaignFromEnd()') &&
+      regBranch.includes('canBack ? () => restorePreBattleMapState(preBattleSnapshot) : null');
+
+    // showEnd(false, ...) button matrix + ESC safety
+    const eu = Object.create(UI.prototype);
+    let endHtml = '';
+    const endEls = new Map();
+    const origGetId = globalThis.document.getElementById;
+    const mkEndRunner = () => {
+      eu.els = { modalBox: makeMockEl('modal-box') };
+      eu.openModal = (h) => {
+        endHtml = String(h ?? '');
+        endEls.clear();
+        for (const m of endHtml.matchAll(/<button\b[^>]*id="([^"]+)"[^>]*>/g)) {
+          endEls.set(m[1], makeMockEl(m[1]));
+        }
+      };
+      eu.closeModal = () => { eu._closedCount++; };
+      eu._closedCount = 0;
+    };
+    mkEndRunner();
+    let showEndOk = false, escBackOk = false, escIronOk = false;
+    try {
+      globalThis.document.getElementById = (id) => endEls.get(id) || origGetId(id);
+      i18n.setLang('en');
+      let backHits = 0, restartHits = 0;
+      eu.showEnd(false, 'Defeat', () => restartHits++, null, () => {}, { rounds: 2, xpGain: 0, kills: 1, flawless: false }, () => backHits++);
+      const backPrimCount = (endHtml.match(/btn-primary/g) || []).length;
+      const backBtnCount = (endHtml.match(/<button\b/g) || []).length;
+      const backOk = backPrimCount === 1 && backBtnCount === 3 &&
+        /id="btn-back-prebattle"[^>]*btn-primary/.test(endHtml) &&
+        /id="btn-retry-battle"/.test(endHtml) && !/id="btn-retry-battle"[^>]*btn-primary/.test(endHtml) &&
+        /id="btn-restart"/.test(endHtml) && !CJK_RE.test(endHtml);
+      eu._modalOnEsc();
+      escBackOk = backHits === 1 && restartHits === 0 && eu._closedCount === 1;
+
+      eu._closedCount = 0;
+      eu.showEnd(false, 'Defeat', () => restartHits++, null, () => {}, null, null);
+      const retryPrimOk = (endHtml.match(/btn-primary/g) || []).length === 1 && /id="btn-retry-battle"[^>]*btn-primary/.test(endHtml);
+
+      eu._closedCount = 0;
+      let focusRestart = 0;
+      eu.showEnd(false, 'Defeat Ironman', () => restartHits++, null, null, null, null);
+      const rb = endEls.get('btn-restart');
+      if (rb) rb.focus = () => { focusRestart++; };
+      const ironPrimOk = (endHtml.match(/btn-primary/g) || []).length === 1 && /id="btn-restart"[^>]*btn-primary/.test(endHtml);
+      const e1 = eu._modalOnEsc();
+      const e2 = eu._modalOnEsc();
+      escIronOk = e1 === false && e2 === false && restartHits === 0 && eu._closedCount === 0 && focusRestart === 2 && typeof eu._modalOnEsc === 'function';
+
+      showEndOk = backOk && retryPrimOk && ironPrimOk;
+    } finally {
+      globalThis.document.getElementById = origGetId;
+    }
+
+    // Real restorePreBattleMapState
+    const restSrc = extractFnExact(mainSrc, 'restorePreBattleMapState');
+    const restLog = [];
+    const restSt = { over: true, mode: 'battle', muted: false, hero: { army: [], mp: 0 } };
+    const snap = { army: [{ type: 'pikeman', count: 14 }], mp: 10, encounterObj: { kind: 'monster', x: 17, y: 29 } };
+    const monsterMap = new Map([['17,29', snap.encounterObj]]);
+    const restFn = new Function(
+      'preBattleSnapshot', 'state', 'syncMapSceneShadowPause', 'armEndTurnKeyGuard', 'ui',
+      'startBgm', 'startMapAmbience', 'setCameraMap', 'refreshUI', 'saveGame', 'i18nT', 'getLang', 'modelRefresher',
+      `let cameraFree = true;\n${restSrc}\nreturn restorePreBattleMapState;`
+    )(
+      snap, restSt, () => restLog.push('shadow'), () => restLog.push('guard'),
+      { setMode: (m) => restLog.push(`mode:${m}`), toast: (m, c) => restLog.push(`toast:${c}`) },
+      () => restLog.push('bgm'), () => restLog.push('amb'), () => restLog.push('cam'),
+      () => restLog.push('refresh'), () => restLog.push('save'), (_k, d) => d, () => 'en', { onReturnToMap: () => restLog.push('refresher') }
+    );
+    const restNullOk = restFn(null) === false;
+    const restOk = restFn(snap) === true && restFn() === false && restSt.over === false && restSt.mode === 'map' &&
+      restSt.hero.mp === 10 && restSt.hero.army[0]?.count === 14 &&
+      restSt.hero.army[0] !== snap.army[0] && monsterMap.has('17,29') &&
+      restLog.includes('mode:map') && restLog.includes('cam') && restLog.includes('refresh') && restLog.includes('save') && restLog.includes('toast:good');
+
+    // Real restartFreshCampaignFromEnd
+    const rfcSrc = extractFnExact(mainSrc, 'restartFreshCampaignFromEnd');
+    const runRfc = (recFirst) => {
+      mockStore.set('homm3d_save', '{"stale":1}');
+      const calls = [];
+      const fn = new Function(
+        'SAVE_KEY', 'ui', 'isRecommendedFirstRun', 'startRecommendedGame', 'startNewGame', 'state', 'syncContinueSaveButton',
+        `${rfcSrc}\nreturn restartFreshCampaignFromEnd;`
+      )(
+        'homm3d_save', { closeModal: () => calls.push('close') }, () => recFirst,
+        () => calls.push('rec'), (o) => calls.push(`new:${o.scenario}:${o.heroClass}`),
+        { scenario: 'twin', heroClass: 'ranger' }, () => calls.push('syncCont')
+      );
+      fn();
+      return { saveLeft: mockStore.get('homm3d_save'), calls };
+    };
+    const rfcRec = runRfc(true);
+    const rfcNorm = runRfc(false);
+    const rfcOk = rfcRec.saveLeft === undefined && rfcRec.calls.join(',') === 'close,rec,syncCont' &&
+      rfcNorm.saveLeft === undefined && rfcNorm.calls.join(',') === 'close,new:twin:ranger,syncCont';
+
+    check('p6-5', 'Carbon AC6: defeat return-to-map (retreat + regular, 0 reload), showEnd matrix/ESC safety, restorePreBattleMapState & true restart',
+      branchesOk && showEndOk && escBackOk && escIronOk && restNullOk && restOk && rfcOk,
+      JSON.stringify({ branchesOk, showEndOk, escBackOk, escIronOk, restNullOk, restOk, rfcOk, rfcRec, rfcNorm }));
+  }
+
+  // p6-6 (Carbon AC7): 11 i18n keys + runtime strings, Phase 6 CSS/cb-mode/WCAG/PRM/clamp/brace={0,0}, save v2, frozen & README
+  {
+    const p6Keys = [
+      'start.entering', 'skill.classRec', 'choice.recBadge', 'modal.eventHint',
+      'modal.mustPickChoice', 'modal.retryHint', 'modal.restartHint', 'modal.defeatBackHint',
+      'end.backPrebattle', 'end.retryShort', 'end.returnedMapToast',
+    ];
+    const keyErrs = [];
+    for (const k of p6Keys) {
+      i18n.setLang('zh'); const zv = i18n.t(k);
+      i18n.setLang('en'); const ev = i18n.t(k);
+      if (!zv || zv === k || !ev || ev === k) keyErrs.push(`${k}:missing`);
+      if (CJK_RE.test(ev)) keyErrs.push(`${k}:cjk`);
+      if (/ESC\s*关闭|Esc to close/i.test(zv) || /ESC\s*关闭|Esc to close/i.test(ev)) keyErrs.push(`${k}:escClose`);
+    }
+    i18n.setLang('en');
+    // Match exact runtime ZH strings emitted by main.js & ui.js
+    const defeatNoteZh = mainSrc.match(/✦ 可点击下方「退回战前地图」[^'"]+/)?.[0] || '';
+    const rtExpected = [
+      ['已退回战前地图，兵力与魔力已完全恢复。', /Returned to map/i],
+      ['请择定一项奖励（按 1/2/3）', /Choose a reward/i],
+      ['正在进入…', /Entering/i],
+      [defeatNoteZh, /Return to Map/i],
+    ];
+    const rtBad = rtExpected.filter(([s, re]) => {
+      if (!s) return true;
+      const out = i18n.localizeRuntimeText(s);
+      return CJK_RE.test(out) || !re.test(out);
+    }).map(([s]) => `${s}=>${i18n.localizeRuntimeText(s)}`);
+
+    // CSS selectors, PRM, content: hygiene on added lines, clamp scope, WCAG >= 4.5:1 & brace balance
+    const p6CssToks = [
+      '.btn-gold.is-entering', '#start-screen button[aria-busy="true"]',
+      'body.cb-mode .btn-gold.is-entering', '.choice-card.is-rec-choice', '.choice-rec-badge',
+      'body.cb-mode .choice-rec-badge', '.skill-card.is-class-rec', '.sk-rec-badge',
+      'body.cb-mode .sk-rec-badge', '.skill-card[data-skill] .skill-desc', '-webkit-line-clamp: 2',
+      '#btn-back-prebattle:focus-visible', 'body.cb-mode #btn-back-prebattle:focus-visible',
+    ];
+    const missCss = p6CssToks.filter(tk => !css.includes(tk));
+    const noUnscopedClamp = !/^\.skill-card\s+\.skill-desc\s*\{/m.test(css);
+    const prmBlk = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\n\}/)?.[0] || '';
+    const prmOk = ['.btn-gold.is-entering', '#start-screen button[aria-busy="true"]', '.choice-card.is-rec-choice', '.skill-card.is-class-rec'].every(s => prmBlk.includes(s));
+    const cssDiff = runCmd('git', ['diff', '--unified=0', '--', 'css/style.css']).stdout || '';
+    const addedContentBad = cssDiff.split(/\r?\n/).filter(l => l.startsWith('+') && !l.startsWith('+++') && /content\s*:/.test(l) && /["'][A-Za-z\u4e00-\u9fff]/.test(l));
+    const parseHex6 = (h) => { const s = h.replace('#', ''); const f = s.length === 3 ? s.split('').map(c => c + c).join('') : s; return [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)); };
+    const lum6 = ([r, g, b]) => { const c = [r, g, b].map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr6 = (a, b) => { const l1 = lum6(parseHex6(a)), l2 = lum6(parseHex6(b)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagPairs = [
+      ['enterNormTop', '#fff8de', '#5b4316'], ['enterNormBot', '#fff8de', '#3a290c'],
+      ['enterCbTop', '#f0f9ff', '#075985'], ['enterCbBot', '#f0f9ff', '#0c3554'],
+      ['choiceRecTop', '#1c1306', '#e5a922'], ['choiceRecBot', '#1c1306', '#fde047'],
+      ['choiceRecCbTop', '#082f49', '#56B4E9'], ['choiceRecCbBot', '#082f49', '#7dd3fc'],
+      ['skRecTop', '#dcfce7', '#14532d'], ['skRecBot', '#dcfce7', '#166534'],
+      ['skRecCbTop', '#e0f2fe', '#0c4a6e'], ['skRecCbBot', '#e0f2fe', '#075985'],
+    ];
+    const wcagBad = wcagPairs.filter(([, fg, bg]) => cr6(fg, bg) < 4.5).map(([n, fg, bg]) => `${n}=${cr6(fg, bg).toFixed(2)}`);
+    let p6Depth = 0, p6Min = 0, p6Str = null, p6Cmt = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (p6Cmt) { if (ch === '*' && nx === '/') { p6Cmt = false; i++; } continue; }
+      if (p6Str) { if (ch === '\\') { i++; continue; } if (ch === p6Str) p6Str = null; continue; }
+      if (ch === '/' && nx === '*') { p6Cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { p6Str = ch; continue; }
+      if (ch === '{') p6Depth++;
+      else if (ch === '}') { p6Depth--; if (p6Depth < p6Min) p6Min = p6Depth; }
+    }
+
+    // Save schema v2, frozen files zero diff (index.html allowed viewport-fit=cover only), README Phase 5 + Phase 6 bullets
+    const bsp6 = extractFnExact(mainSrc, 'buildSavePayload');
+    const noNewSaveFields = /v:\s*2/.test(bsp6) && !/bootPrebuilt|paPreview|autoPing|recPick|preBattleSnapshot/i.test(bsp6);
+    const idxViewportOnly6 = isAllowedIndexHtmlDiff();
+    const frozenDiffOk = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'js/minimap.js']).status === 0 && idxViewportOnly6;
+    const rm6 = read('README.md');
+    const readmeP6Ok = /顺路战利品/.test(rm6) && /250 金币/.test(rm6) && /马厩/.test(rm6) && /退回战前地图/.test(rm6) && /正在进入/.test(rm6) && /职业推荐/.test(rm6);
+
+    check('p6-6', 'Carbon AC7: 11 i18n keys + runtime ZH->EN, CSS/cb-mode/PRM/scoped-clamp/content:/WCAG>=4.5/brace={0,0}, save v2, frozen untouched (index.html allowed diff only) & README',
+      keyErrs.length === 0 && rtBad.length === 0 && missCss.length === 0 && noUnscopedClamp && prmOk && addedContentBad.length === 0 && wcagBad.length === 0 && p6Depth === 0 && p6Min === 0 && noNewSaveFields && frozenDiffOk && readmeP6Ok,
+      JSON.stringify({ keyErrs, rtBad, defeatNoteZh, missCss, noUnscopedClamp, prmOk, addedContentBad, wcagBad, p6Depth, p6Min, noNewSaveFields, frozenDiffOk, idxViewportOnly6, readmeP6Ok }));
+  }
+}
+
+// ---------- (u) Phase 7 "移动端触控与横屏体验" (Astra AC 1-8) ----------
+console.log('\n=== (u) Phase 7 "移动端触控与横屏体验" (Astra AC 1-8) ===');
+{
+  const extractBraceFn = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+  const extractMediaBlock = (src, headerRe) => {
+    const m = headerRe.exec(src);
+    if (!m) return '';
+    const open = src.indexOf('{', m.index);
+    let d = 0, str = null, cmt = false;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt) { if (ch === '*' && nx === '/') { cmt = false; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '*') { cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(open + 1, i); }
+    }
+    return '';
+  };
+  const landBlocks = [];
+  {
+    const re = /@media\s*\(max-height:\s*460px\)\s*and\s*\(orientation:\s*landscape\)/g;
+    let m;
+    while ((m = re.exec(css))) landBlocks.push(extractMediaBlock(css.slice(m.index), /^@media[^{]+/));
+  }
+  const landMapBat = landBlocks[0] || '';
+  const landTown = landBlocks[1] || '';
+  const portBlocks = [];
+  {
+    const re = /@media\s*\(max-width:\s*820px\)/g;
+    let m;
+    while ((m = re.exec(css))) portBlocks.push(extractMediaBlock(css.slice(m.index), /^@media[^{]+/));
+  }
+  const portMapBat = portBlocks[0] || '';
+  const portTown = portBlocks[1] || '';
+
+  // p7-1: viewport-fit=cover (only line changed in index.html), safe-area vars, 100dvh+100vh, unified landscape neutralizations, full-screen canvas
+  {
+    const htmlLines = html.split(/\r?\n/);
+    const vpLine = htmlLines[4] || '';
+    const hasVpCover = /<meta\s+name="viewport"\s+content="[^"]*\bviewport-fit=cover\b[^"]*">/.test(vpLine);
+    const idxOnlyLine5 = isAllowedIndexHtmlDiff();
+    const rootBlk = css.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const safeVarsOk = ['--safe-top', '--safe-right', '--safe-bottom', '--safe-left'].every(v =>
+      new RegExp(`${v}:\\s*max\\(6px,\\s*env\\(safe-area-inset-`).test(rootBlk)) &&
+      /--topbar-h:\s*48px/.test(rootBlk);
+    const dvhFallbackOk =
+      /max-height:\s*calc\(100vh\s*-\s*16px\);\s*\n\s*max-height:\s*calc\(100dvh\s*-\s*16px/.test(landMapBat) &&
+      /max-height:\s*calc\(100vh\s*-\s*16px\);\s*\n\s*max-height:\s*calc\(100dvh\s*-\s*16px/.test(portMapBat);
+    const landNeutralOk =
+      landBlocks.length >= 2 &&
+      /#btn-castle-quick::after[\s\S]*?display:\s*none\s*!important;\s*\n\s*content:\s*""/.test(landMapBat) &&
+      /#quest-tracker[\s\S]*?display:\s*none\s*!important/.test(landMapBat) &&
+      /#queue\s*\{[^}]*order:\s*0;/.test(landMapBat) &&
+      /body:has\(#battle-log:not\(\.hidden\)\)\s+#spell-cast-bar[\s\S]*?left:\s*50%;/.test(landMapBat) &&
+      /height:\s*calc\(48px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(landMapBat);
+    const canvasFullOk = /#game,\s*#game canvas\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*touch-action:\s*none;/s.test(css);
+    check('p7-1', 'P0-1: viewport-fit=cover (line 5 only), safe-area vars, 100dvh+100vh fallback, unified 460px landscape & full-screen canvas',
+      hasVpCover && idxOnlyLine5 && safeVarsOk && dvhFallbackOk && landNeutralOk && canvasFullOk,
+      JSON.stringify({ hasVpCover, idxOnlyLine5, safeVarsOk, dvhFallbackOk, landNeutralOk, canvasFullOk, landCount: landBlocks.length }));
+  }
+
+  // p7-2: P0-2 sole primary action income move to #btn-endturn + mine capture memoKey + ZH<->EN + reset + landscape sizing + minimap .mm-stage detach
+  {
+    const prevLang = i18n.getLang();
+    const prevPa = mockElements.get('btn-primary-action');
+    const prevEt = mockElements.get('btn-endturn');
+    const prevMemo = fakeUi._hudMemo.primaryAction;
+    const pa7 = makeMockEl('btn-primary-action', { classes: ['btn-gold', 'btn-primary-action', 'hidden'] });
+    const et7 = makeMockEl('btn-endturn', { classes: ['btn-gold', 'map-only'] });
+    mockElements.set('btn-primary-action', pa7);
+    mockElements.set('btn-endturn', et7);
+    let ok = false, detail = {};
+    try {
+      fakeUi._hudMemo.primaryAction = null;
+      i18n.setLang('zh');
+      fakeUi.updatePrimaryAction({ kind: 'endTurn', incomeGold: 800, enabled: true });
+      const et800Ok = pa7.classList.contains('hidden') && !pa7.classList.contains('btn-primary') &&
+        et7.classList.contains('btn-primary') && et7.classList.contains('has-endturn-income') &&
+        et7.dataset.incomeGold === '800' && et7.innerHTML.includes('+800') && et7.innerHTML.includes('et-income') &&
+        et7.innerHTML.includes('et-hk hk-hint');
+      // Mine capture raises income 800 -> 1100: memoKey MUST invalidate
+      fakeUi.updatePrimaryAction({ kind: 'endTurn', incomeGold: 1100, enabled: true });
+      const et1100Ok = et7.dataset.incomeGold === '1100' && et7.innerHTML.includes('+1100');
+      // ZH <-> EN applyStaticI18n preserves income & dynamic classes
+      i18n.setLang('en'); i18n.applyStaticI18n();
+      const etEnOk = et7.classList.contains('has-endturn-income') && et7.dataset.incomeGold === '1100' &&
+        et7.innerHTML.includes('+1100g') && et7.innerHTML.includes('End Turn') && !CJK_RE.test(et7.innerHTML);
+      i18n.setLang('zh'); i18n.applyStaticI18n();
+      const etZhOk = et7.classList.contains('has-endturn-income') && et7.dataset.incomeGold === '1100' &&
+        et7.innerHTML.includes('结束回合') && et7.innerHTML.includes('+1100');
+      // Non-endTurn restores endturn & shows PA
+      fakeUi.updatePrimaryAction({ kind: 'march', enabled: true, targetName: 'Gold Mine', cost: 4, deficit: 1, spellCost: 4 });
+      const marchResetOk = !pa7.classList.contains('hidden') && pa7.classList.contains('is-primary') &&
+        !et7.classList.contains('has-endturn-income') && !et7.classList.contains('btn-primary') &&
+        et7.dataset.incomeGold === undefined && !et7.innerHTML.includes('et-income');
+      // Re-arm endTurn then leave map via setMode('battle') -> clears income
+      fakeUi.updatePrimaryAction({ kind: 'endTurn', incomeGold: 950, enabled: true });
+      const armedBeforeMode = et7.classList.contains('has-endturn-income');
+      fakeUi.setMode('battle');
+      const modeClrOk = armedBeforeMode && !et7.classList.contains('has-endturn-income') && et7.dataset.incomeGold === undefined && !et7.innerHTML.includes('et-income');
+      fakeUi.updatePrimaryAction(null);
+      const nullClrOk = pa7.classList.contains('hidden') && !et7.classList.contains('btn-primary');
+      // CSS sizing + minimap .mm-stage detach in main.js
+      const paSizeOk = /#btn-primary-action[\s\S]{0,220}min-width:\s*152px;\s*min-height:\s*48px;/.test(landMapBat) &&
+        /\.pa-main[\s\S]{0,160}font-size:\s*14px;/.test(landMapBat) &&
+        /\.pa-sub[\s\S]{0,160}font-size:\s*11px;/.test(landMapBat);
+      const etSizeOk = /#btn-endturn[\s\S]{0,220}min-width:\s*88px;\s*min-height:\s*44px;/.test(landMapBat) &&
+        /\.tb-right[\s\S]{0,200}gap:\s*10px;/.test(landMapBat);
+      const enterMapSrc = extractBraceFn(mainSrc, 'enterMap');
+      const mmDetachCodeOk = /mmStage\.className\s*=\s*'mm-stage'/.test(enterMapSrc) &&
+        /new Minimap\(world,\s*mmStage,/.test(enterMapSrc) &&
+        /mmWrap\.appendChild\(wmBtn\)/.test(enterMapSrc) &&
+        /formatHotkeyLabelHtml\([\s\S]{0,120}\{\s*bareKey:\s*true\s*\}\)/.test(enterMapSrc);
+      const mmCssOk =
+        /#minimap\s*\{[^}]*transform:\s*none\s*!important;/.test(landMapBat) &&
+        /#minimap #btn-worldmap\s*\{[^}]*min-width:\s*44px;\s*min-height:\s*44px;/.test(landMapBat) &&
+        /#minimap\s*\{[^}]*transform:\s*none\s*!important;/.test(portMapBat) &&
+        /#minimap #btn-worldmap\s*\{[^}]*min-width:\s*44px;\s*min-height:\s*44px;/.test(portMapBat);
+      detail = { et800Ok, et1100Ok, etEnOk, etZhOk, marchResetOk, modeClrOk, nullClrOk, paSizeOk, etSizeOk, mmDetachCodeOk, mmCssOk };
+      ok = Object.values(detail).every(Boolean);
+    } finally {
+      if (prevPa) mockElements.set('btn-primary-action', prevPa); else mockElements.delete('btn-primary-action');
+      if (prevEt) mockElements.set('btn-endturn', prevEt); else mockElements.delete('btn-endturn');
+      fakeUi._hudMemo.primaryAction = prevMemo;
+      i18n.setLang(prevLang);
+    }
+    check('p7-2', 'P0-2: endTurn income move/memoKey/ZH<->EN/reset, 152x48 PA, 88x44 EndTurn(10px gap), minimap .mm-stage detach & 44x44 worldmap',
+      ok, JSON.stringify(detail));
+  }
+
+  // p7-3: P0-3 createTouchGestureTracker behavioral stress suite + cancelPointerTracking + orientationchange/visualViewport + town dedup + __game exports
+  {
+    const factorySrc = extractBraceFn(mainSrc, 'createTouchGestureTracker');
+    const factory = factorySrc ? new Function(`${factorySrc}\nreturn createTouchGestureTracker;`)() : null;
+    let fakeTimerId = 1;
+    const timers = new Map();
+    const mkTracker = (opts = {}) => factory({
+      setTimer: (fn) => { const id = fakeTimerId++; timers.set(id, fn); return id; },
+      clearTimer: (id) => { timers.delete(id); },
+      ...opts,
+    });
+    const runTimers = () => {
+      for (const [id, fn] of [...timers.entries()]) { timers.delete(id); fn(); }
+    };
+    let ok = false, detail = {};
+    if (typeof factory === 'function') {
+      // 20x drag 20px -> return to origin (0 clicks, 0 bookmarks)
+      let dragReturnClicks = 0, dragReturnLp = 0;
+      const tDrag = mkTracker();
+      for (let i = 0; i < 20; i++) {
+        tDrag.onPointerDown({ pointerId: i + 1, clientX: 100, clientY: 100, button: 0, pointerType: 'touch', isPrimary: true });
+        tDrag.armLongPress(() => { dragReturnLp++; });
+        const mv = tDrag.onPointerMove({ pointerId: i + 1, clientX: 120, clientY: 100, pointerType: 'touch' });
+        tDrag.onPointerMove({ pointerId: i + 1, clientX: 100, clientY: 100, pointerType: 'touch' });
+        runTimers();
+        const up = tDrag.onPointerUp({ pointerId: i + 1, clientX: 100, clientY: 100, pointerType: 'touch' });
+        if (!mv.dragLocked || up.shouldClick) dragReturnClicks++;
+      }
+      // 20x 2-finger pinch + off-canvas window lift recovery (0 clicks, 0 bookmarks)
+      let pinchClicks = 0, pinchLp = 0, postPinchOk = 0;
+      const tPinch = mkTracker();
+      for (let i = 0; i < 20; i++) {
+        const p1 = i * 2 + 1, p2 = i * 2 + 2;
+        tPinch.onPointerDown({ pointerId: p1, clientX: 100, clientY: 100, button: 0, pointerType: 'touch', isPrimary: true });
+        tPinch.armLongPress(() => { pinchLp++; });
+        tPinch.onPointerDown({ pointerId: p2, clientX: 180, clientY: 100, button: 0, pointerType: 'touch', isPrimary: false });
+        const lockedMid = tPinch.multiTouchLocked === true;
+        tPinch.onWindowPointerEnd(p1); // off-canvas lift of finger 1 while finger 2 remains
+        const stillLocked = tPinch.multiTouchLocked === true;
+        const up2 = tPinch.onPointerUp({ pointerId: p2, clientX: 180, clientY: 100, pointerType: 'touch' });
+        runTimers();
+        if (!lockedMid || !stillLocked || up2.shouldClick || tPinch.multiTouchLocked) pinchClicks++;
+        // Verify next clean tap works immediately
+        tPinch.onPointerDown({ pointerId: 1000 + i, clientX: 50, clientY: 50, button: 0, pointerType: 'touch', isPrimary: true });
+        const upClean = tPinch.onPointerUp({ pointerId: 1000 + i, clientX: 52, clientY: 52, pointerType: 'touch' });
+        if (upClean.shouldClick) postPinchOk++;
+      }
+      // 500ms long-press fires once & suppresses pointerup; 8.1px cancels; 8px allowed
+      let lpHits = 0, lpCancelHits = 0, lpExact8Hits = 0;
+      const tLp = mkTracker();
+      tLp.onPointerDown({ pointerId: 1, clientX: 100, clientY: 100, button: 0, pointerType: 'touch', isPrimary: true });
+      tLp.armLongPress(() => { lpHits++; });
+      runTimers();
+      const upAfterLp = tLp.onPointerUp({ pointerId: 1, clientX: 100, clientY: 100, pointerType: 'touch' });
+      tLp.onPointerDown({ pointerId: 2, clientX: 100, clientY: 100, button: 0, pointerType: 'touch', isPrimary: true });
+      tLp.armLongPress(() => { lpCancelHits++; });
+      tLp.onPointerMove({ pointerId: 2, clientX: 108.1, clientY: 100, pointerType: 'touch' });
+      runTimers();
+      const upCancel = tLp.onPointerUp({ pointerId: 2, clientX: 100, clientY: 100, pointerType: 'touch' });
+      tLp.onPointerDown({ pointerId: 3, clientX: 100, clientY: 100, button: 0, pointerType: 'touch', isPrimary: true });
+      tLp.armLongPress(() => { lpExact8Hits++; });
+      tLp.onPointerMove({ pointerId: 3, clientX: 108, clientY: 100, pointerType: 'touch' });
+      runTimers();
+      const upExact8 = tLp.onPointerUp({ pointerId: 3, clientX: 108, clientY: 100, pointerType: 'touch' });
+      const lpOk = lpHits === 1 && upAfterLp.wasLongPress && !upAfterLp.shouldClick &&
+        lpCancelHits === 0 && !upCancel.shouldClick && lpExact8Hits === 1 && !upExact8.shouldClick;
+      // 20x light taps (<= 8px) execute 20 times with 0 dupes
+      let tapClicks = 0;
+      const tTap = mkTracker();
+      for (let i = 0; i < 20; i++) {
+        tTap.onPointerDown({ pointerId: i + 1, clientX: 100, clientY: 100, button: 0, pointerType: 'touch', isPrimary: true });
+        tTap.onPointerMove({ pointerId: i + 1, clientX: 105, clientY: 105, pointerType: 'touch' }); // hypot=7.07 <= 8
+        const up = tTap.onPointerUp({ pointerId: i + 1, clientX: 105, clientY: 105, pointerType: 'touch' });
+        if (up.shouldClick) tapClicks++;
+      }
+      // Desktop mouse thresholds preserved (5px long-press, 6px click)
+      let mLp55 = 0;
+      const tM = mkTracker();
+      tM.onPointerDown({ pointerId: 1, clientX: 10, clientY: 10, button: 0, pointerType: 'mouse', isPrimary: true });
+      tM.armLongPress(() => { mLp55++; });
+      tM.onPointerMove({ pointerId: 1, clientX: 15.5, clientY: 10, pointerType: 'mouse' });
+      runTimers();
+      const mUp55 = tM.onPointerUp({ pointerId: 1, clientX: 15.5, clientY: 10, pointerType: 'mouse' });
+      tM.onPointerDown({ pointerId: 2, clientX: 10, clientY: 10, button: 0, pointerType: 'mouse', isPrimary: true });
+      tM.onPointerMove({ pointerId: 2, clientX: 16.5, clientY: 10, pointerType: 'mouse' });
+      const mUp65 = tM.onPointerUp({ pointerId: 2, clientX: 16.5, clientY: 10, pointerType: 'mouse' });
+      const mouseOk = mLp55 === 0 && mUp55.shouldClick && !mUp65.shouldClick;
+      // cancel() + wiring + orientationchange/visualViewport + town touch dedup + __game exports
+      const cptSrc = extractBraceFn(mainSrc, 'cancelPointerTracking');
+      const hvrSrc = extractBraceFn(mainSrc, 'handleViewportResize');
+      const gameExp = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+      const wiringOk =
+        /gestureTracker\.cancel\(\)/.test(cptSrc) &&
+        /window\.addEventListener\('pointerup'/.test(mainSrc) &&
+        /window\.addEventListener\('pointercancel'/.test(mainSrc) &&
+        /orientationchange[\s\S]{0,120}cancelPointerTracking\(\)[\s\S]{0,500}requestAnimationFrame[\s\S]{0,200}handleViewportResize\(\{\s*force:\s*true\s*\}\)[\s\S]{0,200}setTimeout[\s\S]{0,200}180/.test(mainSrc) &&
+        /visualViewport\?\.addEventListener\?\.\('resize',\s*\(\)\s*=>\s*handleViewportResize\(\)\)/.test(mainSrc) &&
+        !/visualViewport\?\.addEventListener\?\.\('resize'[^\n]*force:\s*true/.test(mainSrc) &&
+        /cancelPointerTracking\(\)/.test(hvrSrc) &&
+        /_syncBattlebarClearance\?\.\(\)/.test(hvrSrc) &&
+        /_syncTownDrawerClearance\?\.\(\)/.test(hvrSrc) &&
+        /_townPointerUpClickTs/.test(mainSrc) &&
+        /_endTownTouch/.test(mainSrc) &&
+        /\bcreateTouchGestureTracker\b/.test(gameExp) &&
+        /\bcancelPointerTracking\b/.test(gameExp);
+      detail = { dragReturnClicks, dragReturnLp, pinchClicks, pinchLp, postPinchOk, lpOk, tapClicks, mouseOk, wiringOk };
+      ok = dragReturnClicks === 0 && dragReturnLp === 0 && pinchClicks === 0 && pinchLp === 0 && postPinchOk === 20 && lpOk && tapClicks === 20 && mouseOk && wiringOk;
+    }
+    check('p7-3', 'P0-3: createTouchGestureTracker (20x drag-return, 20x pinch+window lift, 500ms LP/8px, 20x tap, mouse 5/6px) & orientation/visualViewport/town dedup',
+      ok, JSON.stringify(detail));
+  }
+
+  // p7-4: P0-4 mobile battleLog default-closed (10 msgs stay closed), desktop close persistence, _syncBattlebarClearance (48px floor), aux-toggle & battlebar CSS
+  {
+    const prevMm = globalThis.window.matchMedia;
+    const prevLog = mockElements.get('battle-log');
+    const prevBar = mockElements.get('battlebar');
+    const prevSyncAria = fakeUi.syncBattleToggleAria;
+    const prevSetProp = globalThis.document.documentElement.style.setProperty;
+    const prevBarH = fakeUi._lastBattlebarH;
+    const prevOp = fakeUi._battleLogUserOpened;
+    const prevCl = fakeUi._battleLogUserClosed;
+    const logEl = makeMockEl('battle-log', { classes: ['hidden', 'ornate'] });
+    const barEl = makeMockEl('battlebar');
+    let barHMeasured = 64;
+    barEl.getBoundingClientRect = () => ({ left: 0, top: 300, right: 844, bottom: 300 + barHMeasured, width: 844, height: barHMeasured });
+    const cssVars = {};
+    globalThis.document.documentElement.style.setProperty = (k, v) => { cssVars[k] = v; };
+    const ariaCalls = [];
+    const origReset = fakeUi._resetBattleLog;
+    const origCounts = fakeUi._updateBattleLogCounts;
+    const origScroll = fakeUi._scrollBattleLogToBottom;
+    fakeUi._resetBattleLog = (el) => { el.children.push(makeMockEl('', { classes: ['bl-head'] })); };
+    fakeUi._updateBattleLogCounts = () => {};
+    fakeUi._scrollBattleLogToBottom = () => {};
+    fakeUi.syncBattleToggleAria = (o) => ariaCalls.push(o);
+    mockElements.set('battle-log', logEl);
+    mockElements.set('battlebar', barEl);
+    let ok = false, detail = {};
+    try {
+      const mobileCases = [
+        ['667x375', (q) => q.includes('460px')],
+        ['844x390', (q) => q.includes('460px')],
+        ['932x430', (q) => q.includes('460px')],
+        ['390x844', (q) => q.includes('820px')],
+      ];
+      const mobErrs = [];
+      for (const [name, pred] of mobileCases) {
+        globalThis.window.matchMedia = (q) => ({ matches: pred(q) });
+        logEl.children.length = 0;
+        logEl.classList.add('hidden');
+        logEl.classList.remove('mobile-show');
+        fakeUi._battleLogUserOpened = false;
+        fakeUi._battleLogUserClosed = false;
+        ariaCalls.length = 0;
+        for (let i = 0; i < 10; i++) fakeUi.battleLog(`Strike ${i + 1}`);
+        if (!logEl.classList.contains('hidden') || logEl.classList.contains('mobile-show') || ariaCalls.some(c => c.log === true) || logEl.children.length < 11) {
+          mobErrs.push(`${name}:autoOpen`);
+        }
+        // User opens -> stays open; user closes -> 10 more stay closed
+        fakeUi.toggleBattleLog();
+        if (logEl.classList.contains('hidden') || !logEl.classList.contains('mobile-show')) mobErrs.push(`${name}:userOpen`);
+        fakeUi.battleLog('After open');
+        if (logEl.classList.contains('hidden') || !logEl.classList.contains('mobile-show')) mobErrs.push(`${name}:stayOpen`);
+        fakeUi.toggleBattleLog();
+        ariaCalls.length = 0;
+        for (let i = 0; i < 10; i++) fakeUi.battleLog(`After close ${i + 1}`);
+        if (!logEl.classList.contains('hidden') || logEl.classList.contains('mobile-show') || ariaCalls.some(c => c.log === true)) {
+          mobErrs.push(`${name}:reopenAfterClose`);
+        }
+      }
+      // Desktop: opens by default, stops reopening once user closes
+      globalThis.window.matchMedia = () => ({ matches: false });
+      logEl.children.length = 0; logEl.classList.add('hidden'); logEl.classList.remove('mobile-show');
+      fakeUi._battleLogUserOpened = false; fakeUi._battleLogUserClosed = false;
+      fakeUi.battleLog('Desktop hit');
+      const deskAutoOk = !logEl.classList.contains('hidden') && !logEl.classList.contains('mobile-show');
+      fakeUi.toggleBattleLog();
+      for (let i = 0; i < 10; i++) fakeUi.battleLog(`Desk closed ${i}`);
+      const deskStayClosedOk = logEl.classList.contains('hidden');
+      // _syncBattlebarClearance 48px floor
+      delete cssVars['--battlebar-h'];
+      fakeUi._lastBattlebarH = null;
+      barHMeasured = 40;
+      fakeUi._syncBattlebarClearance();
+      const skipSmallOk = cssVars['--battlebar-h'] === undefined;
+      barHMeasured = 64;
+      fakeUi._syncBattlebarClearance();
+      const accept64Ok = cssVars['--battlebar-h'] === '64px';
+      const auxWiredOk = /btn-battle-aux-toggle[\s\S]{0,300}_syncBattlebarClearance\(\)/.test(uiSrc);
+      // CSS rules: 5 core >=48x44 gap 6px, 4 aux >=48x44 + #btn-retreat 12px total gap, mobile-show max-height 96px
+      const coreCssOk = ['#btn-wait', '#btn-defend', '#btn-spell', '#btn-hero-ult', '#btn-battle-aux-toggle'].every(id => landMapBat.includes(id)) &&
+        /\.b-actions[\s\S]{0,120}gap:\s*6px/.test(landMapBat) &&
+        /min-width:\s*48px;\s*min-height:\s*44px;/.test(landMapBat);
+      const auxCssOk = ['#btn-auto', '#btn-quick-resolve', '#btn-speed', '#btn-retreat'].every(id => landMapBat.includes(id)) &&
+        /#battlebar #btn-retreat\s*\{\s*margin-left:\s*6px;\s*\}/.test(landMapBat);
+      const logCssOk =
+        /#battle-log\.mobile-show\s*\{[^}]*max-height:\s*96px;/.test(landMapBat) &&
+        /#battle-log\.mobile-show\s*\{[^}]*max-height:\s*96px;/.test(portMapBat);
+      detail = { mobErrs, deskAutoOk, deskStayClosedOk, skipSmallOk, accept64Ok, auxWiredOk, coreCssOk, auxCssOk, logCssOk };
+      ok = mobErrs.length === 0 && deskAutoOk && deskStayClosedOk && skipSmallOk && accept64Ok && auxWiredOk && coreCssOk && auxCssOk && logCssOk;
+    } finally {
+      globalThis.window.matchMedia = prevMm;
+      if (prevLog) mockElements.set('battle-log', prevLog); else mockElements.delete('battle-log');
+      if (prevBar) mockElements.set('battlebar', prevBar); else mockElements.delete('battlebar');
+      fakeUi.syncBattleToggleAria = prevSyncAria;
+      globalThis.document.documentElement.style.setProperty = prevSetProp;
+      fakeUi._resetBattleLog = origReset;
+      fakeUi._updateBattleLogCounts = origCounts;
+      fakeUi._scrollBattleLogToBottom = origScroll;
+      fakeUi._lastBattlebarH = prevBarH;
+      fakeUi._battleLogUserOpened = prevOp;
+      fakeUi._battleLogUserClosed = prevCl;
+    }
+    check('p7-4', 'P0-4: mobile battleLog stays closed across 10 msgs (4 sizes), desktop close persists, 48px clearance floor & 48x44/12px/96px CSS',
+      ok, JSON.stringify(detail));
+  }
+
+  // p7-5: P1-5 _syncTownDrawerClearance (40px floor + closeTownScreen reset) & town 44x44 / scrollable army slots / drawer bottom CSS
+  {
+    const prevDock = mockElements.get('town-dock');
+    const prevSetProp = globalThis.document.documentElement.style.setProperty;
+    const prevIsTownOpen = fakeUi.isTownOpen;
+    const prevDockH = fakeUi._lastTownDockH;
+    const dockEl = makeMockEl('town-dock');
+    let dockH = 30;
+    dockEl.getBoundingClientRect = () => ({ left: 0, top: 300, right: 844, bottom: 300 + dockH, width: 844, height: dockH });
+    const cssVars = {};
+    globalThis.document.documentElement.style.setProperty = (k, v) => { cssVars[k] = v; };
+    mockElements.set('town-dock', dockEl);
+    fakeUi.isTownOpen = () => true;
+    fakeUi._lastTownDockH = null;
+    let ok = false, detail = {};
+    try {
+      fakeUi._syncTownDrawerClearance();
+      const skip30Ok = cssVars['--town-dock-h'] === undefined;
+      dockH = 92;
+      fakeUi._syncTownDrawerClearance();
+      const accept92Ok = cssVars['--town-dock-h'] === '92px' && fakeUi._lastTownDockH === 92;
+      const closeResetsOk = /closeTownScreen\([\s\S]*?this\._lastTownDockH\s*=\s*null;/.test(uiSrc);
+      const townCssOk = (blk) =>
+        /\.town-drawer-min-btn\s*\{[^}]*width:\s*44px;\s*height:\s*44px;/.test(blk) &&
+        /\.town-leave-btn\s*\{[^}]*min-height:\s*44px;\s*min-width:\s*44px;/.test(blk) &&
+        ['#btn-recruit-all', '#btn-auto-recruit', '#btn-upgrade-all', '#btn-up-barracks', '#btn-advisor-smart-build', '#btn-invest-city-hall', '#btn-advisor-invest-barracks'].every(id => blk.includes(id)) &&
+        /\.town-army-slots\s*\{[^}]*overflow-x:\s*auto;[^}]*flex-wrap:\s*nowrap;/.test(blk) &&
+        /\.town-army-slot\s*\{[^}]*flex:\s*0 0 44px;[^}]*width:\s*44px;[^}]*height:\s*44px;/.test(blk) &&
+        /\.town-drawer\s*\{[^}]*bottom:\s*calc\(var\(--town-dock-h,\s*\d+px\)\s*\+\s*8px\);/.test(blk) &&
+        /\.town-drawer-body\s*\{[^}]*overflow-y:\s*auto;/.test(blk);
+      detail = { skip30Ok, accept92Ok, closeResetsOk, landTownOk: townCssOk(landTown), portTownOk: townCssOk(portTown) };
+      ok = Object.values(detail).every(Boolean);
+    } finally {
+      if (prevDock) mockElements.set('town-dock', prevDock); else mockElements.delete('town-dock');
+      globalThis.document.documentElement.style.setProperty = prevSetProp;
+      fakeUi.isTownOpen = prevIsTownOpen;
+      fakeUi._lastTownDockH = prevDockH;
+    }
+    check('p7-5', 'P1-5: _syncTownDrawerClearance (40px floor + closeTownScreen reset) & 44x44 drawer-min/leave/confirm/army-slot + drawer clearance CSS',
+      ok, JSON.stringify(detail));
+  }
+
+  // p7-6: formatHotkeyLabelHtml, applyStaticI18n hotkey wrapping, touch hiding, aria-label, no forbidden UI, CSS hygiene/WCAG/brace={0,0}, EN zero CJK, save v:2, frozen zero-diff & README
+  {
+    const prevLang = i18n.getLang();
+    const escOk = i18n.formatHotkeyLabelHtml('<A>&"B\' (空格)') === '&lt;A&gt;&amp;&quot;B&#39; <span class="hk-hint" aria-hidden="true">(空格)</span>';
+    const bareOk = i18n.formatHotkeyLabelHtml('沙盘 T', { bareKey: true }) === '沙盘<span class="hk-hint" aria-hidden="true"> T</span>' &&
+      i18n.formatHotkeyLabelHtml('Map T', { bareKey: true }) === 'Map<span class="hk-hint" aria-hidden="true"> T</span>' &&
+      i18n.formatHotkeyLabelHtml('Plain') === 'Plain';
+    const savedIds = new Map();
+    const hkIds = ['btn-wait', 'btn-defend', 'btn-spell', 'btn-hero-ult', 'btn-quick-resolve', 'btn-retreat', 'btn-speed', 'btn-auto', 'btn-worldmap'];
+    for (const id of hkIds) { savedIds.set(id, mockElements.get(id)); mockElements.set(id, makeMockEl(id)); }
+    const spdEl = mockElements.get('btn-speed');
+    spdEl.textContent = '3x (F)';
+    const autoEl = mockElements.get('btn-auto');
+    autoEl.textContent = 'Taking over…';
+    const bbPrev = mockElements.get('battlebar');
+    const bbTmp = makeMockEl('battlebar', { classes: ['is-takeover-pending'] });
+    mockElements.set('battlebar', bbTmp);
+    let hkApplyOk = false;
+    try {
+      i18n.setLang('en'); i18n.applyStaticI18n();
+      hkApplyOk =
+        mockElements.get('btn-wait').innerHTML.includes('hk-hint') &&
+        mockElements.get('btn-defend').innerHTML.includes('hk-hint') &&
+        mockElements.get('btn-spell').innerHTML.includes('hk-hint') &&
+        mockElements.get('btn-hero-ult').innerHTML.includes('hk-hint') &&
+        mockElements.get('btn-quick-resolve').innerHTML.includes('hk-hint') &&
+        mockElements.get('btn-retreat').innerHTML.includes('hk-hint') &&
+        spdEl.innerHTML === '3x <span class="hk-hint" aria-hidden="true">(F)</span>' &&
+        autoEl.textContent === 'Taking over…' &&
+        mockElements.get('btn-worldmap').innerHTML === 'Map<span class="hk-hint" aria-hidden="true"> T</span>';
+    } finally {
+      for (const id of hkIds) {
+        const p = savedIds.get(id);
+        if (p) mockElements.set(id, p); else mockElements.delete(id);
+      }
+      if (bbPrev) mockElements.set('battlebar', bbPrev); else mockElements.delete('battlebar');
+      i18n.setLang(prevLang);
+    }
+    const touchHideOk = /@media\s*\(hover:\s*none\)\s*and\s*\(pointer:\s*coarse\)[\s\S]*?\.hk-hint[\s\S]*?display:\s*none\s*!important/.test(css) &&
+      /body\.is-touch-ui\s+\.hk-hint/.test(css) &&
+      /data-town-leave-btn="1"[^>]*aria-label=/.test(uiSrc);
+    const p7Diff = runCmd('git', ['diff', '--', 'js/main.js', 'js/ui.js', 'js/i18n.js', 'index.html', 'css/style.css']).stdout || '';
+    const p7Added = p7Diff.split(/\r?\n/).filter(l => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+    const noForbiddenUi = !/joystick|virtual-pad|dpad|gesture.?tutorial|手势教学|rotate.?device|force.?landscape|请旋转屏幕|paywall|buy.?gems|充值|内购/i.test(p7Added);
+    const parseH = (h) => { const s = h.replace('#', ''); const f = s.length === 3 ? s.split('').map(c => c + c).join('') : s; return [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)); };
+    const rLum = ([r, g, b]) => { const c = [r, g, b].map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const crP7 = (a, b) => { const l1 = rLum(parseH(a)), l2 = rLum(parseH(b)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const p7WcagBad = [
+      ['et-main/primaryTop', '#fff8de', '#6b4e16'], ['et-main/primaryBot', '#fff8de', '#3d2a0b'],
+      ['et-income/default', '#fef08a', '#1b1309'], ['et-income/ready', '#dcfce7', '#143322'],
+      ['worldmap-cb', '#e0f2fe', '#0c1a28'], ['worldmap-cb-hover', '#f0f9ff', '#0c4a6e'],
+      ['worldmap-perflow', '#f0d890', '#14100a'],
+    ].filter(([, fg, bg]) => crP7(fg, bg) < 4.5).map(([n, fg, bg]) => `${n}=${crP7(fg, bg).toFixed(2)}`);
+    const cssModesOk = /body\.cb-mode\s+#btn-endturn\.has-endturn-income/.test(css) &&
+      /body\.perf-low\s+#btn-endturn\.has-endturn-income/.test(css) &&
+      css.includes('body.cb-mode #btn-worldmap') && css.includes('body.perf-low #btn-worldmap');
+    const bsp7 = extractBraceFn(mainSrc, 'buildSavePayload');
+    const saveV2Ok = /v:\s*2/.test(bsp7) && !/touchGesture|multiTouch|battleLogUser|townDockH|isTouchUi/i.test(bsp7);
+    const frozenAllOk = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'js/minimap.js']).status === 0;
+    const rm7 = read('README.md');
+    const readmeP7Ok = ['顺路战利品', '250 金币', '马厩', '退回战前地图', '正在进入', '职业推荐', 'viewport-fit=cover', '8px', '战斗日志默认关闭'].every(k => rm7.includes(k));
+    const addedCssContentBad = (runCmd('git', ['diff', '--unified=0', '--', 'css/style.css']).stdout || '')
+      .split(/\r?\n/).filter(l => l.startsWith('+') && !l.startsWith('+++') && /(?<![-\w])content\s*:/.test(l) && !/content\s*:\s*""/.test(l) && /[A-Za-z\u4e00-\u9fff]/.test(l.replace(/content\s*:/, '')));
+    let p7Depth = 0, p7Min = 0, p7Str = null, p7Cmt = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (p7Cmt) { if (ch === '*' && nx === '/') { p7Cmt = false; i++; } continue; }
+      if (p7Str) { if (ch === '\\') { i++; continue; } if (ch === p7Str) p7Str = null; continue; }
+      if (ch === '/' && nx === '*') { p7Cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { p7Str = ch; continue; }
+      if (ch === '{') p7Depth++;
+      else if (ch === '}') { p7Depth--; if (p7Depth < p7Min) p7Min = p7Depth; }
+    }
+    check('p7-6', 'P7 AC: formatHotkeyLabelHtml, applyStaticI18n (speed/pending/worldmap), touch hiding, aria-label, no forbidden UI, CSS/WCAG/brace={0,0}, save v:2, frozen zero-diff & README',
+      escOk && bareOk && hkApplyOk && touchHideOk && noForbiddenUi && p7WcagBad.length === 0 && cssModesOk && saveV2Ok && frozenAllOk && readmeP7Ok && addedCssContentBad.length === 0 && p7Depth === 0 && p7Min === 0,
+      JSON.stringify({ escOk, bareOk, hkApplyOk, touchHideOk, noForbiddenUi, p7WcagBad, cssModesOk, saveV2Ok, frozenAllOk, readmeP7Ok, addedCssContentBad, p7Depth, p7Min }));
+  }
+
+  // p7-w3: Wave 3 targeted regressions (#21 main.js, #22 css/style.css, #23 ui.js+i18n.js)
+  {
+    // 1) Lone non-primary touch stays out of activeTouchPointers + !ui.isModalOpen() guards at 3 sites
+    const factorySrc = extractBraceFn(mainSrc, 'createTouchGestureTracker');
+    const factory = factorySrc ? new Function(`${factorySrc}\nreturn createTouchGestureTracker;`)() : null;
+    const tr = factory();
+    const loneRes = tr.onPointerDown({ pointerId: 77, clientX: 50, clientY: 50, button: 0, pointerType: 'touch', isPrimary: false });
+    const loneClean = !loneRes.accepted && tr.activeTouchPointers.size === 0 && !tr.multiTouchLocked;
+    tr.onPointerDown({ pointerId: 78, clientX: 50, clientY: 50, button: 0, pointerType: 'touch', isPrimary: true });
+    const afterLoneOk = tr.onPointerUp({ pointerId: 78, clientX: 52, clientY: 52, pointerType: 'touch' }).shouldClick === true;
+    const modalGuardCount = (mainSrc.match(/if \(world && world\.built && !world\.moving && !world\.enemyTurn && !state\.over && !ui\.isModalOpen\(\)\)|if \(state\.mode === 'map' && !world\.moving && !world\.enemyTurn && !state\.over && !ui\.isModalOpen\(\)\)|else if \(state\.mode === 'battle' && battle && !ui\.isModalOpen\(\)\)/g) || []).length;
+    const modalGuardsOk = modalGuardCount >= 3;
+
+    // 2) toggleBattleLog() desktop -> mobile resize opens on first tap
+    const prevMm = globalThis.window.matchMedia;
+    const prevLog = mockElements.get('battle-log');
+    const prevSyncAria = fakeUi.syncBattleToggleAria;
+    const prevOp = fakeUi._battleLogUserOpened;
+    const prevCl = fakeUi._battleLogUserClosed;
+    const origScroll = fakeUi._scrollBattleLogToBottom;
+    const origSyncBb = fakeUi._syncBattlebarClearance;
+    const logW3 = makeMockEl('battle-log', { classes: ['ornate'] }); // visible on desktop: no hidden, no mobile-show
+    let w3AriaLog = null, w3SyncCalled = false;
+    mockElements.set('battle-log', logW3);
+    fakeUi.syncBattleToggleAria = (o) => { w3AriaLog = o?.log; };
+    fakeUi._scrollBattleLogToBottom = () => {};
+    fakeUi._syncBattlebarClearance = () => { w3SyncCalled = true; };
+    fakeUi._battleLogUserOpened = false;
+    fakeUi._battleLogUserClosed = false;
+    let deskToMobOk = false;
+    try {
+      globalThis.window.matchMedia = (q) => ({ matches: q.includes('460px') });
+      fakeUi.toggleBattleLog();
+      deskToMobOk = !logW3.classList.contains('hidden') && logW3.classList.contains('mobile-show') &&
+        fakeUi._battleLogUserOpened === true && fakeUi._battleLogUserClosed === false &&
+        w3AriaLog === true && w3SyncCalled;
+    } finally {
+      globalThis.window.matchMedia = prevMm;
+      if (prevLog) mockElements.set('battle-log', prevLog); else mockElements.delete('battle-log');
+      fakeUi.syncBattleToggleAria = prevSyncAria;
+      fakeUi._scrollBattleLogToBottom = origScroll;
+      fakeUi._syncBattlebarClearance = origSyncBb;
+      fakeUi._battleLogUserOpened = prevOp;
+      fakeUi._battleLogUserClosed = prevCl;
+    }
+
+    // 3) is-touch-ui mouse recovery contract + setMode('battle') clears all endturn emphasis + leaveTipAttr escaping
+    const mouseResetOk = /e\.pointerType === 'mouse'[\s\S]{0,160}pointer:\s*coarse[\s\S]{0,120}classList\?\.remove\('is-touch-ui'\)/.test(uiSrc);
+    const prevEt = mockElements.get('btn-endturn');
+    const etW3 = makeMockEl('btn-endturn', { classes: ['btn-gold', 'map-only', 'btn-primary', 'btn-endturn-ready', 'pulse-ready', 'has-endturn-income'], dataset: { incomeGold: '900' } });
+    mockElements.set('btn-endturn', etW3);
+    let setModeClrOk = false;
+    try {
+      fakeUi.setMode('battle');
+      setModeClrOk = ['btn-primary', 'btn-endturn-ready', 'pulse-ready', 'has-endturn-income'].every(c => !etW3.classList.contains(c)) &&
+        etW3.dataset.incomeGold === undefined;
+    } finally {
+      if (prevEt) mockElements.set('btn-endturn', prevEt); else mockElements.delete('btn-endturn');
+    }
+    const leaveEscOk = /leaveTipAttr\s*=\s*escHtmlUi\([\s\S]{0,260}\.replace\(\/'\/g,\s*'&#39;'\)/.test(uiSrc);
+
+    // 4) Standalone applyStaticI18n() preserves #btn-hero-sleep (Z) & Wake vs Rest
+    const prevLangW3 = i18n.getLang();
+    const prevSleep = mockElements.get('btn-hero-sleep');
+    const sleepEl = makeMockEl('btn-hero-sleep', { text: '☀ 唤醒 (Z)' });
+    mockElements.set('btn-hero-sleep', sleepEl);
+    let sleepI18nOk = false;
+    try {
+      i18n.setLang('en'); i18n.applyStaticI18n();
+      const wakeEn = sleepEl.innerHTML.includes('Wake') && sleepEl.innerHTML.includes('hk-hint') && sleepEl.innerHTML.includes('(Z)');
+      sleepEl.textContent = '💤 休整 (Z)';
+      i18n.setLang('en'); i18n.applyStaticI18n();
+      const restEn = sleepEl.innerHTML.includes('Rest') && sleepEl.innerHTML.includes('hk-hint') && sleepEl.innerHTML.includes('(Z)');
+      sleepEl.textContent = '☀ Wake (Z)';
+      i18n.setLang('zh'); i18n.applyStaticI18n();
+      const wakeZh = sleepEl.innerHTML.includes('唤醒') && sleepEl.innerHTML.includes('hk-hint') && sleepEl.innerHTML.includes('(Z)');
+      sleepI18nOk = wakeEn && restEn && wakeZh;
+    } finally {
+      if (prevSleep) mockElements.set('btn-hero-sleep', prevSleep); else mockElements.delete('btn-hero-sleep');
+      i18n.setLang(prevLangW3);
+    }
+
+    // 5) CSS checks: portrait topbar 48px+safe-top & overlay safe-top offsets, landscape battle-log min(96px,...), switcher 68px, hover contrast
+    const portTopOk =
+      /#topbar\s*\{[^}]*height:\s*calc\(48px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(portMapBat) &&
+      /#tactics-ribbon[\s\S]{0,140}top:\s*calc\(52px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(portMapBat) &&
+      /#toasts\s*\{[^}]*top:\s*calc\(52px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(portMapBat) &&
+      /\.town-bp-panel\s*\{[^}]*top:\s*calc\(84px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(portTown) &&
+      /\.town-build-banner\s*\{[^}]*top:\s*calc\(88px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(portTown) &&
+      /\.town-whisper\s*\{[^}]*top:\s*calc\(100px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(portTown);
+    const landLogClampOk = /#battle-log\.mobile-show\s*\{[^}]*max-height:\s*96px;[^}]*max-height:\s*min\(96px,\s*max\(48px,\s*calc\(100vh[^}]*max-height:\s*min\(96px,\s*max\(48px,\s*calc\(100dvh/s.test(landMapBat);
+    const switcherOffOk = /#town-screen:has\(\.town-switcher\)\s+\.town-drawer[\s\S]{0,160}top:\s*calc\(68px\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/.test(landTown);
+    const parseHw = (h) => { const s = h.replace('#', ''); const f = s.length === 3 ? s.split('').map(c => c + c).join('') : s; return [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)); };
+    const rLumW = ([r, g, b]) => { const c = [r, g, b].map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const crW = (a, b) => { const l1 = rLumW(parseHw(a)), l2 = rLumW(parseHw(b)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const hoverCssOk =
+      /#btn-endturn\.has-endturn-income\.btn-primary:hover:not\(:disabled\)\s*\{[^}]*#785617[^}]*#4a320b/s.test(css) &&
+      /body\.cb-mode\s+#btn-endturn\.has-endturn-income\.btn-primary:hover:not\(:disabled\)\s*\{[^}]*#0369a1[^}]*#0c4a6e/s.test(css);
+    const hoverWcagBad = [
+      ['et-hover-norm-top', '#fff8de', '#785617'], ['et-hover-norm-bot', '#fff8de', '#4a320b'],
+      ['et-hover-cb-top', '#f0f9ff', '#0369a1'], ['et-hover-cb-bot', '#f0f9ff', '#0c4a6e'],
+    ].filter(([, fg, bg]) => crW(fg, bg) < 4.5).map(([n, fg, bg]) => `${n}=${crW(fg, bg).toFixed(2)}`);
+
+    const w3Detail = { loneClean, afterLoneOk, modalGuardsOk, deskToMobOk, mouseResetOk, setModeClrOk, leaveEscOk, sleepI18nOk, portTopOk, landLogClampOk, switcherOffOk, hoverCssOk, hoverWcagBad };
+    check('p7-w3', 'Wave 3 regressions: lone non-primary touch, modal guards, desktop->mobile log, mouse is-touch-ui, sleep (Z), endturn reset, leaveTip esc & CSS fixes',
+      loneClean && afterLoneOk && modalGuardsOk && deskToMobOk && mouseResetOk && setModeClrOk && leaveEscOk && sleepI18nOk && portTopOk && landLogClampOk && switcherOffOk && hoverCssOk && hoverWcagBad.length === 0,
+      JSON.stringify(w3Detail));
+  }
+}
+
+// ---------- (v) Phase 8 "性能加载与 PWA 离线" (Astra AC 1-7) ----------
+console.log('\n=== (v) Phase 8 "性能加载与 PWA 离线" (Astra AC 1-7) ===');
+{
+  const extractBraceFnP8 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+  const extractConstExpr = (src, name) => {
+    const m = new RegExp(`const ${name}\\s*=\\s*`).exec(src);
+    if (!m) return '';
+    let i = m.index + m[0].length;
+    if (src[i] !== '[') {
+      const end = src.indexOf(';', i);
+      return end >= 0 ? src.slice(m.index, end + 1) : '';
+    }
+    let d = 0, str = null, cmt = null;
+    for (; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '[') d++;
+      else if (ch === ']') {
+        d--;
+        if (d === 0) {
+          const semi = src.indexOf(';', i + 1);
+          return src.slice(m.index, semi >= 0 ? semi + 1 : i + 1);
+        }
+      }
+    }
+    return '';
+  };
+
+  const { UNIT_ASSETS, HERO_ASSETS, BUILDING_ASSETS } = await import(pathToFileURL(path.join(ROOT, 'js/assets/manifest.js')).href);
+  const { formatBootProgressText, formatOfflineUiState } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+  const loaderSrc = read('js/assets/loader.js');
+  const factorySrc = read('js/assets/factory.js');
+  const swSrc = read('sw.js');
+  const i18nSrc = read('js/i18n.js');
+
+  const getBootAssetsFn = new Function(`${extractBraceFnP8(loaderSrc, 'getBootAssets')}\nreturn getBootAssets;`)();
+  const getBgAssetsFn = new Function(`${extractBraceFnP8(loaderSrc, 'getBackgroundAssets')}\nreturn getBackgroundAssets;`)();
+  const buildSlimBootAssets = new Function('getBootAssets', `${extractBraceFnP8(mainSrc, 'buildSlimBootAssets')}\nreturn buildSlimBootAssets;`)(getBootAssetsFn);
+  const getAssetConcurrency = new Function('IS_MOBILE', `${extractBraceFnP8(mainSrc, 'getAssetConcurrency')}\nreturn getAssetConcurrency;`)(false);
+  const getGroupGlbPaths = new Function('UNIT_ASSETS', 'HERO_ASSETS', `${extractBraceFnP8(mainSrc, 'getGroupGlbPaths')}\nreturn getGroupGlbPaths;`)(UNIT_ASSETS, HERO_ASSETS);
+
+  // p8-1: AC #1 / P0-1 Slim boot 5 GLB (945360 B), bg 12 GLB (2334644 B), concurrency, factory USE_GLB = false
+  {
+    const rawBoot = getBootAssetsFn();
+    const slimBoot = buildSlimBootAssets(rawBoot);
+    const bgAssets = getBgAssetsFn();
+    const slimPaths = getGroupGlbPaths(slimBoot);
+    const bgPaths = getGroupGlbPaths(bgAssets);
+    const disabledPaths = (rawBoot.buildings || []).map(k => BUILDING_ASSETS[k]?.path).filter(Boolean);
+    const sumBytes = (ps) => ps.reduce((acc, p) => acc + fs.statSync(path.join(ROOT, p)).size, 0);
+    const slimBytes = sumBytes(slimPaths);
+    const bgBytes = sumBytes(bgPaths);
+    const disabledBytes = sumBytes(disabledPaths);
+    const oldBootBytes = slimBytes + disabledBytes;
+    const activeUnion = new Set([...slimPaths, ...bgPaths]);
+    const savingsPct = +((disabledBytes / oldBootBytes) * 100).toFixed(2);
+    const expectedSlim = [
+      'art/export/units/pikeman.glb',
+      'art/export/units/archer.glb',
+      'art/export/units/griffin.glb',
+      'art/export/units/swordsman.glb',
+      'art/export/heroes/hero_player.glb',
+    ];
+    const slimSetOk = slimPaths.length === 5 && expectedSlim.every(p => slimPaths.includes(p)) && (slimBoot.buildings || []).length === 0;
+    const cDesk = getAssetConcurrency(false);
+    const cMob = getAssetConcurrency(true);
+    const concOk = cDesk.boot === 5 && cDesk.bg === 4 && cMob.boot === 3 && cMob.bg === 2;
+    const factoryLines = factorySrc.split(/\r?\n/);
+    const castleLineOk = (factoryLines[1197] || '').trim() === 'const USE_GLB = false;';
+    const mineLineOk = (factoryLines[1227] || '').trim() === 'const USE_GLB = false;';
+    check('p8-1', 'P0-1: slim boot 5 GLBs (945360 B, 0 buildings), bg 12 GLBs (2334644 B), concurrency 5/4 & 3/2, factory USE_GLB=false',
+      slimSetOk && slimBytes === 945360 && bgPaths.length === 12 && bgBytes === 2334644 &&
+      disabledPaths.length === 5 && disabledBytes === 1419744 && oldBootBytes === 2365104 &&
+      activeUnion.size === 17 && (slimBytes + bgBytes) === 3280004 && savingsPct === 60.03 &&
+      concOk && castleLineOk && mineLineOk,
+      JSON.stringify({ slimCount: slimPaths.length, slimBytes, bgCount: bgPaths.length, bgBytes, disabledBytes, savingsPct, cDesk, cMob, castleLineOk, mineLineOk }));
+  }
+
+  // p8-2: AC #3 / P0-2 Timeout degradation, coalesced deferred refresh, zero extra world.build, return-to-map coverage
+  {
+    const itemTimeoutOk = /const BOOT_ITEM_TIMEOUT_MS\s*=\s*8000;/.test(mainSrc);
+    const groupTimeoutOk = /const BOOT_GROUP_TIMEOUT_MS\s*=\s*10000;/.test(mainSrc);
+    const createRefresher = new Function(`${extractBraceFnP8(mainSrc, 'createDeferredModelRefresher')}\nreturn createDeferredModelRefresher;`)();
+    let timerIdSeq = 1;
+    const timers = new Map();
+    const cleared = [];
+    let canRefresh = true;
+    let cachedCount = 0;
+    let refreshCalls = 0;
+    const ref = createRefresher({
+      canRefreshNow: () => canRefresh,
+      getCachedCount: () => cachedCount,
+      doRefresh: () => { refreshCalls++; },
+      scheduleTimer: (fn) => { const id = timerIdSeq++; timers.set(id, fn); return id; },
+      clearTimer: (id) => { cleared.push(id); timers.delete(id); },
+      debounceMs: 150,
+      initialCachedCount: 0,
+    });
+    const fireAllTimers = () => {
+      const fns = [...timers.values()];
+      timers.clear();
+      fns.forEach(fn => fn());
+    };
+    // 5 rapid arrivals -> 1 coalesced refresh
+    for (let i = 1; i <= 5; i++) { cachedCount = i; ref.notifyModelsArrived(); }
+    const preFireZero = refreshCalls === 0 && ref.isPending() === true && timers.size === 1 && cleared.length === 4;
+    fireAllTimers();
+    const coalescedOk = preFireZero && refreshCalls === 1 && ref.getStats().refreshCount === 1 && !ref.isPending();
+    // Arrival during battle -> 0 refreshes until onReturnToMap
+    canRefresh = false;
+    cachedCount = 8;
+    ref.notifyModelsArrived();
+    fireAllTimers();
+    const battleDeferredOk = refreshCalls === 1 && ref.isPending() === true;
+    canRefresh = true;
+    const retRan = ref.onReturnToMap();
+    const returnFlushedOk = retRan === true && refreshCalls === 2 && !ref.isPending();
+    // Unchanged cachedGlbs -> 0 redundant refreshes
+    const noCheck = ref.checkAndNotify();
+    ref.notifyModelsArrived();
+    fireAllTimers();
+    const noDupOk = noCheck === false && refreshCalls === 2 && !ref.isPending();
+    // syncCachedCount clears stale pending
+    cachedCount = 10;
+    ref.notifyModelsArrived();
+    ref.syncCachedCount(10);
+    fireAllTimers();
+    const syncClearOk = refreshCalls === 2 && !ref.isPending();
+
+    const bootSrc = extractBraceFnP8(mainSrc, 'boot');
+    const enterMapSrc = extractBraceFnP8(mainSrc, 'enterMap');
+    const closeTownSrc = extractBraceFnP8(mainSrc, 'closeTownScreen');
+    const retTitleSrc = extractBraceFnP8(mainSrc, 'returnToTitleScreen');
+    const restoreSrc = extractBraceFnP8(mainSrc, 'restorePreBattleMapState');
+    const battleEndSrc = extractBraceFnP8(mainSrc, 'onBattleEnd');
+    const bootRaceOk =
+      /Promise\.race\(\[/.test(bootSrc) &&
+      /BOOT_GROUP_TIMEOUT_MS/.test(bootSrc) &&
+      /BOOT_ITEM_TIMEOUT_MS/.test(bootSrc) &&
+      /clearTimeout\(groupTimer\)/.test(bootSrc) &&
+      /if \(bootWaitEnded\) return;/.test(bootSrc) &&
+      !/world\.refreshObjectMeshes\(/.test(bootSrc) &&
+      /if \(!world\.built\)/.test(bootSrc) &&
+      (bootSrc.match(/modelRefresher\.checkAndNotify\(\)/g) || []).length >= 2;
+    const degradedToastOk = /_bootMetrics\.coreDegraded && !_degradedToastShown/.test(enterMapSrc) && /boot\.degradedToast/.test(enterMapSrc);
+    const beReturns = (battleEndSrc.match(/modelRefresher\?\.onReturnToMap\?\.\(\)/g) || []).length;
+    const wiredOk =
+      beReturns >= 5 &&
+      /modelRefresher\?\.onReturnToMap\?\.\(\)/.test(enterMapSrc) &&
+      /modelRefresher\?\.onReturnToMap\?\.\(\)/.test(closeTownSrc) &&
+      /modelRefresher\?\.onReturnToMap\?\.\(\)/.test(retTitleSrc) &&
+      /modelRefresher\?\.onReturnToMap\?\.\(\)/.test(restoreSrc);
+    check('p8-2', 'P0-2: 8s/10s timeouts, coalesced 5->1 deferred refresh, battle deferral, no dup refresh, boot race & return-to-map wiring',
+      itemTimeoutOk && groupTimeoutOk && coalescedOk && battleDeferredOk && returnFlushedOk && noDupOk && syncClearOk && bootRaceOk && degradedToastOk && wiredOk,
+      JSON.stringify({ itemTimeoutOk, groupTimeoutOk, preFireZero, coalescedOk, battleDeferredOk, returnFlushedOk, noDupOk, syncClearOk, bootRaceOk, degradedToastOk, beReturns, wiredOk }));
+  }
+
+  // p8-3: P1-3 formatBootProgressText, ui.setBootProgress (#start-boot-status placement & ZH<->EN), computeNavElapsedMs, 19 boot metrics fields
+  {
+    const prevLang = i18n.getLang();
+    const prevCreate = globalThis.document.createElement;
+    const prevCard = mockSelectors.get('.start-card');
+    const prevCustom = mockElements.get('start-custom-panel');
+    const prevStatus = mockElements.get('start-boot-status');
+    const prevLast = fakeUi._lastBootProgress;
+    const card = makeMockEl('start-card', { classes: ['start-card'] });
+    const customPanel = makeMockEl('start-custom-panel', { classes: ['start-custom-panel'] });
+    customPanel.parentNode = card;
+    card.children.push(customPanel);
+    card.insertBefore = (node, refNode) => {
+      node.parentNode = card;
+      const idx = card.children.indexOf(refNode);
+      if (idx >= 0) card.children.splice(idx, 0, node);
+      else card.children.push(node);
+      if (node.id) mockElements.set(node.id, node);
+      return node;
+    };
+    card.appendChild = (node) => {
+      node.parentNode = card;
+      card.children.push(node);
+      if (node.id) mockElements.set(node.id, node);
+      return node;
+    };
+    card.querySelector = (sel) => sel === '#start-custom-panel' ? customPanel : null;
+    mockSelectors.set('.start-card', card);
+    mockElements.set('start-custom-panel', customPanel);
+    mockElements.delete('start-boot-status');
+    let placedOk = false, stagesOk = false, enSwitchOk = false, fmtOk = false;
+    try {
+      i18n.setLang('zh');
+      const el = fakeUi.setBootProgress('models', { done: 2, total: 5 });
+      placedOk = !!el && el.id === 'start-boot-status' &&
+        card.children[0] === el && card.children[1] === customPanel &&
+        el.getAttribute('role') === 'status' && el.getAttribute('aria-live') === 'polite' &&
+        el.classList.contains('is-loading') && !el.classList.contains('is-ready') && !el.classList.contains('is-degraded');
+      const mZh = el.textContent;
+      fakeUi.setBootProgress('world', { ok: 4, total: 5, degraded: true });
+      const wZh = el.textContent;
+      const wCls = el.classList.contains('is-loading') && el.classList.contains('is-degraded') && !el.classList.contains('is-ready');
+      fakeUi.setBootProgress('ready', { ok: 5, total: 5, degraded: false });
+      const rZh = el.textContent;
+      const rCls = el.classList.contains('is-ready') && !el.classList.contains('is-loading') && !el.classList.contains('is-degraded');
+      fakeUi.setBootProgress('ready', { ok: 3, total: 5, fallback: 2, degraded: true });
+      const rdZh = el.textContent;
+      const rdCls = el.classList.contains('is-degraded') && !el.classList.contains('is-ready') && !el.classList.contains('is-loading');
+      fakeUi.setBootProgress('error', {});
+      const errZh = el.textContent;
+      const errCls = el.classList.contains('is-degraded') && !el.classList.contains('is-ready');
+      stagesOk = mZh.includes('2/5') && wZh.includes('4/5') && wCls && rZh.includes('5/5') && rCls &&
+        rdZh.includes('简化外观') && rdCls && errZh.includes('简化外观') && errCls;
+
+      // ZH -> EN re-render via renderStartPickers() + direct formatter checks
+      fakeUi.setBootProgress('ready', { ok: 5, total: 5, degraded: false });
+      i18n.setLang('en');
+      fakeUi.renderStartPickers();
+      const rEn = el.textContent;
+      fakeUi.setBootProgress('models', { done: 1, total: 5 });
+      const mEn = formatBootProgressText('models', { done: 1, total: 5 });
+      const wEn = formatBootProgressText('world', { ok: 4, total: 5 });
+      const rdEn = formatBootProgressText('ready', { ok: 3, total: 5, degraded: true });
+      const errEn = formatBootProgressText('error', {});
+      enSwitchOk = rEn.includes('5/5') && rEn.includes('Ready') && !CJK_RE.test(rEn);
+      fmtOk = [mEn, wEn, rdEn, errEn].every(s => s.length > 0 && !CJK_RE.test(s)) &&
+        mEn.includes('1/5') && wEn.includes('4/5') && rdEn.includes('simplified') && errEn.includes('simplified');
+    } finally {
+      globalThis.document.createElement = prevCreate;
+      if (prevCard) mockSelectors.set('.start-card', prevCard); else mockSelectors.delete('.start-card');
+      if (prevCustom) mockElements.set('start-custom-panel', prevCustom); else mockElements.delete('start-custom-panel');
+      if (prevStatus) mockElements.set('start-boot-status', prevStatus); else mockElements.delete('start-boot-status');
+      fakeUi._lastBootProgress = prevLast;
+      i18n.setLang(prevLang);
+    }
+
+    const computeNavElapsedMs = new Function(`${extractBraceFnP8(mainSrc, 'computeNavElapsedMs')}\nreturn computeNavElapsedMs;`)();
+    const navOk = computeNavElapsedMs(1500, 200) === 1300 && computeNavElapsedMs(100, 200) === 0 && computeNavElapsedMs(NaN, 0) === null;
+    const perfSrc = extractBraceFnP8(mainSrc, 'getPerfReport');
+    const reqBootFields = [
+      'coreTotal', 'coreOk', 'coreFallback', 'coreTimedOut', 'coreDegraded',
+      'coreBuildingsRequested', 'bootConcurrency', 'bgConcurrency',
+      'modelWaitMs', 'worldBuildMs', 'worldBuildCount', 'bootMs',
+      'firstFrameMs', 'firstWorldFrameMs', 'navToFirstFrameMs', 'navToFirstWorldFrameMs',
+      'navToBootDoneMs', 'deferredRefreshCount', 'deferredRefreshPending',
+    ];
+    const missFields = reqBootFields.filter(f => !new RegExp(`\\b${f}\\s*:`).test(perfSrc));
+    check('p8-3', 'P1-3: setBootProgress placement/states/ZH<->EN, formatBootProgressText (0 CJK EN), computeNavElapsedMs & 19 getPerfReport().boot fields',
+      placedOk && stagesOk && enSwitchOk && fmtOk && navOk && missFields.length === 0,
+      JSON.stringify({ placedOk, stagesOk, enSwitchOk, fmtOk, navOk, missFields }));
+  }
+
+  // p8-4: AC #5 / P1-4 Offline manifest (35 shell + CDN + 17 GLBs), offlineManager behavioral suite, Settings UI 4-state contract
+  {
+    const swShellArr = new Function(`${extractConstExpr(swSrc, 'SHELL')}\nreturn SHELL;`)();
+    const mainShellPaths = new Function(`${extractConstExpr(mainSrc, 'OFFLINE_SHELL_PATHS')}\nreturn OFFLINE_SHELL_PATHS;`)();
+    const reqCdnBase = new Function(`${extractConstExpr(mainSrc, 'REQUIRED_CDN_BASE_URLS')}\nreturn REQUIRED_CDN_BASE_URLS;`)();
+    const cdnReSrc = extractConstExpr(mainSrc, 'THREE_CDN_MODULE_RE');
+    const shellMatchOk = swShellArr.length === 35 && mainShellPaths.length === 35 && swShellArr.every((p, i) => p === mainShellPaths[i]);
+
+    const buildManifest = new Function(
+      'OFFLINE_SHELL_PATHS', 'REQUIRED_CDN_BASE_URLS', 'getGroupGlbPaths', 'getBootAssets', 'getBackgroundAssets', 'buildSlimBootAssets',
+      `${cdnReSrc}\n${extractBraceFnP8(mainSrc, 'buildOfflineAssetManifest')}\nreturn buildOfflineAssetManifest;`
+    )(mainShellPaths, reqCdnBase, getGroupGlbPaths, getBootAssetsFn, getBgAssetsFn, buildSlimBootAssets);
+
+    const createOffMgr = new Function(
+      'buildOfflineAssetManifest', 'getBootAssets', 'getBackgroundAssets', 'buildSlimBootAssets', 'MessageChannel',
+      `${extractBraceFnP8(mainSrc, 'createOfflineManager')}\nreturn createOfflineManager;`
+    );
+
+    const baseUrl = 'https://game.example/';
+    const passUrl = 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/Pass.js';
+    const threeUrl = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+    const fontUrl = 'https://fonts.loli.net/css2?family=Noto+Sans+SC&display=swap';
+    const audioUrl = 'https://game.example/art/audio/bgm.mp3';
+    const resourceEntries = [{ name: passUrl }, { name: fontUrl }, { name: audioUrl }];
+    const manifest = buildManifest({
+      baseUrl,
+      resourceEntries,
+      bootAssets: buildSlimBootAssets(getBootAssetsFn()),
+      bgAssets: getBgAssetsFn(),
+    });
+    const manifestOk = manifest.shell.length === 35 &&
+      manifest.cdn.length === 8 &&
+      manifest.cdn.includes(passUrl) &&
+      manifest.cdn.includes(threeUrl) &&
+      !manifest.cdn.includes(fontUrl) &&
+      manifest.glbs.length === 17 &&
+      !manifest.glbs.some(u => u.includes('/buildings/') || u.endsWith('.mp3')) &&
+      manifest.optional?.excludedFromCore === true;
+
+    // Mock MessageChannel & versioned caches
+    class MockPort {
+      constructor() { this.other = null; this.onmessage = null; }
+      postMessage(data) { queueMicrotask(() => this.other?.onmessage?.({ data })); }
+      close() {}
+    }
+    class MockMessageChannel {
+      constructor() {
+        this.port1 = new MockPort();
+        this.port2 = new MockPort();
+        this.port1.other = this.port2;
+        this.port2.other = this.port1;
+      }
+    }
+    const makeController = (version, cache) => ({
+      postMessage(msg, ports) {
+        if (msg?.type === 'GET_VERSION' && ports?.[0]) {
+          ports[0].postMessage({ type: 'VERSION', version, cache });
+        }
+      },
+    });
+    const allCoreUrls = [...manifest.shell, ...manifest.cdn, ...manifest.glbs];
+    const storeV1 = new Map(allCoreUrls.map(u => [u, { ok: true }]));
+    const storeV2 = new Map(allCoreUrls.map(u => [u, { ok: true }]));
+    const openedCaches = [];
+    let globalMatchCalled = false;
+    const cachesApi = {
+      match: async () => { globalMatchCalled = true; return { ok: true }; },
+      open: async (name) => {
+        openedCaches.push(name);
+        const map = name === 'homm3d-v2' ? storeV2 : name === 'homm3d-v1' ? storeV1 : new Map();
+        return { match: async (u) => map.get(u) || undefined };
+      },
+    };
+    const makeMgr = ({ swObj, fetchFn }) => createOffMgr(
+      buildManifest, getBootAssetsFn, getBgAssetsFn, buildSlimBootAssets, MockMessageChannel
+    )({
+      sw: swObj,
+      cachesApi,
+      fetchFn,
+      getResourceEntries: () => resourceEntries,
+      baseUrl,
+      bootAssets: buildSlimBootAssets(getBootAssetsFn()),
+      bgAssets: getBgAssetsFn(),
+      concurrency: 2,
+      swWaitTimeoutMs: 50,
+      versionTimeoutMs: 100,
+      settleMs: 5,
+    });
+
+    // Case 1: uncontrolled -> 0 fetches
+    let f1 = 0;
+    const mgrUn = makeMgr({ swObj: { controller: null }, fetchFn: async () => { f1++; return { ok: true }; } });
+    const sUn = await mgrUn.inspect();
+    const caseUnOk = sUn.status === 'uncontrolled' && f1 === 0;
+
+    // Case 2: active v2 -> 0 fetches, opens only v2, ready even without audio/fonts
+    let f2 = 0;
+    const swV2 = { controller: makeController('v2', 'homm3d-v2'), addEventListener() {}, removeEventListener() {} };
+    const mgrV2 = makeMgr({ swObj: swV2, fetchFn: async () => { f2++; return { ok: true }; } });
+    const sReady = await mgrV2.inspect();
+    const caseReadyOk = sReady.status === 'ready' && f2 === 0 && !globalMatchCalled &&
+      openedCaches.length > 0 && openedCaches.every(n => n === 'homm3d-v2') &&
+      sReady.counts.shell.ok === 35 && sReady.counts.cdn.ok === 8 && sReady.counts.glbs.ok === 17 &&
+      sReady.missingTotal === 0;
+
+    // Case 3: delete three.module.js and transitive Pass.js individually -> missing (ignores stale v1!)
+    storeV2.delete(threeUrl);
+    const sMissThree = await mgrV2.inspect();
+    storeV2.set(threeUrl, { ok: true });
+    storeV2.delete(passUrl);
+    const sMissPass = await mgrV2.inspect();
+    const caseCdnDeleteOk = sMissThree.status === 'missing' && sMissThree.missingTotal === 1 &&
+      sMissPass.status === 'missing' && sMissPass.missingTotal === 1;
+
+    // Case 4: 6 missing items -> prepare fetches ONLY 6 with maxInFlight <= 2 -> ready
+    const sixMissing = [passUrl, ...manifest.shell.slice(0, 3), ...manifest.glbs.slice(0, 2)];
+    for (const u of sixMissing) storeV2.delete(u);
+    const sMiss6 = await mgrV2.inspect();
+    let inFlight = 0, maxInFlight = 0;
+    const fetchedUrls = [];
+    const mgrPrep = makeMgr({
+      swObj: swV2,
+      fetchFn: async (u) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        fetchedUrls.push(u);
+        await new Promise(r => setTimeout(r, 4));
+        storeV2.set(u, { ok: true });
+        inFlight--;
+        return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+      },
+    });
+    const sAfterPrep = await mgrPrep.prepare();
+    const casePrepOk = sMiss6.status === 'missing' && sMiss6.missingTotal === 6 &&
+      fetchedUrls.length === 6 && maxInFlight <= 2 &&
+      sixMissing.every(u => fetchedUrls.includes(u)) &&
+      sAfterPrep.status === 'ready' && sAfterPrep.missingTotal === 0;
+
+    // Case 5: QuotaExceededError (200 OK fetch, cache write silently dropped) -> still missing
+    const twoDrop = [manifest.glbs[0], manifest.glbs[1]];
+    for (const u of twoDrop) storeV2.delete(u);
+    const mgrQuota = makeMgr({
+      swObj: swV2,
+      fetchFn: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }),
+    });
+    const sQuota = await mgrQuota.prepare();
+    const caseQuotaOk = sQuota.status === 'missing' && sQuota.missingTotal === 2;
+
+    // Case 6: Settings UI contract — real offlineManager snapshots -> formatOfflineUiState + openSettings + updateOfflineSection
+    const prevLang = i18n.getLang();
+    const prevSaved = new Map();
+    const offIds = [
+      'set-offline-panel', 'set-offline-badge', 'set-offline-detail', 'btn-offline-prepare', 'btn-offline-recheck',
+      'set-mute', 'set-daylock', 'set-export', 'set-import', 'set-import-file', 'btn-close-modal',
+    ];
+    for (const id of offIds) prevSaved.set(id, mockElements.get(id));
+    let modalHtml = '';
+    const prevOpenModal = fakeUi.openModal;
+    const prevAttach = fakeUi.attachTooltips;
+    const prevModalBox = fakeUi.els.modalBox;
+    let prepAutoCalls = 0;
+    const sPrep = { ...sMiss6, status: 'preparing', phase: 'fetching', done: 2, total: 6 };
+    let uiContractOk = false, uiDetail = {};
+    try {
+      const panel = makeMockEl('set-offline-panel');
+      const badge = makeMockEl('set-offline-badge');
+      const detailEl = makeMockEl('set-offline-detail');
+      const prepBtn = makeMockEl('btn-offline-prepare');
+      const recheckBtn = makeMockEl('btn-offline-recheck');
+      mockElements.set('set-offline-panel', panel);
+      mockElements.set('set-offline-badge', badge);
+      mockElements.set('set-offline-detail', detailEl);
+      mockElements.set('btn-offline-prepare', prepBtn);
+      mockElements.set('btn-offline-recheck', recheckBtn);
+      for (const id of ['set-mute', 'set-daylock', 'set-export', 'set-import', 'set-import-file', 'btn-close-modal']) {
+        mockElements.set(id, makeMockEl(id));
+      }
+      fakeUi.els.modalBox = makeMockEl('modal-box');
+      fakeUi.openModal = (hStr) => { modalHtml = String(hStr ?? ''); };
+      fakeUi.attachTooltips = () => {};
+
+      i18n.setLang('zh');
+      fakeUi.openSettings({
+        muted: false, quality: 'high', volumes: { master: 1, bgm: 1, sfx: 1 }, dayLocked: false,
+        uiScale: '1', colorblind: false, slots: [],
+        offlineState: sReady,
+        getOfflineState: () => sReady,
+        onPrepareOffline: () => { prepAutoCalls++; },
+        onCheckOffline: () => {},
+      });
+      const zhReady = formatOfflineUiState(sReady);
+      const zhMiss = formatOfflineUiState(sMiss6);
+      const zhPrep = formatOfflineUiState(sPrep);
+      const zhUn = formatOfflineUiState(sUn);
+      fakeUi.updateOfflineSection(sReady);
+      const readyDomOk = panel.dataset.offlineStatus === 'ready' && badge.classList.contains('is-ready') &&
+        detailEl.textContent.includes('35/35') && detailEl.textContent.includes('8/8') && detailEl.textContent.includes('17/17') &&
+        !prepBtn.disabled && prepBtn.getAttribute('aria-busy') === null;
+      fakeUi.updateOfflineSection(sMiss6);
+      const missDomOk = panel.dataset.offlineStatus === 'missing' && badge.classList.contains('is-missing') && !badge.classList.contains('is-ready') &&
+        detailEl.textContent.includes('6') && detailEl.textContent.includes('32/35') && detailEl.textContent.includes('7/8') && detailEl.textContent.includes('15/17') &&
+        prepBtn.textContent === '重试准备';
+      fakeUi.updateOfflineSection(sPrep);
+      const prepDomOk = panel.dataset.offlineStatus === 'preparing' && badge.classList.contains('is-preparing') &&
+        detailEl.textContent.includes('2/6') && prepBtn.disabled && prepBtn.getAttribute('aria-busy') === 'true' && recheckBtn.disabled;
+      fakeUi.updateOfflineSection(sUn);
+      const unDomOk = panel.dataset.offlineStatus === 'uncontrolled' && badge.classList.contains('is-uncontrolled');
+
+      i18n.setLang('en');
+      const enStates = [sUn, sPrep, sReady, sMiss6].map(x => formatOfflineUiState(x));
+      const enOk = enStates.every(st => ![st.badgeText, st.detailText, st.prepareLabel].some(t => CJK_RE.test(t))) &&
+        enStates[2].detailText.includes('35/35') && enStates[2].detailText.includes('8/8') && enStates[2].detailText.includes('17/17') &&
+        enStates[3].detailText.includes('6') && enStates[3].prepareLabel === 'Retry Prepare';
+      uiDetail = {
+        modalHasPanel: modalHtml.includes('id="set-offline-panel"'),
+        prepAutoCalls, readyDomOk, missDomOk, prepDomOk, unDomOk, enOk,
+        zhReadyDetail: zhReady.detailText, zhMissDetail: zhMiss.detailText,
+        zhPrepDetail: zhPrep.detailText, zhUnDetail: zhUn.detailText,
+      };
+      uiContractOk = uiDetail.modalHasPanel && prepAutoCalls === 0 && readyDomOk && missDomOk && prepDomOk && unDomOk && enOk;
+    } finally {
+      fakeUi.openModal = prevOpenModal;
+      fakeUi.attachTooltips = prevAttach;
+      fakeUi.els.modalBox = prevModalBox;
+      for (const id of offIds) {
+        const p = prevSaved.get(id);
+        if (p) mockElements.set(id, p); else mockElements.delete(id);
+      }
+      i18n.setLang(prevLang);
+    }
+
+    check('p8-4', 'P1-4: SHELL 35 parity, manifest 35/8/17, offlineManager (uncontrolled/v2-only/delete/conc<=2/quota), Settings UI 4 states ZH<->EN',
+      shellMatchOk && manifestOk && caseUnOk && caseReadyOk && caseCdnDeleteOk && casePrepOk && caseQuotaOk && uiContractOk,
+      JSON.stringify({ shellMatchOk, manifestOk, caseUnOk, caseReadyOk, caseCdnDeleteOk, casePrepOk, maxInFlight, caseQuotaOk, uiContractOk, uiDetail }));
+  }
+
+  // p8-5: P2-5 head preconnect/modulepreload/async font, 26 i18n keys + 4 runtime, CSS/WCAG/PRM/44px/brace={0,0}, save v2, frozen zero-diff & README
+  {
+    const importMapMatch = html.match(/<script type="importmap">\s*([\s\S]*?)\s*<\/script>/);
+    const importMap = importMapMatch ? JSON.parse(importMapMatch[1]) : null;
+    const threeMapUrl = importMap?.imports?.three || '';
+    const preloadMatch = html.match(/<link\s+rel="modulepreload"\s+href="([^"]+)"\s+crossorigin>/);
+    const headOk =
+      isAllowedIndexHtmlDiff() &&
+      /<link\s+rel="preconnect"\s+href="https:\/\/cdn\.jsdelivr\.net"\s+crossorigin>/.test(html) &&
+      !!preloadMatch && preloadMatch[1] === threeMapUrl &&
+      /<link\s+href="https:\/\/fonts\.loli\.net\/css2\?family=Ma\+Shan\+Zheng&family=Noto\+Sans\+SC:wght@400;500;700&display=swap"\s+rel="stylesheet"\s+media="print"\s+onload="this\.media='all'">/.test(html) &&
+      /<noscript><link\s+href="https:\/\/fonts\.loli\.net\/css2\?family=Ma\+Shan\+Zheng&family=Noto\+Sans\+SC:wght@400;500;700&display=swap"\s+rel="stylesheet"><\/noscript>/.test(html);
+
+    const p8Keys = [
+      'boot.models', 'boot.world', 'boot.ready', 'boot.readyDegraded', 'boot.degradedToast',
+      'set.grp.offline', 'set.offline.status', 'set.offline.prepare', 'set.offline.retry', 'set.offline.recheck', 'set.offline.optNote',
+      'set.offline.st.uncontrolled', 'set.offline.st.preparing', 'set.offline.st.ready', 'set.offline.st.missing',
+      'set.offline.desc.uncontrolled', 'set.offline.desc.waitingSw', 'set.offline.desc.checking', 'set.offline.desc.fetching',
+      'set.offline.desc.verifying', 'set.offline.desc.ready', 'set.offline.desc.missing', 'set.offline.desc.noCache',
+      'set.offline.toastReady', 'set.offline.toastMissing', 'set.offline.toastUncontrolled',
+    ];
+    const prevLang = i18n.getLang();
+    const keyErrs = [];
+    for (const k of p8Keys) {
+      i18n.setLang('zh');
+      const zh = i18n.t(k);
+      i18n.setLang('en');
+      const en = i18n.t(k);
+      if (!zh || zh === k) keyErrs.push(`zh:${k}`);
+      if (!en || en === k || CJK_RE.test(en)) keyErrs.push(`en:${k}`);
+    }
+    i18n.setLang('en');
+    const rtSamples = [
+      ['部分模型使用简化外观', 'Some models use simplified visuals'],
+      ['✔ 离线核心资源已全部就绪', '✔ All offline core assets are ready'],
+      ['⚠ Service Worker 尚未接管当前页面', '⚠ Service Worker is not controlling this page yet'],
+      ['⚠ 仍有 3 项离线资源缺失，可联网后重试', '⚠ 3 offline assets still missing — retry when online'],
+    ];
+    const rtBad = rtSamples.filter(([zh, enExp]) => i18n.localizeRuntimeText(zh) !== enExp || CJK_RE.test(i18n.localizeRuntimeText(zh)));
+    i18n.setLang(prevLang);
+
+    const p8StartIdx = css.indexOf('Phase 8: 启动状态行');
+    const p8Css = p8StartIdx >= 0 ? css.slice(p8StartIdx) : '';
+    const reqSelectors = [
+      '#start-boot-status', '.start-boot-status', '.is-loading', '.is-ready', '.is-degraded',
+      '.set-offline-panel', '.set-offline-row', '.set-offline-meta', '.set-offline-head', '.set-offline-lbl',
+      '#set-offline-badge', '.set-offline-badge', '.is-uncontrolled', '.is-preparing', '.is-missing',
+      '.set-offline-detail', '.set-offline-opt', '.set-offline-actions', '#btn-offline-prepare', '#btn-offline-recheck',
+    ];
+    const missSel = reqSelectors.filter(s => !p8Css.includes(s));
+    const parseHex = (h) => { const s = h.replace('#', ''); const f = s.length === 3 ? s.split('').map(c => c + c).join('') : s; return [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)); };
+    const relLum = ([r, g, b]) => { const c = [r, g, b].map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (fg, bg) => { const l1 = relLum(parseHex(fg)), l2 = relLum(parseHex(bg)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagPairs = [
+      ['boot-std', '#f7ead0', '#261d10'], ['boot-ready', '#dcfce7', '#132a1c'], ['boot-deg', '#ffedd5', '#381f0e'],
+      ['boot-cb-load', '#e0f2fe', '#0f2940'], ['boot-cb-ready', '#e0f2fe', '#0b3352'], ['boot-cb-deg', '#ffedd5', '#431908'],
+      ['boot-pl-load', '#f7ead0', '#21180d'], ['boot-pl-ready', '#dcfce7', '#12261a'], ['boot-pl-deg', '#ffedd5', '#331c0c'],
+      ['off-lbl', '#f6e7c4', '#1b150d'], ['off-lbl-cb', '#e0f2fe', '#141b24'],
+      ['off-detail', '#efe3c8', '#120e08'], ['off-detail-cb', '#e0f2fe', '#0d1520'],
+      ['off-opt', '#cfc0a2', '#1b150d'], ['off-opt-cb', '#cbd5e1', '#141b24'],
+      ['badge-un', '#e5e7eb', '#24272e'], ['badge-prep', '#fef3c7', '#33250c'], ['badge-ready', '#dcfce7', '#12301e'], ['badge-miss', '#fee2e2', '#3b1515'],
+      ['badge-cb-un', '#f1f5f9', '#1e293b'], ['badge-cb-prep', '#fef9c3', '#3b2f08'], ['badge-cb-ready', '#e0f2fe', '#0a3554'], ['badge-cb-miss', '#ffedd5', '#471a07'],
+      ['btn-busy', '#fff8de', '#3a290c'], ['btn-busy-cb', '#f0f9ff', '#0c3554'],
+      ['btn-dis', '#d8caa9', '#241b10'], ['btn-dis-cb', '#cbd5e1', '#182230'],
+    ];
+    const wcagBad = wcagPairs.filter(([, fg, bg]) => cr(fg, bg) < 4.5).map(([n, fg, bg]) => `${n}=${cr(fg, bg).toFixed(2)}`);
+    const prmOk = /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?#start-boot-status\.is-loading[\s\S]*?animation:\s*none\s*!important/.test(p8Css) &&
+      /body\.perf-low\s+#start-boot-status[\s\S]*?animation:\s*none\s*!important/.test(p8Css);
+    const touch44Ok = /@media\s*\(max-width:\s*820px\)\s*\{[\s\S]*?#btn-offline-prepare,[\s\S]*?min-height:\s*44px;/.test(p8Css) &&
+      /@media\s*\(max-height:\s*460px\)\s*and\s*\(orientation:\s*landscape\)\s*\{[\s\S]*?#btn-offline-prepare,[\s\S]*?min-height:\s*44px;/.test(p8Css);
+    const addedCssContent = (runCmd('git', ['diff', '--unified=0', '--', 'css/style.css']).stdout || '')
+      .split(/\r?\n/).filter(l => l.startsWith('+') && !l.startsWith('+++') && /(?<![-\w])content\s*:/.test(l) && !/content\s*:\s*""/.test(l));
+    let p8Depth = 0, p8Min = 0, p8Str = null, p8Cmt = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (p8Cmt) { if (ch === '*' && nx === '/') { p8Cmt = false; i++; } continue; }
+      if (p8Str) { if (ch === '\\') { i++; continue; } if (ch === p8Str) p8Str = null; continue; }
+      if (ch === '/' && nx === '*') { p8Cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { p8Str = ch; continue; }
+      if (ch === '{') p8Depth++;
+      else if (ch === '}') { p8Depth--; if (p8Depth < p8Min) p8Min = p8Depth; }
+    }
+    const bsp8 = extractBraceFnP8(mainSrc, 'buildSavePayload');
+    const saveV2Ok = /v:\s*2/.test(bsp8) && !/bootMetrics|offlineState|deferredRefresh|coreDegraded/i.test(bsp8);
+    const frozenOk = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'js/minimap.js']).status === 0;
+    const rm8 = read('README.md');
+    const readmeP8Ok = ['5 个核心 GLB', '10s', '离线游玩与缓存自检', '945 KB'].every(k => rm8.includes(k));
+    check('p8-5', 'P2-5 + AC #7: head preconnect/modulepreload/async font, 26 i18n keys + 4 runtime, CSS/WCAG/PRM/44px/brace={0,0}, save v2, frozen zero-diff & README',
+      headOk && keyErrs.length === 0 && rtBad.length === 0 && missSel.length === 0 && wcagBad.length === 0 && prmOk && touch44Ok && addedCssContent.length === 0 && p8Depth === 0 && p8Min === 0 && saveV2Ok && frozenOk && readmeP8Ok,
+      JSON.stringify({ headOk, keyErrs, rtBad, missSel, wcagBad, prmOk, touch44Ok, addedCssContent, p8Depth, p8Min, saveV2Ok, frozenOk, readmeP8Ok }));
+  }
+
+  // p8-w3: Wave 3 regressions (formatOfflineUiState precedence/fallback/derivation, onclick throw/reject recovery, queryVersion port close, boot worldBuildCount/preloadThrew/maybeClear/skip-settle)
+  {
+    const prevLang = i18n.getLang();
+    i18n.setLang('en');
+    // 1) formatOfflineUiState nested precedence, flat fallback, derived missing
+    const nestedPref = formatOfflineUiState({
+      status: 'missing',
+      counts: { shell: { ok: 30, total: 35 }, cdn: { ok: 7, total: 8 }, glbs: { ok: 16, total: 17 } },
+      missingTotal: 7,
+      shellOk: 1, shellTotal: 2, cdnOk: 1, cdnTotal: 2, glbOk: 1, glbTotal: 2, missing: 99,
+    });
+    const nestedPrefOk = nestedPref.detailText.includes('Missing 7') &&
+      nestedPref.detailText.includes('30/35') && nestedPref.detailText.includes('7/8') && nestedPref.detailText.includes('16/17');
+    const flatFb = formatOfflineUiState({
+      status: 'missing',
+      shellOk: 34, shellTotal: 35, cdnOk: 8, cdnTotal: 8, glbOk: 17, glbTotal: 17, missing: 1,
+    });
+    const flatFbOk = flatFb.detailText.includes('Missing 1') && flatFb.detailText.includes('34/35') &&
+      flatFb.detailText.includes('8/8') && flatFb.detailText.includes('17/17');
+    const derivedMiss = formatOfflineUiState({
+      status: 'missing',
+      counts: { shell: { ok: 32, total: 35 }, cdn: { ok: 7, total: 8 }, glbs: { ok: 15, total: 17 } },
+    });
+    const derivedMissOk = derivedMiss.detailText.includes('Missing 6') && derivedMiss.detailText.includes('32/35');
+
+    // 2) openSettings #btn-offline-prepare / #btn-offline-recheck sync throw & async reject recovery
+    const prevSaved = new Map();
+    const ids = [
+      'set-offline-panel', 'set-offline-badge', 'set-offline-detail', 'btn-offline-prepare', 'btn-offline-recheck',
+      'set-mute', 'set-daylock', 'set-export', 'set-import', 'set-import-file', 'btn-close-modal',
+    ];
+    for (const id of ids) prevSaved.set(id, mockElements.get(id));
+    const prevOpenModal = fakeUi.openModal;
+    const prevAttach = fakeUi.attachTooltips;
+    const prevModalBox = fakeUi.els.modalBox;
+    let recoveryOk = false;
+    try {
+      const panel = makeMockEl('set-offline-panel');
+      const badge = makeMockEl('set-offline-badge');
+      const detailEl = makeMockEl('set-offline-detail');
+      const prepBtn = makeMockEl('btn-offline-prepare');
+      const recheckBtn = makeMockEl('btn-offline-recheck');
+      mockElements.set('set-offline-panel', panel);
+      mockElements.set('set-offline-badge', badge);
+      mockElements.set('set-offline-detail', detailEl);
+      mockElements.set('btn-offline-prepare', prepBtn);
+      mockElements.set('btn-offline-recheck', recheckBtn);
+      for (const id of ['set-mute', 'set-daylock', 'set-export', 'set-import', 'set-import-file', 'btn-close-modal']) {
+        mockElements.set(id, makeMockEl(id));
+      }
+      fakeUi.els.modalBox = makeMockEl('modal-box');
+      fakeUi.openModal = () => {};
+      fakeUi.attachTooltips = () => {};
+      const busySnap = { status: 'preparing', phase: 'fetching', done: 1, total: 2 };
+      const armBusy = () => {
+        prepBtn.disabled = true; prepBtn.setAttribute('aria-busy', 'true'); recheckBtn.disabled = true;
+      };
+      // Sync throw on prepare + async reject on recheck
+      fakeUi.openSettings({
+        muted: false, quality: 'high', volumes: { master: 1, bgm: 1, sfx: 1 }, dayLocked: false,
+        uiScale: '1', colorblind: false, slots: [],
+        offlineState: busySnap, getOfflineState: () => busySnap,
+        onPrepareOffline: () => { throw new Error('sync boom'); },
+        onCheckOffline: () => Promise.reject(new Error('async boom')),
+      });
+      armBusy();
+      prepBtn.onclick();
+      const syncPrepOk = panel.dataset.offlineStatus === 'missing' && !prepBtn.disabled && prepBtn.getAttribute('aria-busy') === null && !recheckBtn.disabled;
+      armBusy();
+      recheckBtn.onclick();
+      await new Promise(r => setTimeout(r, 10));
+      const asyncCheckOk = panel.dataset.offlineStatus === 'missing' && !prepBtn.disabled && prepBtn.getAttribute('aria-busy') === null && !recheckBtn.disabled;
+      // Async reject on prepare + sync throw on recheck
+      fakeUi.openSettings({
+        muted: false, quality: 'high', volumes: { master: 1, bgm: 1, sfx: 1 }, dayLocked: false,
+        uiScale: '1', colorblind: false, slots: [],
+        offlineState: busySnap, getOfflineState: () => busySnap,
+        onPrepareOffline: () => Promise.reject(new Error('async prep boom')),
+        onCheckOffline: () => { throw new Error('sync check boom'); },
+      });
+      armBusy();
+      prepBtn.onclick();
+      await new Promise(r => setTimeout(r, 10));
+      const asyncPrepOk = panel.dataset.offlineStatus === 'missing' && !prepBtn.disabled && prepBtn.getAttribute('aria-busy') === null && !recheckBtn.disabled;
+      armBusy();
+      recheckBtn.onclick();
+      const syncCheckOk = panel.dataset.offlineStatus === 'missing' && !prepBtn.disabled && prepBtn.getAttribute('aria-busy') === null && !recheckBtn.disabled;
+      recoveryOk = syncPrepOk && asyncCheckOk && asyncPrepOk && syncCheckOk;
+    } finally {
+      fakeUi.openModal = prevOpenModal;
+      fakeUi.attachTooltips = prevAttach;
+      fakeUi.els.modalBox = prevModalBox;
+      for (const id of ids) {
+        const p = prevSaved.get(id);
+        if (p) mockElements.set(id, p); else mockElements.delete(id);
+      }
+      i18n.setLang(prevLang);
+    }
+
+    // 3) queryVersion closes port1 & clears onmessage on timeout and postMessage throw
+    const mainShellPaths = new Function(`${extractConstExpr(mainSrc, 'OFFLINE_SHELL_PATHS')}\nreturn OFFLINE_SHELL_PATHS;`)();
+    const reqCdnBase = new Function(`${extractConstExpr(mainSrc, 'REQUIRED_CDN_BASE_URLS')}\nreturn REQUIRED_CDN_BASE_URLS;`)();
+    const cdnReSrc = extractConstExpr(mainSrc, 'THREE_CDN_MODULE_RE');
+    const buildManifest = new Function(
+      'OFFLINE_SHELL_PATHS', 'REQUIRED_CDN_BASE_URLS', 'getGroupGlbPaths', 'getBootAssets', 'getBackgroundAssets', 'buildSlimBootAssets',
+      `${cdnReSrc}\n${extractBraceFnP8(mainSrc, 'buildOfflineAssetManifest')}\nreturn buildOfflineAssetManifest;`
+    )(mainShellPaths, reqCdnBase, getGroupGlbPaths, getBootAssetsFn, getBgAssetsFn, buildSlimBootAssets);
+    const closedPorts = [];
+    const createdPorts = [];
+    class SpyMessageChannel {
+      constructor() {
+        const p1 = { onmessage: null, close() { closedPorts.push(p1); } };
+        const p2 = { close() {} };
+        createdPorts.push(p1);
+        this.port1 = p1;
+        this.port2 = p2;
+      }
+    }
+    const createOffMgrW3 = new Function(
+      'buildOfflineAssetManifest', 'getBootAssets', 'getBackgroundAssets', 'buildSlimBootAssets', 'MessageChannel',
+      `${extractBraceFnP8(mainSrc, 'createOfflineManager')}\nreturn createOfflineManager;`
+    );
+    const mgrTimeout = createOffMgrW3(buildManifest, getBootAssetsFn, getBgAssetsFn, buildSlimBootAssets, SpyMessageChannel)({
+      sw: { controller: { postMessage() {} } },
+      cachesApi: { open: async () => ({ match: async () => undefined }) },
+      fetchFn: async () => { throw new Error('offline'); },
+      getResourceEntries: () => [],
+      baseUrl: 'https://game.example/',
+      bootAssets: buildSlimBootAssets(getBootAssetsFn()),
+      bgAssets: getBgAssetsFn(),
+      versionTimeoutMs: 25,
+      settleMs: 5,
+    });
+    const tvRes = await mgrTimeout.queryVersion({ postMessage() {} });
+    const thRes = await mgrTimeout.queryVersion({ postMessage() { throw new Error('detached'); } });
+    const portCloseOk = tvRes === null && thRes === null && createdPorts.length === 2 && closedPorts.length === 2 &&
+      createdPorts.every(p => p.onmessage === null);
+
+    // 4) prepare() skips settleMs sleep when all fetches fail
+    class FastPort {
+      constructor() { this.other = null; this.onmessage = null; }
+      postMessage(data) { queueMicrotask(() => this.other?.onmessage?.({ data })); }
+      close() {}
+    }
+    class FastChannel {
+      constructor() { this.port1 = new FastPort(); this.port2 = new FastPort(); this.port1.other = this.port2; this.port2.other = this.port1; }
+    }
+    const mgrAllFail = createOffMgrW3(buildManifest, getBootAssetsFn, getBgAssetsFn, buildSlimBootAssets, FastChannel)({
+      sw: { controller: { postMessage(m, ports) { if (m?.type === 'GET_VERSION' && ports?.[0]) ports[0].postMessage({ type: 'VERSION', version: 'v2', cache: 'homm3d-v2' }); } } },
+      cachesApi: { open: async () => ({ match: async () => undefined }) },
+      fetchFn: async () => { throw new Error('net down'); },
+      getResourceEntries: () => [],
+      baseUrl: 'https://game.example/',
+      bootAssets: buildSlimBootAssets(getBootAssetsFn()),
+      bgAssets: getBgAssetsFn(),
+      concurrency: 4,
+      versionTimeoutMs: 50,
+      settleMs: 500,
+    });
+    const t0 = Date.now();
+    const failRes = await mgrAllFail.prepare();
+    const elapsedFail = Date.now() - t0;
+    const skipSettleOk = failRes.status === 'missing' && failRes.failed === failRes.total && failRes.total > 0 && elapsedFail < 250;
+
+    // 5) boot() worldBuildCount immediately before each world.build, preloadThrew fallback & maybeClearStartDegradedStatus mode-agnostic
+    const bootSrcW3 = extractBraceFnP8(mainSrc, 'boot');
+    const wbHits = (bootSrcW3.match(/_bootMetrics\.worldBuildCount\+\+;\s*\n\s*world\.build\(/g) || []).length;
+    const wbCalls = (bootSrcW3.match(/\bworld\.build\(/g) || []).length;
+    const worldBuildCountOk = wbCalls === 6 && wbHits === 6;
+    const preloadThrewOk = /\(preloadThrew \|\| raceRes\.timedOut\)\s*\n\s*\?\s*countCachedPaths\(_coreBootPaths\)/.test(bootSrcW3);
+    const maybeClrSrc = extractBraceFnP8(mainSrc, 'maybeClearStartDegradedStatus');
+    const maybeClearOk = /if \(bootDone\) \{[\s\S]*?ui\.setBootProgress\?\.\('ready',\s*\{ ok, total, fallback: 0, degraded: false \}\)/.test(maybeClrSrc) &&
+      !/state\.mode\s*===\s*'start'/.test(maybeClrSrc);
+
+    check('p8-w3', 'Wave 3 regressions: nested/flat/derived counts, onclick throw/reject recovery, port1 close, skip settle on all-fail, boot worldBuildCount/preloadThrew/maybeClear',
+      nestedPrefOk && flatFbOk && derivedMissOk && recoveryOk && portCloseOk && skipSettleOk && worldBuildCountOk && preloadThrewOk && maybeClearOk,
+      JSON.stringify({ nestedPrefOk, flatFbOk, derivedMissOk, recoveryOk, portCloseOk, skipSettleOk, elapsedFail, worldBuildCountOk, wbHits, wbCalls, preloadThrewOk, maybeClearOk }));
+  }
+}
+
+// ---------- (w) Phase 9 "反馈、Juice、音效与动画" (Carbon AC 1-7) ----------
+console.log('\n=== (w) Phase 9 "反馈、Juice、音效与动画" (Carbon AC 1-7) ===');
+{
+  const extractBraceFnP9 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+  const extractMethodP9 = (src, sig) => {
+    const start = src.indexOf(sig);
+    if (start < 0) return '';
+    const open = src.indexOf('{', start + sig.length - 1);
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+  const makeP9El = (id = '', opts = {}) => {
+    const el = makeMockEl(id, opts);
+    el.parentNode = null;
+    el.parentElement = null;
+    el.offsetWidth = 0;
+    const listeners = new Map();
+    Object.defineProperty(el, 'firstChild', {
+      get() { return el.children[0] || null; },
+      configurable: true,
+    });
+    el.appendChild = (ch) => {
+      if (ch.parentNode && ch.parentNode !== el) ch.remove?.();
+      ch.parentNode = el;
+      ch.parentElement = el;
+      el.children.push(ch);
+      return ch;
+    };
+    el.removeChild = (ch) => {
+      const idx = el.children.indexOf(ch);
+      if (idx >= 0) el.children.splice(idx, 1);
+      if (ch) { ch.parentNode = null; ch.parentElement = null; }
+      return ch;
+    };
+    el.remove = () => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    };
+    el.addEventListener = (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    };
+    el._listenerCount = (type) => (listeners.get(type) || []).length;
+    el._dispatch = (type) => { for (const fn of [...(listeners.get(type) || [])]) fn(); };
+    return el;
+  };
+  const withFakeTimers = (fn) => {
+    const origSet = globalThis.setTimeout;
+    const origClr = globalThis.clearTimeout;
+    const origPerfNow = globalThis.performance?.now;
+    let nowMs = 1000;
+    let nextId = 1;
+    const tasks = new Map();
+    globalThis.setTimeout = (cb, ms = 0) => {
+      const id = nextId++;
+      tasks.set(id, { cb, at: nowMs + Math.max(0, Number(ms) || 0) });
+      return id;
+    };
+    globalThis.clearTimeout = (id) => { tasks.delete(id); };
+    if (globalThis.performance) globalThis.performance.now = () => nowMs;
+    const advance = (ms) => {
+      const target = nowMs + ms;
+      while (true) {
+        let pickId = null, pickAt = Infinity;
+        for (const [id, t] of tasks) {
+          if (t.at <= target && t.at < pickAt) { pickAt = t.at; pickId = id; }
+        }
+        if (pickId === null) break;
+        const { cb, at } = tasks.get(pickId);
+        tasks.delete(pickId);
+        nowMs = at;
+        cb();
+      }
+      nowMs = target;
+    };
+    const restore = () => {
+      globalThis.setTimeout = origSet;
+      globalThis.clearTimeout = origClr;
+      if (globalThis.performance && origPerfNow) globalThis.performance.now = origPerfNow;
+    };
+    try {
+      return fn({ advance, now: () => nowMs, pending: () => tasks.size });
+    } finally {
+      restore();
+    }
+  };
+  const countRe = (str, re) => (str.match(re) || []).length;
+
+  // p9-1: Single-event single-SFX audit across all 11 paths (AC #1 + #2)
+  {
+    const uiInitSlice = mainSrc.slice(mainSrc.indexOf('const ui = new UI({'), mainSrc.indexOf('onEndTurn: () => endTurn()'));
+    const startOk =
+      countRe(uiInitSlice, /playRichSfx\('royal_horn'\)/g) === 5 &&
+      countRe(uiInitSlice, /sfx\('win'\)/g) === 0 &&
+      /onContinueSave:\s*\(triggerEl\)\s*=>\s*beginGame\(\(\)\s*=>\s*\{\s*initAudio\(\);\s*continueGame\(\);\s*\}/.test(uiInitSlice);
+    const startBattleSrc = extractBraceFnP9(mainSrc, 'startBattle');
+    const battleSfxOk =
+      countRe(startBattleSrc, /sfx\('hit'\)/g) === 0 &&
+      /if\s*\(isEpicBattle\)\s*playUiSfx\('siege_horn'\);\s*\n\s*else\s*playRichSfx\('horn'\);/.test(startBattleSrc);
+
+    // Execute grantHeroXp() in VM sandbox
+    const xpFnSrc = extractBraceFnP9(mainSrc, 'grantHeroXp');
+    const runGrantXp = (xpGain) => {
+      const sfxLog = [];
+      const h = { level: 1, xp: 0, atk: 1, def: 1, mp: 10, mpMax: 10, skillPoints: 0 };
+      const fn = new Function(
+        'getLang', 'DIFF', 'playRichSfx', 'playUiSfx', 'state', 'world', 'worldFloater',
+        `${xpFnSrc}\nreturn grantHeroXp;`
+      )(
+        () => 'en', { xpThreshold: 100 },
+        k => sfxLog.push(`rich:${k}`), k => sfxLog.push(`ui:${k}`),
+        { mode: 'map' }, { hero: { x: 1, y: 1 } }, () => {}
+      );
+      fn(h, xpGain);
+      return { sfxLog, level: h.level };
+    };
+    const xpUp = runGrantXp(150);
+    const xpFlat = runGrantXp(50);
+    const grantXpOk = xpUp.level === 2 && xpUp.sfxLog.join(',') === 'rich:levelup' && xpFlat.level === 1 && xpFlat.sfxLog.length === 0;
+
+    // Skill pick (ui.js card onclick + main.js offerSkillChoices callback)
+    const skUiSlice = uiSrc.slice(uiSrc.indexOf("querySelectorAll?.('.skill-card')"), uiSrc.indexOf("querySelectorAll?.('.skill-card')") + 220);
+    const offerSkSrc = extractBraceFnP9(mainSrc, 'offerSkillChoices');
+    const skillPickOk =
+      !skUiSlice.includes("playRichSfx('ui_tab')") &&
+      countRe(offerSkSrc, /sfx\('level'\)/g) === 0 &&
+      countRe(offerSkSrc, /playUiSfx\('choice_pick'\)/g) === 1;
+
+    const onArtSrc = extractMethodP9(mainSrc, 'onArtifact(obj)');
+    const artOk = countRe(onArtSrc, /playUiSfx\('equip'\)/g) === 1 && countRe(onArtSrc, /sfx\('level'\)/g) === 0;
+    const onMeetSrc = extractMethodP9(mainSrc, 'onHeroMeet(otherIdx)');
+    const meetOk = countRe(onMeetSrc, /playUiSfx\('equip'\)/g) === 1 && countRe(onMeetSrc, /sfx\('pickup'\)/g) === 0;
+    const hlSrcP9 = extractBraceFnP9(mainSrc, 'handleLandmark');
+    const grailIdx = hlSrcP9.indexOf('state.grailFound = true;');
+    const grailSlice = grailIdx >= 0 ? hlSrcP9.slice(grailIdx, grailIdx + 360) : '';
+    const grailOk = countRe(grailSlice, /playRichSfx\('grail'\)/g) === 1 && countRe(grailSlice, /playUiSfx\('grail'\)/g) === 0;
+    const fmIdx = mainSrc.indexOf("playUiSfx('formation')");
+    const fmSlice = fmIdx >= 0 ? mainSrc.slice(fmIdx - 180, fmIdx + 120) : '';
+    const formOk = countRe(fmSlice, /playUiSfx\('formation'\)/g) === 1 && countRe(fmSlice, /playRichSfx\('formation'\)/g) === 0;
+    const hireIdx = uiSrc.indexOf('helpers.onHireHero?.(th)');
+    const hireSlice = hireIdx >= 0 ? uiSrc.slice(hireIdx, hireIdx + 240) : '';
+    const hireOk = countRe(hireSlice, /playUiSfx\('tavern_hire'\)/g) === 1 && countRe(hireSlice, /playRichSfx\('horn'\)/g) === 0;
+    const escSrc = extractMethodP9(uiSrc, '_bindMandatoryChoiceEsc(');
+    const escOk = countRe(escSrc, /playRichSfx\('ui_tab'\)/g) === 1 && countRe(escSrc, /playUiSfx\('click'\)/g) === 0;
+    const endTurnSrc = extractBraceFnP9(mainSrc, 'endTurn');
+    const endTurnOk =
+      /if\s*\(!isNewWeek\)\s*playUiSfx\('turn_ding'\);/.test(endTurnSrc) &&
+      countRe(endTurnSrc, /playRichSfx\('week'\)/g) === 1 &&
+      countRe(endTurnSrc, /sfx\('click'\)/g) === 0;
+    const onPickSrc = extractMethodP9(mainSrc, 'onPickup(obj)');
+    const ordPickStart = onPickSrc.indexOf("if (d.res === 'gold' || d.res === 'chest')");
+    const ordPickSlice = ordPickStart >= 0 ? onPickSrc.slice(ordPickStart) : '';
+    const pickStaticOk =
+      countRe(ordPickSlice, /playRichSfx\('coin'\)/g) === 1 &&
+      countRe(ordPickSlice, /sfx\('pickup'\)/g) === 2 &&
+      !ordPickSlice.includes("sfx('pickup');\n    refreshUI");
+
+    check('p9-1', 'Single-event single-SFX audit across 11 paths (start/battle/levelup/skill/pickup/artifact/meet/grail/formation/tavern/esc/endTurn)',
+      startOk && battleSfxOk && grantXpOk && skillPickOk && artOk && meetOk && grailOk && formOk && hireOk && escOk && endTurnOk && pickStaticOk,
+      JSON.stringify({ startOk, battleSfxOk, grantXpOk, xpUp, skillPickOk, artOk, meetOk, grailOk, formOk, hireOk, escOk, endTurnOk, pickStaticOk }));
+  }
+
+  // p9-2: executePrimaryAction 10 kinds + guards, real audio_ex playUiSfx 65ms throttle & mute, applyMuteState & visibility guard (AC #3)
+  {
+    const execSrc = extractBraceFnP9(mainSrc, 'executePrimaryAction');
+    const runExec = (action, ov = {}) => {
+      const calls = { click: 0, adv: 0, cont: 0, refresh: 0, sw: 0, end: 0, sfx: [], fb: 0 };
+      const st = {
+        mode: 'map', over: false, arena: null, skirmish: null, activeHeroIdx: 0,
+        heroes: [{ _sleeping: false }, { _sleeping: false }],
+        ...(ov.state || {}),
+      };
+      const wd = {
+        built: true, moving: false, enemyTurn: false, dimDoorActive: false,
+        playerHeroes: [{ movePoints: 0 }, { movePoints: 5 }],
+        clickTile: () => calls.click++,
+        continueQueuedRoute: () => calls.cont++,
+        ...(ov.world || {}),
+      };
+      const uiMock = {
+        isModalOpen: () => !!ov.modalOpen,
+        triggerPrimaryActionFeedback: () => { calls.fb++; return true; },
+      };
+      const ok = new Function(
+        'photoMode', 'state', 'world', 'ui', 'getPrimaryAction',
+        'openCastleModal', 'openAdventureSpellModal', 'refreshUI', 'switchHero', 'endTurn', 'playUiSfx',
+        `${execSrc}\nreturn executePrimaryAction;`
+      )(
+        !!ov.photoMode, st, wd, uiMock, () => action,
+        () => {}, () => calls.adv++, () => calls.refresh++, () => calls.sw++, () => calls.end++,
+        k => calls.sfx.push(k)
+      )();
+      return { ok, calls };
+    };
+    const pickKinds = ['fight', 'capture', 'loot', 'raid', 'visit', 'continue'];
+    const pickRes = pickKinds.map(kind => [kind, runExec({ kind, enabled: true, target: { x: 2, y: 3 } })]);
+    const pickOk = pickRes.every(([, r]) => r.ok && r.calls.sfx.join(',') === 'choice_pick' && r.calls.fb === 1);
+    const fbOnlyRes = ['invest', 'march', 'nextHero'].map(kind => [kind, runExec({ kind, enabled: true, target: { x: 2, y: 3 } })]);
+    const fbOnlyOk = fbOnlyRes.every(([, r]) => r.ok && r.calls.sfx.length === 0 && r.calls.fb === 1);
+    const endRes = runExec({ kind: 'endTurn', enabled: true, incomeGold: 800 });
+    const endOk = endRes.ok && endRes.calls.end === 1 && endRes.calls.sfx.length === 0 && endRes.calls.fb === 0;
+    const guards = [
+      runExec({ kind: 'fight', enabled: true, target: { x: 2, y: 3 } }, { photoMode: true }),
+      runExec({ kind: 'fight', enabled: true, target: { x: 2, y: 3 } }, { world: { moving: true } }),
+      runExec({ kind: 'fight', enabled: true, target: { x: 2, y: 3 } }, { world: { dimDoorActive: true } }),
+      runExec({ kind: 'fight', enabled: true, target: { x: 2, y: 3 } }, { modalOpen: true }),
+      runExec({ kind: 'fight', enabled: true, target: null }),
+      runExec({ kind: 'nextHero', enabled: true }, { world: { playerHeroes: [{ movePoints: 0 }, { movePoints: 0 }] } }),
+    ];
+    const guardsOk = guards.every(r => r.ok === false && r.calls.sfx.length === 0 && r.calls.fb === 0);
+
+    // Real audio_ex.js playUiSfx 65ms throttle & muted return false
+    const audioEx = await import(pathToFileURL(path.join(ROOT, 'js/audio_ex.js')).href);
+    const makeParam = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+    const makeNode = () => ({ connect() {}, disconnect() {}, start() {}, stop() {}, onended: null, gain: makeParam(), frequency: makeParam(), detune: makeParam(), Q: makeParam(), pan: makeParam(), threshold: makeParam(), knee: makeParam(), ratio: makeParam(), attack: makeParam(), release: makeParam(), type: 'sine', buffer: null });
+    const fakeAC = {
+      state: 'running', currentTime: 0, sampleRate: 44100, destination: makeNode(),
+      createGain: makeNode, createOscillator: makeNode, createBiquadFilter: makeNode,
+      createDynamicsCompressor: makeNode, createStereoPanner: makeNode,
+      createBuffer: (ch, len) => ({ getChannelData: () => new Float32Array(len) }),
+      createBufferSource: makeNode,
+      resume: async () => { fakeAC.state = 'running'; },
+      suspend: async () => { fakeAC.state = 'suspended'; },
+    };
+    const origPerfNow = globalThis.performance?.now;
+    let perfT = 5000;
+    let throttleOk = false;
+    try {
+      if (globalThis.performance) globalThis.performance.now = () => perfT;
+      audioEx.bindAudioContext(fakeAC);
+      audioEx.setExMuted(false);
+      const t1 = audioEx.playUiSfx('choice_pick');
+      perfT += 30;
+      const t2 = audioEx.playUiSfx('choice_pick');
+      perfT += 40;
+      const t3 = audioEx.playUiSfx('choice_pick');
+      audioEx.setExMuted(true);
+      perfT += 200;
+      const t4 = audioEx.playUiSfx('choice_pick');
+      throttleOk = t1 === true && t2 === false && t3 === true && t4 === false;
+    } finally {
+      audioEx.setExMuted(false);
+      if (globalThis.performance && origPerfNow) globalThis.performance.now = origPerfNow;
+    }
+
+    // Behavioral applyMuteState + race guard + handleVisibilityStateChange(false)
+    const amsSrc = extractBraceFnP9(mainSrc, 'applyMuteState');
+    const visSrc = extractBraceFnP9(mainSrc, 'handleVisibilityStateChange');
+    const muteCalls = [];
+    const stM = { muted: false, mode: 'map' };
+    const visGuard = { isHiddenPaused: false, hiddenPauseCount: 0, visibleResumeCount: 0 };
+    const docMock = { hidden: false, visibilityState: 'visible' };
+    let resolveResume = null;
+    const muteApi = new Function(
+      'state', 'setMuted', 'safeWriteStorage', 'ui', 'stopBgm', 'stopMapAmbience', 'stopCastleMusic', 'stopBattleMusic',
+      'suspendUtilsAudio', 'resumeUtilsAudio', 'initAudio', 'startBgm', 'startMapAmbience', 'startCastleMusic', 'startBattleMusic',
+      'battle', '_visibilityGuard', 'document', 'getLang', 'clock', 'markShadowDirty', 'minimap',
+      'cancelPendingHoverRaycast', 'cancelPointerTracking', 'keys', 'camOrbitVel', '_controlsDragging', '_townDragActive', '_townDragMoved', '_lastLoopNow',
+      `let _muteToggleGen = 0;\n${amsSrc}\n${visSrc}\nreturn { applyMuteState, handleVisibilityStateChange };`
+    )(
+      stM, m => muteCalls.push(`setMuted:${m}`), () => {},
+      { updateMuteButton: m => muteCalls.push(`btn:${m}`), toast: m => muteCalls.push(`toast:${m}`) },
+      () => muteCalls.push('stopBgm'), () => muteCalls.push('stopAmb'), () => muteCalls.push('stopCastle'), () => muteCalls.push('stopBattle'),
+      () => muteCalls.push('suspend'),
+      () => new Promise(res => { muteCalls.push('resume'); resolveResume = res; }),
+      () => muteCalls.push('initAudio'),
+      () => muteCalls.push('startBgm'), () => muteCalls.push('startAmb'), () => muteCalls.push('startCastle'), () => muteCalls.push('startBattle'),
+      null, visGuard, docMock, () => 'en',
+      { getDelta() {} }, () => {}, null, () => {}, () => {}, {}, 0, false, false, false, 0
+    );
+    muteApi.applyMuteState(true, { showToast: true });
+    const muteOk = stM.muted === true &&
+      ['setMuted:true', 'btn:true', 'stopBgm', 'stopAmb', 'stopCastle', 'stopBattle', 'suspend'].every(x => muteCalls.includes(x));
+    muteCalls.length = 0;
+    muteApi.applyMuteState(false, { showToast: false });
+    const preResOk = muteCalls.includes('resume') && !muteCalls.includes('startBgm');
+    resolveResume?.();
+    await Promise.resolve(); await Promise.resolve();
+    const unmuteOrderOk = preResOk && muteCalls.indexOf('resume') < muteCalls.indexOf('startBgm') && muteCalls.includes('startAmb');
+    // Stale unmute promise canceled by re-mute
+    muteCalls.length = 0;
+    muteApi.applyMuteState(true);
+    muteCalls.length = 0;
+    muteApi.applyMuteState(false);
+    muteApi.applyMuteState(true);
+    resolveResume?.();
+    await Promise.resolve(); await Promise.resolve();
+    const raceOk = !muteCalls.includes('startBgm') && !muteCalls.includes('startAmb');
+    // Hidden unmute skips resume
+    muteCalls.length = 0;
+    docMock.hidden = true; docMock.visibilityState = 'hidden';
+    muteApi.applyMuteState(false);
+    const hiddenSkipOk = !muteCalls.includes('resume') && !muteCalls.includes('startBgm');
+    // handleVisibilityStateChange(false) when muted skips resume
+    docMock.hidden = false; docMock.visibilityState = 'visible';
+    stM.muted = true;
+    muteCalls.length = 0;
+    muteApi.handleVisibilityStateChange(false);
+    const visMutedOk = !muteCalls.includes('resume') && !muteCalls.includes('startBgm');
+    stM.muted = false;
+    muteCalls.length = 0;
+    muteApi.handleVisibilityStateChange(false);
+    resolveResume?.();
+    await Promise.resolve(); await Promise.resolve();
+    const visUnmutedOk = muteCalls.includes('resume') && muteCalls.includes('startBgm');
+
+    check('p9-2', 'executePrimaryAction 10 kinds+guards, audio_ex playUiSfx 65ms throttle/mute, applyMuteState/race/hidden & visibility muted guard',
+      pickOk && fbOnlyOk && endOk && guardsOk && throttleOk && muteOk && unmuteOrderOk && raceOk && hiddenSkipOk && visMutedOk && visUnmutedOk,
+      JSON.stringify({ pickOk, fbOnlyOk, endOk, guardsOk, throttleOk, muteOk, unmuteOrderOk, raceOk, hiddenSkipOk, visMutedOk, visUnmutedOk }));
+  }
+
+  // p9-3: Behavioral onPickup (ordinary zero toast / SMOKE chest toast), onMine/onArtifact toasts, updateTopbar pulse & triggerPrimaryActionFeedback (AC #4)
+  {
+    const onPickSrc = extractMethodP9(mainSrc, 'onPickup(obj)');
+    const runPick = (res, amount, smoke = false) => {
+      const log = { toast: 0, floater: 0, sfx: [] };
+      const st = { res: { gold: 0, wood: 0, ore: 0 }, hero: { level: 1, xp: 0 } };
+      const fn = new Function(
+        'SMOKE', 'state', 'world', 'ui', 'getLang', 'worldFloater', 'playRichSfx', 'sfx', 'logGrant', 'refreshUI',
+        'previewHeroXpGain', 'getChestRecommendedPick', 'grantHeroXp', 'maybeTriggerDay1DoubleHaul', 'saveGame', 'offerSkillChoices',
+        `return ({ ${onPickSrc} }).onPickup;`
+      )(
+        smoke, st, { spawnPickupSparkle() {}, clearUndo() {} },
+        { toast: () => log.toast++, setUndoAvailable() {}, openChestChoice() {}, computeDailyIncome: () => ({ gold: 500 }) },
+        () => 'en', () => log.floater++, k => log.sfx.push(`rich:${k}`), k => log.sfx.push(`sfx:${k}`),
+        () => {}, () => {}, () => ({}), () => null, () => '', () => {}, () => {}, () => {}
+      );
+      fn({ x: 3, y: 4, data: { res, amount } });
+      return { log, res: st.res };
+    };
+    const pGold = runPick('gold', 500, false);
+    const pWood = runPick('wood', 5, false);
+    const pOre = runPick('ore', 4, false);
+    const pChest = runPick('chest', 1000, true);
+    const mineArtToastOk =
+      /ui\.toast\(/.test(extractMethodP9(mainSrc, 'onMine(obj)')) &&
+      /ui\.toast\(/.test(extractMethodP9(mainSrc, 'onArtifact(obj)'));
+    const pickBehOk =
+      pGold.res.gold === 500 && pGold.log.toast === 0 && pGold.log.floater === 1 && pGold.log.sfx.join(',') === 'rich:coin' &&
+      pWood.res.wood === 5 && pWood.log.toast === 0 && pWood.log.floater === 1 && pWood.log.sfx.join(',') === 'sfx:pickup' &&
+      pOre.res.ore === 4 && pOre.log.toast === 0 && pOre.log.floater === 1 && pOre.log.sfx.join(',') === 'sfx:pickup' &&
+      pChest.res.gold === 1000 && pChest.log.toast === 1 && pChest.log.floater === 1 && pChest.log.sfx.join(',') === 'rich:coin' &&
+      mineArtToastOk;
+
+    // Topbar pulse (first frame baseline, 220ms gain, 180ms spend, reset clears) + triggerPrimaryActionFeedback (130ms)
+    const prevPaEl = mockElements.get('btn-primary-action');
+    const paEl9 = makeP9El('btn-primary-action', { classes: ['btn-gold', 'btn-primary-action', 'is-primary'] });
+    mockElements.set('btn-primary-action', paEl9);
+    const tbRes = withFakeTimers(({ advance }) => {
+      const mkPill = (id) => {
+        const pill = makeP9El(`pill-${id}`, { classes: ['res'] });
+        const val = makeP9El(`val-${id}`);
+        pill.appendChild(val);
+        return { pill, val };
+      };
+      const g = mkPill('g'), w = mkPill('w'), o = mkPill('o');
+      const u = Object.create(UI.prototype);
+      u._hudMemo = {};
+      u._domPerfStats = { hudSkips: 0, hudWrites: 0 };
+      u.els = { day: makeP9El('day'), weekBadge: null, rGold: g.val, rWood: w.val, rOre: o.val };
+      u.hasCastleReadyActions = () => ({ ready: false, canBuild: false, hasGarrison: false, buildCount: 0, garrisonCount: 0 });
+      u.syncCastleReadyDot = () => {};
+      u.computeDailyIncome = () => ({ gold: 500, wood: 1, ore: 1, breakdown: {} });
+      const mkSt = (gold, wood, ore) => ({
+        day: 1, mode: 'map', res: { gold, wood, ore }, buildings: {}, mines: { gold: 0, sawmill: 0, ore: 0 },
+        hero: { _sleeping: false, movePoints: 10 }, heroes: [{ _sleeping: false, movePoints: 10 }],
+      });
+      u.updateTopbar(mkSt(1000, 5, 5));
+      const baseZero = !g.pill.classList.contains('is-gain-pulse') && !w.pill.classList.contains('is-gain-pulse') && !o.pill.classList.contains('is-spend-pulse');
+      u.updateTopbar(mkSt(1500, 7, 4));
+      const onHit = g.pill.classList.contains('is-gain-pulse') && w.pill.classList.contains('is-gain-pulse') && o.pill.classList.contains('is-spend-pulse');
+      advance(179);
+      const at179 = o.pill.classList.contains('is-spend-pulse') && g.pill.classList.contains('is-gain-pulse');
+      advance(1);
+      const at180 = !o.pill.classList.contains('is-spend-pulse') && g.pill.classList.contains('is-gain-pulse');
+      advance(39);
+      const at219 = g.pill.classList.contains('is-gain-pulse');
+      advance(1);
+      const at220 = !g.pill.classList.contains('is-gain-pulse') && !w.pill.classList.contains('is-gain-pulse');
+      // Reset while pulse active clears class & prevents flash on next frame
+      u.updateTopbar(mkSt(2000, 7, 4));
+      const armedBeforeReset = g.pill.classList.contains('is-gain-pulse');
+      u.resetTopbarResourceBaseline();
+      const clearedOnReset = !g.pill.classList.contains('is-gain-pulse');
+      u.updateTopbar(mkSt(3000, 12, 1));
+      const noFlashAfterReset = !g.pill.classList.contains('is-gain-pulse') && !w.pill.classList.contains('is-gain-pulse') && !o.pill.classList.contains('is-spend-pulse');
+      // Primary action 130ms press feedback
+      const paOk1 = u.triggerPrimaryActionFeedback() === true && paEl9.classList.contains('is-triggered');
+      advance(129);
+      const paAt129 = paEl9.classList.contains('is-triggered');
+      advance(1);
+      const paAt130 = !paEl9.classList.contains('is-triggered');
+      paEl9.disabled = true;
+      const paDisNoop = u.triggerPrimaryActionFeedback() === false;
+      paEl9.disabled = false; paEl9.classList.add('hidden');
+      const paHidNoop = u.triggerPrimaryActionFeedback() === false;
+      return { baseZero, onHit, at179, at180, at219, at220, armedBeforeReset, clearedOnReset, noFlashAfterReset, paOk1, paAt129, paAt130, paDisNoop, paHidNoop };
+    });
+    if (prevPaEl) mockElements.set('btn-primary-action', prevPaEl); else mockElements.delete('btn-primary-action');
+
+    check('p9-3', 'onPickup zero toast (gold/wood/ore), SMOKE chest toast, topbar 220/180ms pulse+reset, PA 130ms trigger',
+      pickBehOk && Object.values(tbRes).every(Boolean),
+      JSON.stringify({ pickBehOk, tbRes }));
+  }
+
+  // p9-4: Toast dedup (900ms, cap 2, 2400ms, .guide preserved) & Floater stagger (22px, cap 10) (AC #5)
+  {
+    const prevCreate = globalThis.document.createElement;
+    const prevMm = globalThis.window.matchMedia;
+    globalThis.window.matchMedia = () => ({ matches: false });
+    globalThis.document.createElement = tag => {
+      const el = makeP9El('');
+      el.tagName = String(tag || 'div').toUpperCase();
+      return el;
+    };
+    let res4 = {};
+    try {
+      res4 = withFakeTimers(({ advance }) => {
+        const u = Object.create(UI.prototype);
+        const toastHost = makeP9El('toasts');
+        const fltHost = makeP9El('floaters');
+        u.els = { toasts: toastHost, floaters: fltHost };
+        u.h = { getCamera: () => ({}) };
+        u._modeEpoch = 1;
+        u._wfVec = { set() { return this; } };
+        u._wfRecent = [];
+        u._f3dRecent = [];
+        // 5 identical toasts within 900ms -> 1 node, ping refreshed, 2400ms reset
+        const first = u.toast('Saved!', 'good');
+        advance(200); u.toast('Saved!', 'good');
+        advance(200); u.toast('Saved!', 'good');
+        advance(200); u.toast('Saved!', 'good');
+        advance(300); const fifth = u.toast('Saved!', 'good'); // t=1900, delta from prev=300 <= 900
+        const dedupOk = toastHost.children.length === 1 && first === fifth && fifth.classList.contains('is-toast-ping');
+        advance(120);
+        const pingClearedOk = !fifth.classList.contains('is-toast-ping');
+        advance(2279); // t=4299 (2399ms after fifth)
+        const aliveAt2399 = toastHost.children.length === 1;
+        advance(1); // t=4300 (2400ms after fifth)
+        const goneAt2400 = toastHost.children.length === 0;
+        // .toast.guide preserved separately + 5 distinct normal toasts capped at 2
+        const guideEl = makeP9El('', { classes: ['toast', 'guide'] });
+        toastHost.appendChild(guideEl);
+        for (let i = 1; i <= 5; i++) u.toast(`Notice ${i}`, 'good');
+        const guides = toastHost.children.filter(c => c.classList.contains('guide'));
+        const normals = toastHost.children.filter(c => !c.classList.contains('guide'));
+        const cap2Ok = guides.length === 1 && normals.length === 2 && normals[0].textContent === 'Notice 4' && normals[1].textContent === 'Notice 5';
+        advance(2400);
+        const afterCapGone = toastHost.children.filter(c => !c.classList.contains('guide')).length === 0 && toastHost.children.length === 1;
+        // floater3D: 20 rapid calls at same projected coord -> cap <= 10 & stagger 0/22/44/66px
+        const spawnedTops = [];
+        for (let i = 0; i < 20; i++) {
+          const d = u.floater3D({ x: 0, y: 0, z: 0 }, `-${i}`, 'dmg', 0);
+          if (i < 4) spawnedTops.push(d?.style?.top);
+        }
+        const f3dCapOk = fltHost.children.length === 10;
+        const staggerOk = spawnedTops.join(',') === '400.0px,378.0px,356.0px,334.0px';
+        // worldFloaterAt: 20 rapid calls -> cap <= 10
+        fltHost.children.length = 0;
+        for (let i = 0; i < 20; i++) u.worldFloaterAt({ x: 0, y: 0, z: 0 }, {}, `+${i}g`, 'gold');
+        const wfCapOk = fltHost.children.length === 10;
+        return { dedupOk, pingClearedOk, aliveAt2399, goneAt2400, cap2Ok, afterCapGone, f3dCapOk, staggerOk, spawnedTops, wfCapOk };
+      });
+    } finally {
+      globalThis.document.createElement = prevCreate;
+      globalThis.window.matchMedia = prevMm;
+    }
+    const { spawnedTops, ...res4Bools } = res4;
+    check('p9-4', 'Toast 900ms dedup/ping/cap<=2/2400ms (.guide safe) & floater3D 22px stagger (max 3) + cap<=10',
+      Object.values(res4Bools).every(Boolean),
+      JSON.stringify(res4));
+  }
+
+  // p9-5: prefers-reduced-motion behavioral (850ms static floaters, no camera punch, no flash, no vignette) + first PRM CSS block (AC #6)
+  {
+    const prevCreate = globalThis.document.createElement;
+    const prevMm = globalThis.window.matchMedia;
+    const prevVig = mockElements.get('vignette');
+    const prevFade = mockElements.get('scene-fade');
+    globalThis.window.matchMedia = (q) => ({ matches: q.includes('prefers-reduced-motion') });
+    globalThis.document.createElement = tag => {
+      const el = makeP9El('');
+      el.tagName = String(tag || 'div').toUpperCase();
+      return el;
+    };
+    const vigEl = makeP9El('vignette');
+    const fadeEl = makeP9El('scene-fade');
+    mockElements.set('vignette', vigEl);
+    mockElements.set('scene-fade', fadeEl);
+    let prmBeh = {};
+    try {
+      prmBeh = withFakeTimers(({ advance }) => {
+        const u = Object.create(UI.prototype);
+        const fltHost = makeP9El('floaters');
+        u.els = { floaters: fltHost };
+        u.h = { getCamera: () => ({}) };
+        u._modeEpoch = 1;
+        u._wfVec = { set() { return this; } };
+        u._wfRecent = [];
+        u._f3dRecent = [];
+        const f1 = u.floater3D({ x: 0, y: 0, z: 0 }, '-12', 'crit', 0);
+        const f2 = u.worldFloaterAt({ x: 0, y: 0, z: 0 }, {}, '+500g', 'gold');
+        const noAnimEnd = f1._listenerCount('animationend') === 0 && f2._listenerCount('animationend') === 0;
+        const zeroJitter = f1.style.left === '640.0px' && f2.style.left === '640.0px';
+        advance(800);
+        const alive800 = fltHost.children.length === 2;
+        advance(50);
+        const gone850 = fltHost.children.length === 0;
+        u.flashVignette('gold');
+        const noVig = !vigEl.classList.contains('vig-gold') && !vigEl.classList.contains('vig-fire') && !vigEl.classList.contains('vig-arcane');
+        let tweenCalls = 0;
+        const camMock = { fov: 50, updateProjectionMatrix() {} };
+        const punchFn = new Function(
+          'isReducedMotion', 'state', 'cancelBattleIntroCam', '_camPunchTween', 'clamp', 'Tweens', 'easeLinear', 'camera', 'resetBattleCameraPunch',
+          `${extractBraceFnP9(mainSrc, 'triggerBattleCameraPunch')}\nreturn triggerBattleCameraPunch;`
+        )(() => true, { mode: 'battle' }, () => {}, null, (v, a, b) => Math.max(a, Math.min(b, v)), { add: () => tweenCalls++ }, x => x, camMock, () => {});
+        punchFn({ x: 0, y: 0, z: 0 }, 0.5);
+        const noPunch = tweenCalls === 0 && camMock.fov === 50;
+        const fadeFn = new Function(
+          'isReducedMotion', 'document',
+          `${extractBraceFnP9(mainSrc, 'flashSceneFade')}\nreturn flashSceneFade;`
+        )(() => true, globalThis.document);
+        fadeFn();
+        const noFade = !fadeEl.classList.contains('flash');
+        return { noAnimEnd, zeroJitter, alive800, gone850, noVig, noPunch, noFade };
+      });
+    } finally {
+      globalThis.document.createElement = prevCreate;
+      globalThis.window.matchMedia = prevMm;
+      if (prevVig) mockElements.set('vignette', prevVig); else mockElements.delete('vignette');
+      if (prevFade) mockElements.set('scene-fade', prevFade); else mockElements.delete('scene-fade');
+    }
+    const prm1 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const animDurMatch = prm1.match(/([\s\S]*?)\{\s*animation-duration:\s*0\.01ms\s*!important;/);
+    const floaterNotIn001 = !!animDurMatch && !/(^|,|\s)\.floater(\s|,|$)/.test(animDurMatch[1]);
+    const floaterStaticOk = /\.floater,\s*\n\s*\.floater\.world-floater\s*\{[^}]*animation:\s*none\s*!important;[^}]*opacity:\s*1\s*!important;[^}]*transform:\s*translate\(-50%,\s*-76%\)\s*!important;/s.test(prm1);
+    const reqPrm = [
+      '#vignette.vig-gold', '#vignette.vig-fire', '#vignette.vig-arcane',
+      '.toast', '.toast.guide', '.toast.is-toast-ping', '.ach-toast',
+      '#enemy-turn-banner', '#enemy-turn-banner::after', '.castle-dot', '.load-fill', '.stk-preview',
+      '.res.is-gain-pulse', '.res.is-spend-pulse', '#btn-primary-action.is-triggered',
+      '.start-shell', '.btn-dot', '.btn-ult.is-battle-emphasis', '#auto-battle-pill::before', '.btn-gold.is-entering',
+    ];
+    const missPrm = reqPrm.filter(t => !prm1.includes(t));
+    check('p9-5', 'prefers-reduced-motion: 850ms static floaters, no jitter/punch/fade/vignette & first PRM CSS block contracts',
+      Object.values(prmBeh).every(Boolean) && floaterNotIn001 && floaterStaticOk && missPrm.length === 0,
+      JSON.stringify({ prmBeh, floaterNotIn001, floaterStaticOk, missPrm }));
+  }
+
+  // p9-6: EN 0 CJK, CSS tabular-nums/cb-mode/WCAG>=4.5/zero infinite/<=220ms/zero content:/brace={0,0}, save v:2, frozen zero-diff & README (AC #7 + #1)
+  {
+    const i18nSrcP9 = read('js/i18n.js');
+    const dictBlock = i18nSrcP9.slice(i18nSrcP9.indexOf('export const DICT'), i18nSrcP9.indexOf('\n};', i18nSrcP9.indexOf('export const DICT')));
+    const badEnDict = [];
+    for (const m of dictBlock.matchAll(/^\s*'([^']+)'\s*:\s*\{[^}]*\ben\s*:\s*'((?:\\'|[^'])*)'/gm)) {
+      if (m[1] === 'start.langShort') continue;
+      if (CJK_RE.test(m[2])) badEnDict.push(`${m[1]}:${m[2]}`);
+    }
+    const prevLang = i18n.getLang();
+    i18n.setLang('en');
+    const rtSamples = ['🔇 已静音', '🔊 声音已恢复', '+250 金币', '+1 木材', '+1 矿石'];
+    const rtBad = rtSamples.filter(s => {
+      const out = i18n.localizeRuntimeText(s);
+      return !out || out === s || CJK_RE.test(out);
+    });
+    i18n.setLang(prevLang);
+
+    const resBRule = css.match(/\.res\s+b\s*\{([^}]*)\}/)?.[1] || '';
+    const tabNumOk = /font-variant-numeric:\s*tabular-nums/.test(resBRule) && /display:\s*inline-block/.test(resBRule);
+    const p9Start = css.indexOf('/* ---------- Phase 9: Tactile Juice');
+    const p9Css = p9Start >= 0 ? css.slice(p9Start) : '';
+    const p9CssToks = ['.res.is-gain-pulse', '.res-wood.is-gain-pulse', '.res.is-spend-pulse', 'body.cb-mode .res.is-gain-pulse', '#38bdf8', '#fb923c', '#btn-primary-action.is-triggered', '.toast.is-toast-ping'];
+    const missP9Css = p9CssToks.filter(t => !p9Css.includes(t));
+    const p9CssNoCmt = p9Css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const noInfinite = !/\binfinite\b/i.test(p9CssNoCmt);
+    const longDurs = [...p9CssNoCmt.matchAll(/(?<![\w.])(\d+\.\d+|\.\d+|\d+)(ms|s)\b/g)]
+      .filter(m => !m[0].endsWith('px'))
+      .map(m => ({ raw: m[0], ms: m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1]) }))
+      .filter(d => d.ms > 220);
+    // Alpha-composite rgba over dark topbar (#1a130b) / toast (#0c0a07) for WCAG >= 4.5:1
+    const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const blend = (bg, fg, a) => bg.map((c, i) => Math.round(fg[i] * a + c * (1 - a)));
+    const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const crRgb = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const topbar = hexRgb('#1a130b');
+    const textHi = hexRgb('#f7eed6');
+    const incFg = hexRgb('#7ae582');
+    const wcagPairs = [
+      ['gain-hi', textHi, blend(topbar, [82, 62, 22], 0.78)],
+      ['gain-inc', incFg, blend(topbar, [82, 62, 22], 0.78)],
+      ['spend-hi', textHi, blend(topbar, [66, 38, 14], 0.72)],
+      ['spend-inc', incFg, blend(topbar, [66, 38, 14], 0.72)],
+      ['cb-gain-hi', textHi, blend(topbar, [12, 54, 84], 0.82)],
+      ['cb-gain-inc', incFg, blend(topbar, [12, 54, 84], 0.82)],
+      ['cb-spend-hi', textHi, blend(topbar, [68, 30, 12], 0.80)],
+      ['cb-spend-inc', incFg, blend(topbar, [68, 30, 12], 0.80)],
+      ['toast', textHi, blend(hexRgb('#0c0a07'), [20, 15, 9], 0.94)],
+    ];
+    const wcagBad = wcagPairs.filter(([, fg, bg]) => crRgb(fg, bg) < 4.5).map(([n, fg, bg]) => `${n}=${crRgb(fg, bg).toFixed(2)}`);
+    const addedContentP9 = (runCmd('git', ['diff', '--unified=0', '--', 'css/style.css']).stdout || '')
+      .split(/\r?\n/).filter(l => l.startsWith('+') && !l.startsWith('+++') && /(?<![-\w])content\s*:/.test(l) && !/content\s*:\s*""/.test(l));
+    let p9Depth = 0, p9Min = 0, p9Str = null, p9Cmt = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (p9Cmt) { if (ch === '*' && nx === '/') { p9Cmt = false; i++; } continue; }
+      if (p9Str) { if (ch === '\\') { i++; continue; } if (ch === p9Str) p9Str = null; continue; }
+      if (ch === '/' && nx === '*') { p9Cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'") { p9Str = ch; continue; }
+      if (ch === '{') p9Depth++;
+      else if (ch === '}') { p9Depth--; if (p9Depth < p9Min) p9Min = p9Depth; }
+    }
+    const bsp9 = extractBraceFnP9(mainSrc, 'buildSavePayload');
+    const saveV2Ok = /v:\s*2/.test(bsp9) && !/muteToggleGen|resPulse|paTrigger|f3dRecent|toastPing/i.test(bsp9);
+    const frozenP9Ok = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'js/minimap.js', 'js/utils.js', 'js/audio_ex.js']).status === 0 && isAllowedIndexHtmlDiff();
+    const rm9 = read('README.md');
+    const readmeP9Ok = ['反馈、音效与动画打磨', '900ms', '850ms', '220ms'].every(k => rm9.includes(k));
+
+    check('p9-6', 'EN 0 CJK, CSS tabular-nums/cb-mode/WCAG>=4.5/no-infinite/<=220ms/no-content/brace={0,0}, save v:2, frozen zero-diff (incl utils/audio_ex/index.html) & README',
+      badEnDict.length === 0 && rtBad.length === 0 && tabNumOk && missP9Css.length === 0 && noInfinite && longDurs.length === 0 && wcagBad.length === 0 && addedContentP9.length === 0 && p9Depth === 0 && p9Min === 0 && saveV2Ok && frozenP9Ok && readmeP9Ok,
+      JSON.stringify({ badEnDict, rtBad, tabNumOk, missP9Css, noInfinite, longDurs, wcagBad, addedContentP9, p9Depth, p9Min, saveV2Ok, frozenP9Ok, readmeP9Ok }));
+  }
+
+  // p9-w3: Wave 3 polish regressions (mid-punch PRM reset, syncGuideToasts timer cleanup, setMode PA trigger cleanup)
+  {
+    const punchSrcW3 = extractBraceFnP9(mainSrc, 'triggerBattleCameraPunch');
+    const runPunchW3 = (tween, fov, mode = 'battle') => {
+      let resets = 0, tweens = 0;
+      const fn = new Function(
+        'isReducedMotion', 'state', 'cancelBattleIntroCam', '_camPunchTween', 'clamp', 'Tweens', 'easeLinear', 'camera', 'resetBattleCameraPunch',
+        `${punchSrcW3}\nreturn triggerBattleCameraPunch;`
+      )(() => true, { mode }, () => {}, tween, (v, a, b) => Math.max(a, Math.min(b, v)), { add: () => tweens++ }, x => x, { fov, updateProjectionMatrix() {} }, () => resets++);
+      fn({ x: 0, y: 0, z: 0 }, 0.4);
+      return { resets, tweens };
+    };
+    const rTween = runPunchW3({ dead: false }, 50);
+    const rFov = runPunchW3(null, 47);
+    const rIdle = runPunchW3(null, 50);
+    const punchW3Ok = rTween.resets === 1 && rTween.tweens === 0 && rFov.resets === 1 && rFov.tweens === 0 && rIdle.resets === 0 && rIdle.tweens === 0;
+
+    // syncGuideToasts clears _toastTimer and _toastPingTimer before remove()
+    const syncRes = withFakeTimers(() => {
+      const order = [];
+      const origClr = globalThis.clearTimeout;
+      globalThis.clearTimeout = (id) => { order.push(`clear:${id}`); origClr(id); };
+      try {
+        const normalEl = makeP9El('', { classes: ['toast', 'good'] });
+        normalEl._toastTimer = 101;
+        normalEl._toastPingTimer = 202;
+        normalEl.remove = () => order.push('remove');
+        const toastHost = makeP9El('toasts');
+        toastHost.querySelectorAll = (sel) => sel === '.toast:not(.guide)' ? [normalEl] : [];
+        const u = Object.create(UI.prototype);
+        u.els = { toasts: toastHost };
+        u.syncGuideToasts();
+      } finally {
+        globalThis.clearTimeout = origClr;
+      }
+      return order;
+    });
+    const syncGuideOk = syncRes.join(',') === 'clear:101,clear:202,remove';
+
+    // setMode('battle') clears _paTriggerTimer and removes .is-triggered from #btn-primary-action
+    const prevPaW3 = mockElements.get('btn-primary-action');
+    const paW3 = makeP9El('btn-primary-action', { classes: ['btn-gold', 'btn-primary-action', 'is-primary'] });
+    mockElements.set('btn-primary-action', paW3);
+    let setModePaOk = false;
+    try {
+      setModePaOk = withFakeTimers(({ pending }) => {
+        const armed = fakeUi.triggerPrimaryActionFeedback();
+        const hadClass = paW3.classList.contains('is-triggered');
+        const hadTimer = pending() > 0 && fakeUi._paTriggerTimer != null;
+        fakeUi.setMode('battle');
+        return armed && hadClass && hadTimer && fakeUi._paTriggerTimer === null && !paW3.classList.contains('is-triggered') && pending() === 0;
+      });
+    } finally {
+      if (prevPaW3) mockElements.set('btn-primary-action', prevPaW3); else mockElements.delete('btn-primary-action');
+    }
+
+    check('p9-w3', 'Wave 3 regressions: mid-punch PRM reset (tween/fov/idle), syncGuideToasts timer cleanup order & setMode clears _paTriggerTimer/.is-triggered',
+      punchW3Ok && syncGuideOk && setModePaOk,
+      JSON.stringify({ rTween, rFov, rIdle, syncRes, setModePaOk }));
+  }
+}
+
+// ---------- (x) Phase 10 "平衡难度AI / 看得懂的敌人" (Astra AC 1-8) ----------
+console.log('\n=== (x) Phase 10 "平衡难度AI / 看得懂的敌人" (Astra AC 1-8) ===');
+{
+  const { UNITS, MINES, ARTIFACTS } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const extractFnP10 = (src, name) => {
+    let idx = src.indexOf(`async function ${name}(`);
+    if (idx < 0) idx = src.indexOf(`function ${name}(`);
+    if (idx < 0) return null;
+    const open = src.indexOf('{', idx);
+    if (open < 0) return null;
+    let dp = 0, str = null, cmt = false, lineCmt = false;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (lineCmt) { if (ch === '\n') lineCmt = false; continue; }
+      if (cmt) { if (ch === '*' && nx === '/') { cmt = false; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { lineCmt = true; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') dp++;
+      else if (ch === '}') { dp--; if (dp === 0) return src.slice(idx, i + 1); }
+    }
+    return null;
+  };
+  const tuningDecl = mainSrc.match(/const ENEMY_AI_TUNING = Object\.freeze\(\{[\s\S]*?\n\}\);/)?.[0] || '';
+  const aiFnNames = [
+    'getEnemyAiTuning', 'isEnemyAiV2Active', 'chebyshevDist', 'getAllPlayerHeroTiles',
+    'canEnemyEngageInTurn', 'evaluateEnemyHeroDecision', 'planEnemyTurnActions',
+    'runScheduledEnemyTurn', 'findFairEnemySpawnTile', 'getEnemyHeroIntent', 'selectBorderAlertThreat',
+  ];
+  const aiFnSrcs = aiFnNames.map(n => extractFnP10(mainSrc, n));
+  const armyPowP10 = extractFnP10(mainSrc, 'armyPower');
+  const spawnSrcP10 = extractFnP10(mainSrc, 'maybeSpawnEnemy');
+  const hoverSrcP10 = extractFnP10(mainSrc, 'buildMapHoverHtml');
+  const gpSrcP10 = extractFnP10(mainSrc, 'getMonsterGrowthPreview');
+  const buildSaveP10 = extractFnP10(mainSrc, 'buildSavePayload');
+  const allExtracted = !!tuningDecl && aiFnSrcs.every(Boolean) && !!armyPowP10 && !!spawnSrcP10 && !!hoverSrcP10 && !!gpSrcP10 && !!buildSaveP10;
+
+  const makeAiKit = ({ diffKey = 'normal', st = {}, w = {}, standbySet = new Set(), lang = 'zh', toastFn = () => {}, sfxFn = () => {} } = {}) => {
+    setDifficulty(diffKey);
+    const liveDiff = getLiveDiff();
+    return new Function(
+      'UNITS', 'DIFF', 'getDifficultyKey', 'state', 'world', '_enemySpawnStandby', 'getLang', 'i18nT', 'enemyNameLabel', 'ui', 'sfx',
+      `${tuningDecl}\n${armyPowP10}\n${aiFnSrcs.join('\n')}\n${spawnSrcP10}\nreturn { ENEMY_AI_TUNING, getEnemyAiTuning, isEnemyAiV2Active, chebyshevDist, getAllPlayerHeroTiles, canEnemyEngageInTurn, evaluateEnemyHeroDecision, planEnemyTurnActions, runScheduledEnemyTurn, findFairEnemySpawnTile, getEnemyHeroIntent, selectBorderAlertThreat, maybeSpawnEnemy };`
+    )(
+      UNITS,
+      liveDiff,
+      () => diffKey,
+      st,
+      w,
+      standbySet,
+      () => lang,
+      (k, d) => { i18n.setLang(lang); const v = i18n.t(k); return v === k ? d : v; },
+      i18n.enemyNameLabel,
+      { toast: toastFn },
+      sfxFn
+    );
+  };
+
+  const makeLinePathWorld = ({ hero = { x: 10, y: 10 }, playerHeroes = null, enemyHeroes = [], objects = new Map(), visible = null, size = 30, castlePos = { x: 2, y: 2 }, tileType = () => 'grass', passable = true, blocked = false } = {}) => ({
+    hero,
+    playerHeroes: playerHeroes || [hero],
+    enemyHeroes,
+    objects,
+    castlePos,
+    visible,
+    enemyTurn: false,
+    battlePending: false,
+    inBounds: (x, y) => x >= 0 && y >= 0 && x < size && y < size,
+    type: Array.from({ length: size }, (_, x) => Array.from({ length: size }, (__, y) => tileType(x, y))),
+    enemyPassable: () => passable,
+    findPath(sx, sy, tx, ty) {
+      if (blocked) return null;
+      const steps = [];
+      let cx = sx, cy = sy;
+      while (cx !== tx || cy !== ty) {
+        if (cx < tx) cx++; else if (cx > tx) cx--;
+        if (cy < ty) cy++; else if (cy > ty) cy--;
+        steps.push({ x: cx, y: cy });
+      }
+      return { steps };
+    },
+  });
+
+  // p10-1: Gating (AC #2, #3) & Day 1/2 regression invariants
+  {
+    const kit = makeAiKit({ diffKey: 'normal' });
+    const gFalse = [
+      kit.isEnemyAiV2Active({ scenario: 'classic', day: 1, mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'classic', day: 2, mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'classic', day: 3, mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'highland', day: 5, mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'ashen', day: 5, mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'skirmish', day: 5, mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'classic', day: 5, mutators: ['ironman'] }),
+      kit.isEnemyAiV2Active({ scenario: 'classic', day: 5, campaignChapter: 'ch1', mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'classic', day: 5, arena: { active: true }, mutators: [] }),
+      kit.isEnemyAiV2Active({ scenario: 'classic', day: 5, skirmish: { active: true }, mutators: [] }),
+    ];
+    const gTrue = kit.isEnemyAiV2Active({ scenario: 'classic', day: 4, mutators: [] });
+    const tEasy = kit.ENEMY_AI_TUNING.easy, tNorm = kit.ENEMY_AI_TUNING.normal, tHard = kit.ENEMY_AI_TUNING.hard;
+    const tuningOk =
+      tEasy.minChaseRatio === 1.15 && tEasy.spawnStandbyDays === 1 && tEasy.minSpawnDist === 6 &&
+      tNorm.minChaseRatio === 0.90 && tNorm.spawnStandbyDays === 1 && tNorm.minSpawnDist === 4 &&
+      tHard.minChaseRatio === 0.70 && tHard.spawnStandbyDays === 0 && tHard.minSpawnDist === 3;
+    const priorRoutesOk = bugs.every(b => !b.includes('[wave7]') && !b.includes('[p2-sm]'));
+    check('p10-1', 'AC #2/#3: isEnemyAiV2Active strictly classic no-mutators Day>=4, exact tuning table, Day1/WindMarch/Day2 prior tests green',
+      allExtracted && gFalse.every(v => v === false) && gTrue === true && tuningOk && priorRoutesOk,
+      JSON.stringify({ allExtracted, gFalse, gTrue, tuningOk, priorRoutesOk }));
+  }
+
+  // p10-2: Difficulty chase thresholds, hold vs chase, adjacent/castle overrides, patrol, canEnemyEngageInTurn (AC #4)
+  {
+    // Compute exact armyPower for 100 pikemen vs individual orc power using real extracted armyPower
+    const powFn = new Function('UNITS', `${armyPowP10}\nreturn armyPower;`)(UNITS);
+    const pPlayer = powFn([{ type: 'pikeman', count: 100 }]);
+    const pOneOrc = powFn([{ type: 'orc', count: 1 }]);
+    const weakCount = Math.max(1, Math.round((pPlayer * 0.80) / pOneOrc));
+    const strongCount = Math.max(1, Math.round((pPlayer * 1.20) / pOneOrc));
+    const tinyCount = Math.max(1, Math.round((pPlayer * 0.50) / pOneOrc));
+    const rWeak = powFn([{ type: 'orc', count: weakCount }]) / pPlayer;
+    const rStrong = powFn([{ type: 'orc', count: strongCount }]) / pPlayer;
+    const rTiny = powFn([{ type: 'orc', count: tinyCount }]) / pPlayer;
+
+    const evalFor = (dk, eh, heroPos = { x: 10, y: 10 }, objects = new Map(), opts = {}) => {
+      const w = makeLinePathWorld({ hero: heroPos, enemyHeroes: [eh], objects, ...opts });
+      const st = { scenario: 'classic', day: 5, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } };
+      return makeAiKit({ diffKey: dk, st, w }).evaluateEnemyHeroDecision(eh);
+    };
+    const mkFoe = (x, y, count) => ({ kind: 'enemyHero', x, y, data: { name: '暗影骑士', stacks: [{ type: 'orc', count }] } });
+
+    const dWeakEasy = evalFor('easy', mkFoe(15, 10, weakCount));
+    const dWeakNorm = evalFor('normal', mkFoe(15, 10, weakCount));
+    const dWeakHard = evalFor('hard', mkFoe(15, 10, weakCount));
+    const dStrongEasy = evalFor('easy', mkFoe(15, 10, strongCount));
+    const dStrongNorm = evalFor('normal', mkFoe(15, 10, strongCount));
+    const dStrongHard = evalFor('hard', mkFoe(15, 10, strongCount));
+    const dAdj = evalFor('easy', mkFoe(11, 10, tinyCount));
+    const castleObjs = new Map([['16,10', { kind: 'enemyCastle', x: 16, y: 10 }]]);
+    const dDefend = evalFor('easy', mkFoe(15, 10, tinyCount), { x: 10, y: 10 }, castleObjs);
+    const dPatrol = evalFor('easy', mkFoe(20, 10, strongCount)); // dist=10 > easy chaseRange=6
+    const dDefendFar = evalFor('easy', mkFoe(20, 10, tinyCount), { x: 10, y: 10 }, castleObjs);
+
+    const wEdge = makeLinePathWorld({ hero: { x: 10, y: 10 } });
+    const wNoPath = makeLinePathWorld({ hero: { x: 10, y: 10 }, blocked: true });
+    const kEng = makeAiKit({ diffKey: 'easy', w: wEdge }); // enemyStepsPerDay=6
+    const engExact = kEng.canEnemyEngageInTurn(mkFoe(17, 10, 10), 10, 10, wEdge, 6); // dist=7, 6 steps -> dist=1 => true
+    const engShort = kEng.canEnemyEngageInTurn(mkFoe(18, 10, 10), 10, 10, wEdge, 6); // dist=8, 6 steps -> dist=2 => false
+    const engAdj = kEng.canEnemyEngageInTurn(mkFoe(11, 10, 10), 10, 10, wEdge, 0);
+    const engNoPath = kEng.canEnemyEngageInTurn(mkFoe(13, 10, 10), 10, 10, wNoPath, 6);
+    // Verify stops before (hx,hy) when path contains hero tile
+    const wStop = makeLinePathWorld({ hero: { x: 10, y: 10 } });
+    let lastChecked = null;
+    wStop.enemyPassable = (_eh, x, y) => { lastChecked = `${x},${y}`; return true; };
+    const engStop = kEng.canEnemyEngageInTurn(mkFoe(12, 10, 10), 10, 10, wStop, 6);
+    const stopOk = engStop === true && lastChecked === '11,10';
+
+    const ok =
+      rWeak > 0.72 && rWeak < 0.88 && rStrong > 1.15 && rTiny < 0.65 &&
+      dWeakEasy.action === 'hold' && dWeakNorm.action === 'hold' && dWeakHard.action === 'chase' &&
+      dStrongEasy.action === 'chase' && dStrongNorm.action === 'chase' && dStrongHard.action === 'chase' &&
+      dAdj.action === 'chase' && dAdj.isAdjacent === true &&
+      dDefend.action === 'chase' && dDefend.castleThreatened === true &&
+      dPatrol.action === 'patrol' && dDefendFar.action === 'defend_castle' &&
+      engExact === true && engShort === false && engAdj === true && engNoPath === false && stopOk;
+    check('p10-2', 'AC #4: R=0.80/1.20 chase-vs-hold by diff, adjacent/castle overrides, patrol, canEnemyEngageInTurn boundary & stop-before-hero',
+      ok,
+      JSON.stringify({ rWeak: +rWeak.toFixed(2), rStrong: +rStrong.toFixed(2), weak: [dWeakEasy.action, dWeakNorm.action, dWeakHard.action], strong: [dStrongEasy.action, dStrongNorm.action, dStrongHard.action], adj: dAdj.action, def: dDefend.action, pat: dPatrol.action, defFar: dDefendFar.action, eng: [engExact, engShort, engAdj, engNoPath, stopOk] }));
+  }
+
+  // p10-3: Multi-hero coordination, non-mutation, battlePending stop, throw recovery (AC #5)
+  {
+    const mkFoe = (id, x, y, count) => ({ id, kind: 'enemyHero', x, y, data: { name: id, stacks: [{ type: 'orc', count }] } });
+    const hWeakReach = mkFoe('weak', 14, 10, 40);
+    const hStrongReach = mkFoe('strong', 15, 10, 120);
+    const hMidFar = mkFoe('far', 25, 10, 80); // unreachable in 1 turn (dist=15 > steps 6/8/10)
+    const origOrder = [hWeakReach, hStrongReach, hMidFar];
+
+    const planFor = (dk) => {
+      const w = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [...origOrder] });
+      const st = { scenario: 'classic', day: 6, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } };
+      const planned = makeAiKit({ diffKey: dk, st, w }).planEnemyTurnActions();
+      const nonMutated = w.enemyHeroes[0] === hWeakReach && w.enemyHeroes[1] === hStrongReach && w.enemyHeroes[2] === hMidFar;
+      return { ids: planned.map(d => d.eh.id), nonMutated };
+    };
+    const pEasy = planFor('easy');
+    const pNorm = planFor('normal');
+    const pHard = planFor('hard');
+
+    // battlePending stops remaining heroes
+    const calls = [];
+    const wRun = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [hWeakReach, hStrongReach, hMidFar] });
+    wRun.moveEnemyHero = async (eh) => { calls.push(eh.id); wRun.battlePending = true; };
+    const stRun = { scenario: 'classic', day: 6, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } };
+    await makeAiKit({ diffKey: 'normal', st: stRun, w: wRun }).runScheduledEnemyTurn();
+    const bpOk = calls.length === 1 && calls[0] === 'strong' && wRun.enemyTurn === false;
+
+    // Throw resets enemyTurn=false and clears standby snapshot
+    const standbyThrow = new Set([hMidFar]);
+    const wErr = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [hWeakReach, hStrongReach, hMidFar] });
+    wErr.moveEnemyHero = async () => { throw new Error('boom'); };
+    let caught = false;
+    try {
+      await makeAiKit({ diffKey: 'normal', st: stRun, w: wErr, standbySet: standbyThrow }).runScheduledEnemyTurn();
+    } catch { caught = true; }
+    const errRecOk = caught && wErr.enemyTurn === false && standbyThrow.size === 0;
+
+    check('p10-3', 'AC #5: 3-hero scheduling (strongest reachable first on normal/hard, orig order on easy), non-mutating, battlePending stop & throw recovery',
+      pEasy.nonMutated && pNorm.nonMutated && pHard.nonMutated &&
+      pEasy.ids.join(',') === 'weak,strong,far' &&
+      pNorm.ids[0] === 'strong' && pHard.ids[0] === 'strong' &&
+      bpOk && errRecOk,
+      JSON.stringify({ pEasy, pNorm, pHard, calls, bpOk, errRecOk }));
+  }
+
+  // p10-4: Fair reinforcement spawn 5x5, multi-hero exclusion, standby lifecycle & override (AC #5)
+  {
+    const castle = { kind: 'enemyCastle', x: 10, y: 10 };
+    const mkSpawnWorld = (pTiles, objects = new Map(), enemyHeroes = [], tileType = () => 'grass') => {
+      const hero = pTiles[0];
+      return makeLinePathWorld({ hero, playerHeroes: pTiles, enemyHeroes, objects, size: 25, tileType });
+    };
+    // Verify min Chebyshev dist 6/4/3 across all player heroes (primary + secondary)
+    const testMinDist = (dk, expectedMin) => {
+      const w = mkSpawnWorld([{ x: 6, y: 10 }, { x: 15, y: 10 }]);
+      const st = { scenario: 'classic', day: 7, mutators: [] };
+      const k = makeAiKit({ diffKey: dk, st, w });
+      const pos = k.findFairEnemySpawnTile(castle, { pickFn: cs => cs[0] });
+      const allValid = [];
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dy = -2; dy <= 2; dy++) {
+          const x = 10 + dx, y = 10 + dy;
+          const d0 = Math.max(Math.abs(x - 6), Math.abs(y - 10));
+          const d1 = Math.max(Math.abs(x - 15), Math.abs(y - 10));
+          if (Math.min(d0, d1) >= expectedMin) allValid.push(`${x},${y}`);
+        }
+      }
+      if (expectedMin === 6) return pos === null && allValid.length === 0;
+      return !!pos && allValid.includes(`${pos.x},${pos.y}`);
+    };
+    const d6Ok = testMinDist('easy', 6);
+    const d4Ok = testMinDist('normal', 4);
+    const d3Ok = testMinDist('hard', 3);
+
+    // Secondary hero exclusion + occupied objects + existing enemyHero + non-grass/forest exclusion
+    const objs = new Map();
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
+        const x = 10 + dx, y = 10 + dy;
+        if (!(x === 12 && y === 12) && !(x === 11 && y === 12)) objs.set(`${x},${y}`, { kind: 'pickup', x, y });
+      }
+    }
+    const wEx = mkSpawnWorld(
+      [{ x: 2, y: 2 }, { x: 12, y: 12 }], // secondary hero blocks (12,12)
+      objs,
+      [{ kind: 'enemyHero', x: 11, y: 12 }], // existing foe blocks (11,12)
+      () => 'grass'
+    );
+    const exNull = makeAiKit({ diffKey: 'hard', st: { scenario: 'classic', day: 4, mutators: [] }, w: wEx }).findFairEnemySpawnTile(castle);
+
+    // Forest allowed, water rejected
+    const wFor = mkSpawnWorld([{ x: 2, y: 2 }], objs, [], (x, y) => (x === 11 && y === 12) ? 'forest' : 'water');
+    const forPos = makeAiKit({ diffKey: 'hard', st: { scenario: 'classic', day: 4, mutators: [] }, w: wFor }).findFairEnemySpawnTile(castle);
+    const terrainOk = forPos?.x === 11 && forPos?.y === 12;
+
+    // maybeSpawnEnemy no-tile returns null without toast; easy/normal add standby, hard doesn't
+    let toasts = 0, spawns = 0;
+    const wNo = mkSpawnWorld([{ x: 10, y: 10 }]);
+    wNo.spawnEnemyHero = () => { spawns++; return { x: 10, y: 10, data: { name: 'X' } }; };
+    wNo.objects.set('10,10', castle);
+    const retNo = makeAiKit({ diffKey: 'easy', st: { scenario: 'classic', day: 7, mutators: [] }, w: wNo, toastFn: () => toasts++ }).maybeSpawnEnemy();
+    const skipClean = retNo === null && toasts === 0 && spawns === 0;
+
+    // Standby lifecycle on normal (hold turn 1, clear standby, act turn 2) & hard (no standby)
+    const runSpawnLifecycle = async (dk) => {
+      const sb = new Set();
+      // Place player at (1,1) so Chebyshev dist to castle (10,10) is 9 (> 8 castleThreatened radius)
+      const w = mkSpawnWorld([{ x: 1, y: 1 }]);
+      w.objects.set('10,10', castle);
+      let spawnedEh = null;
+      w.spawnEnemyHero = (x, y) => {
+        spawnedEh = { kind: 'enemyHero', x, y, data: { name: '暗影先锋', stacks: [{ type: 'orc', count: 50 }] } };
+        w.enemyHeroes.push(spawnedEh);
+        return spawnedEh;
+      };
+      const moved = [];
+      w.moveEnemyHero = async (eh) => moved.push(eh);
+      const st = { scenario: 'classic', day: dk === 'hard' ? 4 : (dk === 'normal' ? 5 : 7), mutators: [], hero: { army: [{ type: 'pikeman', count: 20 }] } };
+      const k = makeAiKit({ diffKey: dk, st, w, standbySet: sb });
+      const eh = k.maybeSpawnEnemy();
+      const sbAfterSpawn = sb.has(eh);
+      await k.runScheduledEnemyTurn();
+      const movedTurn1 = moved.length;
+      const sbAfterTurn1 = sb.has(eh);
+      await k.runScheduledEnemyTurn();
+      const movedTurn2 = moved.length;
+      return { sbAfterSpawn, movedTurn1, sbAfterTurn1, movedTurn2 };
+    };
+    const lcEasy = await runSpawnLifecycle('easy');
+    const lcNorm = await runSpawnLifecycle('normal');
+    const lcHard = await runSpawnLifecycle('hard');
+
+    // Standby overridden when adjacent or castleThreatened
+    const sbOvr = new Set();
+    const ehAdjOvr = { kind: 'enemyHero', x: 3, y: 2, data: { name: 'A', stacks: [{ type: 'orc', count: 1 }] } };
+    sbOvr.add(ehAdjOvr);
+    const wAdjOvr = mkSpawnWorld([{ x: 2, y: 2 }], new Map(), [ehAdjOvr]);
+    const actAdjOvr = makeAiKit({ diffKey: 'easy', st: { scenario: 'classic', day: 7, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } }, w: wAdjOvr, standbySet: sbOvr }).evaluateEnemyHeroDecision(ehAdjOvr).action;
+
+    const ehCasOvr = { kind: 'enemyHero', x: 10, y: 12, data: { name: 'B', stacks: [{ type: 'orc', count: 1 }] } };
+    sbOvr.add(ehCasOvr);
+    const wCasOvr = mkSpawnWorld([{ x: 10, y: 15 }], new Map([['10,10', castle]]), [ehCasOvr]);
+    const actCasOvr = makeAiKit({ diffKey: 'easy', st: { scenario: 'classic', day: 7, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } }, w: wCasOvr, standbySet: sbOvr }).evaluateEnemyHeroDecision(ehCasOvr).action;
+
+    const bsp10 = buildSaveP10;
+    const noStandbyInSave = !/standby|_enemySpawnStandby|enemyIntent|aiV2/i.test(bsp10);
+
+    check('p10-4', 'AC #5: fair spawn 5x5 (6/4/3 dist, excludes secondary heroes/objects/foes/water), clean skip, standby lifecycle & overrides, 0 save fields',
+      d6Ok && d4Ok && d3Ok && exNull === null && terrainOk && skipClean &&
+      lcEasy.sbAfterSpawn && lcEasy.movedTurn1 === 0 && !lcEasy.sbAfterTurn1 && lcEasy.movedTurn2 === 1 &&
+      lcNorm.sbAfterSpawn && lcNorm.movedTurn1 === 0 && !lcNorm.sbAfterTurn1 && lcNorm.movedTurn2 === 1 &&
+      !lcHard.sbAfterSpawn && lcHard.movedTurn1 === 1 &&
+      actAdjOvr === 'chase' && actCasOvr === 'chase' && noStandbyInSave,
+      JSON.stringify({ d6Ok, d4Ok, d3Ok, exNull, terrainOk, skipClean, lcEasy, lcNorm, lcHard, actAdjOvr, actCasOvr, noStandbyInSave }));
+  }
+
+  // p10-5: Predictable threat UI — hover, scout modal hot-switch, single border alert (AC #4/#5)
+  {
+    const makeHoverFn = (lang, stDay = 5) => {
+      i18n.setLang(lang);
+      const st = { scenario: 'classic', day: stDay, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }], artifacts: [] }, relicStash: [] };
+      return new Function(
+        'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'artifactSetName', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+        `${armyPowP10}\n${gpSrcP10}\n${hoverSrcP10}\nreturn buildMapHoverHtml;`
+      )(
+        UNITS, MINES, getLiveDiff(), st, () => lang, (k, d) => { const v = i18n.t(k); return v === k ? d : v; },
+        i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel,
+        i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName,
+        i18n.landmarkName, i18n.landmarkDesc,
+        ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS
+      );
+    };
+    const foeObj = { kind: 'enemyHero', x: 14, y: 10, data: { name: '暗影骑士', stacks: [{ type: 'orc', count: 30 }], reward: 400 } };
+    const hEngZh = makeHoverFn('zh')(foeObj, null, { state: 'engage', text: '⚔ 下回合可接战' });
+    const hEngEn = makeHoverFn('en')(foeObj, null, { state: 'engage', text: '⚔ Can Engage Next Turn' });
+    const hHoldZh = makeHoverFn('zh')(foeObj, null, { state: 'hold', text: '🛡 暂缓进攻' });
+    const hHoldEn = makeHoverFn('en')(foeObj, null, { state: 'hold', text: '🛡 Holding Attack' });
+    const hNull = makeHoverFn('en')(foeObj, null, null);
+    let legacyNoThrow = false, legacyNoBadge = false;
+    try {
+      const hLeg = makeHoverFn('en')(foeObj);
+      legacyNoThrow = typeof hLeg === 'string' && hLeg.length > 0;
+      legacyNoBadge = !hLeg.includes('tt-enemy-intent');
+    } catch { legacyNoThrow = false; }
+
+    // Fogged / Day 1-3 getEnemyHeroIntent returns null
+    const visMat = Array.from({ length: 20 }, () => Array(20).fill(false));
+    visMat[14][10] = true;
+    const wVis = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [foeObj], visible: visMat, size: 20 });
+    const intentDay3 = makeAiKit({ diffKey: 'normal', st: { scenario: 'classic', day: 3, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } }, w: wVis }).getEnemyHeroIntent(foeObj);
+    const visFog = Array.from({ length: 20 }, () => Array(20).fill(false));
+    const wFog = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [foeObj], visible: visFog, size: 20 });
+    const intentFog = makeAiKit({ diffKey: 'normal', st: { scenario: 'classic', day: 5, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } }, w: wFog }).getEnemyHeroIntent(foeObj);
+
+    // Scout modal openMapObjectInspect + _modalRerender live ZH<->EN hot-switch
+    let lastScoutHtml = '';
+    const prevClose = mockElements.get('btn-close-modal');
+    mockElements.set('btn-close-modal', makeMockEl('btn-close-modal'));
+    const sUi = Object.create(UI.prototype);
+    sUi._isRerenderingModal = true;
+    sUi.openModal = (b) => { lastScoutHtml = String(b || ''); };
+    sUi.closeModal = () => {};
+    let scoutOk = false;
+    try {
+      const stScout = { day: 5, hero: { skills: {} } };
+      i18n.setLang('zh');
+      sUi.openMapObjectInspect(foeObj, stScout, 1000, 1200, { enemyIntent: { state: 'engage' } });
+      const zhEng = lastScoutHtml.includes('scout-enemy-intent is-engage') && lastScoutHtml.includes('下回合可接战');
+      i18n.setLang('en');
+      sUi._modalRerender();
+      const enEng = lastScoutHtml.includes('scout-enemy-intent is-engage') && lastScoutHtml.includes('Can Engage Next Turn') && !CJK_RE.test(lastScoutHtml.match(/<div class="scout-enemy-intent[\s\S]*?<\/div>/)?.[0] || '');
+      sUi.openMapObjectInspect(foeObj, stScout, 1000, 500, { enemyIntent: { state: 'hold' } });
+      const enHold = lastScoutHtml.includes('scout-enemy-intent is-hold') && lastScoutHtml.includes('Holding Attack');
+      sUi.openMapObjectInspect(foeObj, stScout, 1000, 500, {});
+      const noIntent = !lastScoutHtml.includes('scout-enemy-intent');
+      sUi.openMapObjectInspect({ kind: 'monster', x: 3, y: 3, data: { stacks: [{ type: 'orc', count: 5 }], reward: 100 } }, stScout, 1000, 500, { enemyIntent: { state: 'engage' } });
+      const nonHeroNone = !lastScoutHtml.includes('scout-enemy-intent');
+      scoutOk = zhEng && enEng && enHold && noIntent && nonHeroNone;
+    } finally {
+      if (prevClose) mockElements.set('btn-close-modal', prevClose); else mockElements.delete('btn-close-modal');
+    }
+
+    // selectBorderAlertThreat: single highest threat, Tier 2 engage > Tier 1 approach, tie-break ratio then dist, skips fogged & hold
+    const visA = Array.from({ length: 25 }, () => Array(25).fill(true));
+    visA[11][10] = false; // fogged strong adjacent
+    const fFog = { id: 'fog', kind: 'enemyHero', x: 11, y: 10, data: { stacks: [{ type: 'orc', count: 200 }] } };
+    const fHold = { id: 'hold', kind: 'enemyHero', x: 13, y: 10, data: { stacks: [{ type: 'orc', count: 10 }] } }; // weak holding
+    const fApproach = { id: 'app', kind: 'enemyHero', x: 12, y: 10, data: { stacks: [{ type: 'orc', count: 200 }] } };
+    const fEngFar = { id: 'engFar', kind: 'enemyHero', x: 15, y: 10, data: { stacks: [{ type: 'orc', count: 100 }] } };
+    const fEngStrong = { id: 'engStrong', kind: 'enemyHero', x: 14, y: 10, data: { stacks: [{ type: 'orc', count: 150 }] } };
+    const fEngTieClose = { id: 'engTieClose', kind: 'enemyHero', x: 13, y: 11, data: { stacks: [{ type: 'orc', count: 150 }] } };
+    const stAlert = { scenario: 'classic', day: 5, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } };
+    const wAlert = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [fFog, fHold, fApproach, fEngFar, fEngStrong, fEngTieClose], visible: visA, size: 25 });
+    const origFindPath = wAlert.findPath.bind(wAlert);
+    // Keep fApproach (200 orcs, dHero=2) unengageable (blocked path) so it is Tier 1 approach, not Tier 2 engage
+    wAlert.findPath = (sx, sy, tx, ty) => (sx === 12 && sy === 10) ? null : origFindPath(sx, sy, tx, ty);
+    const alBest = makeAiKit({ diffKey: 'normal', st: stAlert, w: wAlert }).selectBorderAlertThreat();
+    const wOnlyApp = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [fFog, fHold, fApproach], visible: visA, size: 25, blocked: true });
+    const alApp = makeAiKit({ diffKey: 'normal', st: stAlert, w: wOnlyApp }).selectBorderAlertThreat();
+    const wOnlyHold = makeLinePathWorld({ hero: { x: 10, y: 10 }, enemyHeroes: [fFog, fHold], visible: visA, size: 25 });
+    const alHold = makeAiKit({ diffKey: 'normal', st: stAlert, w: wOnlyHold }).selectBorderAlertThreat();
+    const alDay2 = makeAiKit({ diffKey: 'normal', st: { ...stAlert, day: 2 }, w: wAlert }).selectBorderAlertThreat();
+    const alertOk =
+      alBest?.eh?.id === 'engTieClose' && alBest.tier === 2 && alBest.kind === 'engage' &&
+      alApp?.eh?.id === 'app' && alApp.tier === 1 && alApp.kind === 'approach' &&
+      alHold === null && alDay2 === null;
+
+    const hoverOk =
+      hEngZh.includes('tt-enemy-intent is-engage') && hEngZh.includes('下回合可接战') &&
+      hEngEn.includes('tt-enemy-intent is-engage') && hEngEn.includes('Can Engage Next Turn') && !CJK_RE.test(hEngEn) &&
+      hHoldZh.includes('tt-enemy-intent is-hold') && hHoldZh.includes('暂缓进攻') &&
+      hHoldEn.includes('tt-enemy-intent is-hold') && hHoldEn.includes('Holding Attack') && !CJK_RE.test(hHoldEn) &&
+      !hNull.includes('tt-enemy-intent') && legacyNoThrow && legacyNoBadge;
+    check('p10-5', 'AC #4/#5 UI: hover intent badges (legacy-safe, fog/day3-gated), scout modal ZH<->EN hot-switch & single prioritized border alert',
+      hoverOk && intentDay3 === null && intentFog === null && scoutOk && alertOk,
+      JSON.stringify({ hoverOk, intentDay3, intentFog, scoutOk, alertOk, alBest: alBest?.eh?.id, alApp: alApp?.eh?.id }));
+  }
+
+  // p10-6: balance_sim.mjs determinism, heroD sensitivity, integer roll, assertions & exit code 1 (AC #6, #7, #8)
+  {
+    const bsMod = await import(pathToFileURL(path.join(ROOT, 'tests/balance_sim.mjs')).href);
+    const rngEq = bsMod.createRng(673)() === bsMod.createRng(673)();
+    const pArmy = [{ type: 'pikeman2', count: 25 }];
+    const eArmy = [{ type: 'orc', count: 10 }];
+    const b0 = bsMod.simBattle(pArmy, eArmy, { atk: 2, def: 2 }, { atk: 0, def: 0 }, 'normal', 'paladin', bsMod.createRng(673));
+    const bNull = bsMod.simBattle(pArmy, eArmy, { atk: 2, def: 2 }, null, 'normal', 'paladin', bsMod.createRng(673));
+    const bHigh = bsMod.simBattle(pArmy, eArmy, { atk: 2, def: 2 }, { atk: 12, def: 12 }, 'normal', 'paladin', bsMod.createRng(673));
+    const heroDOk = b0.win === bNull.win && b0.remRatio === bNull.remRatio && (b0.win !== bHigh.win || b0.remRatio !== bHigh.remRatio);
+    // Closed-interval integer damage roll bounds (min & max reachable)
+    const minRoll = bsMod.simBattle([{ type: 'pikeman', count: 10 }], [{ type: 'orc', count: 1 }], { atk: 0, def: 0 }, { atk: 0, def: 0 }, 'normal', 'paladin', () => 0);
+    const maxRoll = bsMod.simBattle([{ type: 'pikeman', count: 10 }], [{ type: 'orc', count: 1 }], { atk: 0, def: 0 }, { atk: 0, def: 0 }, 'normal', 'paladin', () => 0.9999999);
+    const rngBounds = (() => {
+      const r = bsMod.createRng(673);
+      const seen = new Set();
+      for (let i = 0; i < 200; i++) seen.add(1 + Math.floor(r() * (4 - 1 + 1)));
+      return seen.has(1) && seen.has(4) && seen.size === 4;
+    })();
+    const rollOk = rngBounds && minRoll.win && maxRoll.win;
+
+    // In-process runBalanceSim + exact thresholds
+    const simRes = bsMod.runBalanceSim({ seed: 673, trials: 500, log: false });
+    const simOk =
+      simRes.ok === true &&
+      Object.keys(simRes.monoResults).length === 12 &&
+      Object.values(simRes.monoResults).every(m => m.ok) &&
+      simRes.full.easy.avgWin >= 0.95 && simRes.full.normal.avgWin >= 0.95 && simRes.full.hard.avgWin >= 0.95 &&
+      simRes.full.easy.avgSurv > simRes.full.normal.avgSurv && simRes.full.normal.avgSurv > simRes.full.hard.avgSurv &&
+      simRes.critical.easy.avgWin >= 0.95 &&
+      simRes.critical.normal.avgWin >= 0.60 && simRes.critical.normal.avgWin <= 0.90 &&
+      simRes.critical.hard.avgWin <= 0.10 &&
+      ['easy', 'normal', 'hard'].every(dk => Number.isFinite(simRes.castle[dk].avgWin) && Number.isFinite(simRes.castle[dk].avgSurv));
+
+    // Byte-identical CLI determinism
+    const cli1 = runCmd(process.execPath, ['tests/balance_sim.mjs']);
+    const cli2 = runCmd(process.execPath, ['tests/balance_sim.mjs']);
+    const cliDetOk = cli1.status === 0 && cli2.status === 0 && cli1.stdout === cli2.stdout && cli1.stdout.length > 0;
+
+    // In-memory failure probe -> confirms failed assertion sets ok=false and CLI exits 1
+    const failProbe = runCmd(process.execPath, ['--input-type=module', '-e',
+      "import { DIFFICULTIES } from './js/difficulty.js'; import { runBalanceSim } from './tests/balance_sim.mjs'; DIFFICULTIES.hard.bossScale = 0.1; const r = runBalanceSim({ seed: 673, trials: 20, log: false }); process.exit(r.ok ? 0 : 1);"
+    ]);
+    const bsSrc = read('tests/balance_sim.mjs');
+    const cliExit1Wired = /if\s*\(!result\.ok\)\s*\{[\s\S]*?process\.exit\(1\);/.test(bsSrc);
+    check('p10-6', 'AC #6/#7/#8: balance_sim deterministic (byte-identical CLI), heroD consumed, integer dmg roll, 12 mono + full/crit/castle assertions & exit 1 on failure',
+      rngEq && heroDOk && rollOk && simOk && cliDetOk && failProbe.status === 1 && cliExit1Wired,
+      JSON.stringify({ rngEq, heroDOk, b0, bHigh, rollOk, simOk, cliDetOk, failProbeStatus: failProbe.status, cliExit1Wired }));
+  }
+
+  // p10-7: i18n, CSS/WCAG/hygiene, save v2, frozen zero-diff & README (AC #8)
+  {
+    const p10Keys = ['enemy.intent.engage', 'enemy.intent.hold', 'enemy.alert.engage', 'enemy.alert.approach'];
+    i18n.setLang('zh');
+    const zhMiss = p10Keys.filter(k => !i18n.t(k) || i18n.t(k) === k);
+    i18n.setLang('en');
+    const enBad = p10Keys.filter(k => !i18n.t(k) || i18n.t(k) === k || CJK_RE.test(i18n.t(k)));
+    const rtSamples = [
+      '⚔ 下回合可接战',
+      '🛡 暂缓进攻',
+      '⚠ 边防警报：敌将【暗影骑士】下回合可接战！',
+      '⚠ 边防警报：敌将【暗影骑士】已逼近我方防线！',
+    ];
+    const rtBad = rtSamples.filter(s => {
+      const out = i18n.localizeRuntimeText(s);
+      return !out || out === s || CJK_RE.test(out);
+    });
+
+    const cssTokens = ['.tt-enemy-intent', '.scout-enemy-intent', '.is-engage', '.is-hold', 'body.cb-mode'];
+    const missCss = cssTokens.filter(t => !css.includes(t));
+    const p10CssDiff = (runCmd('git', ['diff', '--unified=0', '--', 'css/style.css']).stdout || '')
+      .split(/\r?\n/).filter(l => l.startsWith('+') && !l.startsWith('+++'));
+    const badCssContent = p10CssDiff.filter(l => /(?<![-\w])content\s*:/.test(l) && !/content\s*:\s*""/.test(l));
+    const badCssInf = p10CssDiff.filter(l => /\binfinite\b/i.test(l));
+    const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const blend = (bg, fg, a) => bg.map((c, i) => Math.round(fg[i] * a + c * (1 - a)));
+    const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagChecks = [
+      ['eng-12161f', '#fee2e2', blend(hexRgb('#12161f'), [153, 27, 27], 0.52)],
+      ['eng-181c26', '#fee2e2', blend(hexRgb('#181c26'), [153, 27, 27], 0.52)],
+      ['hold-12161f', '#e0f2fe', blend(hexRgb('#12161f'), [12, 74, 110], 0.44)],
+      ['hold-181c26', '#e0f2fe', blend(hexRgb('#181c26'), [12, 74, 110], 0.44)],
+      ['cb-eng-12161f', '#ffedd5', blend(hexRgb('#12161f'), [154, 52, 18], 0.58)],
+      ['cb-eng-181c26', '#ffedd5', blend(hexRgb('#181c26'), [154, 52, 18], 0.58)],
+      ['cb-hold-12161f', '#e0f2fe', blend(hexRgb('#12161f'), [3, 105, 161], 0.48)],
+      ['cb-hold-181c26', '#e0f2fe', blend(hexRgb('#181c26'), [3, 105, 161], 0.48)],
+    ];
+    const wcagBad = wcagChecks.filter(([, fg, bg]) => cr(hexRgb(fg), bg) < 4.5).map(([n]) => n);
+    let dp10 = 0, min10 = 0, str10 = null, cmt10 = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (cmt10) { if (ch === '*' && nx === '/') { cmt10 = false; i++; } continue; }
+      if (str10) { if (ch === '\\') { i++; continue; } if (ch === str10) str10 = null; continue; }
+      if (ch === '/' && nx === '*') { cmt10 = true; i++; continue; }
+      if (ch === '"' || ch === "'") { str10 = ch; continue; }
+      if (ch === '{') dp10++;
+      else if (ch === '}') { dp10--; if (dp10 < min10) min10 = dp10; }
+    }
+    const saveV2Ok = /v:\s*2/.test(buildSaveP10) && !/standby|_enemySpawnStandby|enemyIntent|aiV2/i.test(buildSaveP10);
+    const frozenOk = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'js/minimap.js', 'js/utils.js', 'js/audio_ex.js']).status === 0 && isAllowedIndexHtmlDiff();
+    const rm10 = read('README.md');
+    const readmeOk = ['平衡难度 AI', '下回合可接战', 'balance_sim.mjs'].every(k => rm10.includes(k));
+    check('p10-7', 'AC #8: 4 i18n keys/matchers (0 EN CJK), CSS/cb-mode/WCAG>=4.5/no-content/no-infinite/brace={0,0}, save v2, frozen zero-diff & README',
+      zhMiss.length === 0 && enBad.length === 0 && rtBad.length === 0 && missCss.length === 0 && badCssContent.length === 0 && badCssInf.length === 0 && wcagBad.length === 0 && dp10 === 0 && min10 === 0 && saveV2Ok && frozenOk && readmeOk,
+      JSON.stringify({ zhMiss, enBad, rtBad, missCss, badCssContent, badCssInf, wcagBad, dp10, min10, saveV2Ok, frozenOk, readmeOk }));
+  }
+}
+
+// ---------- (y) Phase 11 "分享战报回流" (Carbon AC 1-7) ----------
+console.log('\n=== (y) Phase 11 "分享战报回流" (Carbon AC 1-7) ===');
+{
+  const extractBraceFnP11 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const parenStart = src.indexOf('(', start);
+    if (parenStart < 0) return '';
+    let pd = 0, pStr = null, pCmt = false, pLine = false, afterParams = -1;
+    for (let i = parenStart; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pLine) { if (ch === '\n') pLine = false; continue; }
+      if (pCmt) { if (ch === '*' && nx === '/') { pCmt = false; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pLine = true; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = true; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { afterParams = i + 1; break; } }
+    }
+    if (afterParams < 0) return '';
+    const braceStart = src.indexOf('{', afterParams);
+    if (braceStart < 0) return '';
+    let d = 0, str = null, cmt = false, lineCmt = false;
+    for (let i = braceStart; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (lineCmt) { if (ch === '\n') lineCmt = false; continue; }
+      if (cmt) { if (ch === '*' && nx === '/') { cmt = false; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { lineCmt = true; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const { SCENARIOS: SC11, HERO_CLASSES: HC11, MUTATORS: MUT11 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const { SHARE_BASE_URL, buildSeedShareUrl, formatVictoryShareText } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+  const parseSrc = extractBraceFnP11(mainSrc, 'parseInboundSeedParams');
+  const clearSrc = extractBraceFnP11(mainSrc, 'clearInboundSeedQuery');
+  const hlSrc = extractBraceFnP11(mainSrc, 'shouldHighlightBattleReport');
+  const srgSrc = extractBraceFnP11(mainSrc, 'startRecommendedGame');
+  const buildSaveP11 = extractBraceFnP11(mainSrc, 'buildSavePayload');
+  const parseInbound = new Function('SCENARIOS', 'HERO_CLASSES', 'MUTATORS', `${parseSrc}\nreturn parseInboundSeedParams;`)(SC11, HC11, MUT11);
+  const shouldHl = new Function(`${hlSrc}\nreturn shouldHighlightBattleReport;`)();
+  const prevLangP11 = i18n.getLang();
+
+  // p11-1 (AC #1): Save v:2 hygiene, 7 __game hooks, frozen files zero-diff (index.html via whitelist) & README
+  {
+    const saveV2Ok = /v:\s*2/.test(buildSaveP11) && !/_inboundSeedChallenge|_battleReportHighlighted|battleReportHighlighted|inboundSeed/i.test(buildSaveP11);
+    const gameExports = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+    const reqHooks = [
+      'buildSeedShareUrl', 'parseInboundSeedParams', 'clearInboundSeedQuery',
+      'shouldHighlightBattleReport', 'setBattleReportHighlight', 'isBattleReportHighlighted', 'getInboundSeedChallenge',
+    ];
+    const missHooks = reqHooks.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExports));
+    const frozenOk = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'js/minimap.js', 'js/utils.js', 'js/audio_ex.js']).status === 0 && isAllowedIndexHtmlDiff();
+    const rm11 = read('README.md');
+    const readmeOk = ['同种战报分享与回流挑战', 'h3.idiotfan.wang', '护档预填', '高光'].every(k => rm11.includes(k));
+    check('p11-1', 'AC #1: save schema v:2 (0 new fields), 7 __game hooks, frozen zero-diff (index.html whitelisted) & README Phase 11',
+      saveV2Ok && missHooks.length === 0 && frozenOk && readmeOk,
+      JSON.stringify({ saveV2Ok, missHooks, frozenOk, readmeOk }));
+  }
+
+  // p11-2 (AC #2): parseInboundSeedParams & buildSeedShareUrl sanitization
+  {
+    const norm = parseInbound('?seed=isle-673&s=ashen&d=hard&c=archmage');
+    const normOk = JSON.stringify(norm) === JSON.stringify({ seed: 'ISLE-673', scenario: 'ashen', diff: 'hard', heroClass: 'archmage', mutators: [] });
+    const badSeeds = [
+      '', '?seed=', '?seed=%20%20', '?seed=ABCDEFGHIJKLMNOPQ', // 17 chars
+      '?seed=<script>alert(1)</script>', '?seed=BAD_SEED', '?seed=ISLE!673', '?seed=中文123',
+    ];
+    const badSeedsOk = badSeeds.every(q => parseInbound(q) === null);
+    const fallback = parseInbound('?seed=DRAGON-402&s=__proto__&d=insane&c=constructor');
+    const fallbackOk = JSON.stringify(fallback) === JSON.stringify({ seed: 'DRAGON-402', scenario: 'classic', diff: 'normal', heroClass: 'paladin', mutators: [] });
+    const mutKeys = Object.keys(MUT11);
+    const mutQuery = `?seed=MIX-1&m=${encodeURIComponent(['__proto__', 'invalid', mutKeys[0], mutKeys[0], ...mutKeys.slice(1), 'extra_fake'].join(','))}`;
+    const mutParsed = parseInbound(mutQuery);
+    const mutOk = mutParsed && mutParsed.mutators.length === Math.min(6, mutKeys.length) &&
+      mutParsed.mutators.every((k, i, a) => Object.prototype.hasOwnProperty.call(MUT11, k) && a.indexOf(k) === i);
+    const smokeNull = parseInbound('?smoke=map&seed=ISLE-673') === null;
+
+    const uValid = buildSeedShareUrl({ seed: 'isle-673', scenario: 'ashen', diff: 'hard', heroClass: 'archmage', mutators: ['__proto__', mutKeys[0], mutKeys[0], ...mutKeys.slice(1)] });
+    const uBad = ['', '   ', 'ABCDEFGHIJKLMNOPQ', '<script>', 'BAD_1'].every(s => buildSeedShareUrl({ seed: s }) === '');
+    const uFallback = buildSeedShareUrl({ seed: 'dragon-402', scenario: '__proto__', diff: 'mythic', heroClass: 'toString' });
+    const uOk = uValid.startsWith(`${SHARE_BASE_URL}?seed=ISLE-673&s=ashen&d=hard&c=archmage&m=`) &&
+      uValid.split('&m=')[1].split(',').length === Math.min(6, mutKeys.length) &&
+      uFallback === `${SHARE_BASE_URL}?seed=DRAGON-402&s=classic&d=normal&c=paladin` && uBad;
+    check('p11-2', 'AC #2: parseInboundSeedParams & buildSeedShareUrl sanitize case/len/XSS/enums/__proto__/mutator cap=6/smoke',
+      normOk && badSeedsOk && fallbackOk && mutOk && smokeNull && uOk,
+      JSON.stringify({ normOk, badSeedsOk, fallbackOk, mutOk, smokeNull, uValid, uFallback, uBad }));
+  }
+
+  // p11-3 (AC #3): ZH/EN 4 share buttons contain deep link, EN 0 CJK (incl rankZh-only fallback), legacy clean, showEnd(false) 3-button matrix
+  {
+    const prevDocQsa = globalThis.document.querySelectorAll;
+    const savedIds = new Map(['btn-copy-report', 'btn-close-modal', 'btn-cg-copy', 'btn-cg-continue', 'btn-cg-restart', 'btn-copy-end', 'btn-continue', 'btn-restart', 'btn-copy-seed', 'btn-back-prebattle', 'btn-retry-battle'].map(id => [id, mockElements.get(id)]));
+    let lastCopied = '';
+    const u = Object.create(UI.prototype);
+    u.h = {};
+    u.els = { modalBox: makeMockEl('modal-box') };
+    u.toast = () => {};
+    u.copyTextSafe = (txt) => { lastCopied = txt; };
+    u.openModal = (hStr) => { u.els.modalBox.innerHTML = hStr; };
+    u.closeModal = () => {};
+    u.runConfetti = () => {};
+    u.stopConfetti = () => {};
+    const bindBtn = (id) => { const b = makeMockEl(id); mockElements.set(id, b); return b; };
+    try {
+      const p11Keys = ['br.copyBtn', 'br.shareLink', 'share.victoryTpl', 'share.kingdomSeed', 'start.inboundSub', 'start.inboundNote'];
+      i18n.setLang('zh');
+      const zhKeysOk = p11Keys.every(k => i18n.t(k) && i18n.t(k) !== k);
+      i18n.setLang('en');
+      const enKeysOk = p11Keys.every(k => i18n.t(k) && i18n.t(k) !== k && !CJK_RE.test(i18n.t(k)));
+      const noCapSeed = !i18n.t('br.shareLink').includes('Seed ');
+
+      const summary = { rounds: 2, xpGain: 300, kills: 18, flawless: true, mapSeed: 'DRAGON-402', scenario: 'ashen', diff: 'hard', heroClass: 'archmage', mutators: ['ironman'], day: 7, campScore: 360, rankZh: '🔥 S · 远古黑龙级', rankEn: '🔥 S · Elder Black Dragon' };
+      const summaryZhOnlyRank = { ...summary, rankEn: undefined };
+
+      // 1) #btn-copy-report (ZH / EN / legacy no mapSeed)
+      const crBtn = bindBtn('btn-copy-report'); bindBtn('btn-close-modal');
+      i18n.setLang('zh');
+      u.openBattleReportModal([{ day: 3, title: '黑龙', rounds: 2, kills: 12, squads: [], scenario: 'ashen', diff: 'hard', mapSeed: 'DRAGON-402', heroClass: 'archmage' }]);
+      crBtn.onclick();
+      const repZh = lastCopied;
+      i18n.setLang('en');
+      u.openBattleReportModal([{ day: 3, title: '黑龙', rounds: 2, kills: 12, squads: [], scenario: 'ashen', diff: 'hard', mapSeed: 'DRAGON-402', heroClass: 'archmage' }]);
+      crBtn.onclick();
+      const repEn = lastCopied;
+      u.openBattleReportModal([{ day: 1, title: 'Ghost', rounds: 2, kills: 14, squads: [] }]);
+      crBtn.onclick();
+      const repLeg = lastCopied;
+
+      // 2) #btn-cg-copy (ZH / EN)
+      const cgBtn = bindBtn('btn-cg-copy'); bindBtn('btn-cg-continue'); bindBtn('btn-cg-restart');
+      i18n.setLang('zh');
+      u.showVictoryCG('通关用时 7 天', () => {}, () => {}, '大陆重归和平！', null, summary);
+      cgBtn.onclick();
+      const cgZh = lastCopied;
+      i18n.setLang('en');
+      u.showVictoryCG('Cleared in 7d', () => {}, () => {}, 'Peace restored!', null, summary);
+      cgBtn.onclick();
+      const cgEn = lastCopied;
+
+      // 3) #btn-copy-end (ZH / EN) + rankZh-only fallback must not leak CJK in EN
+      const ceBtn = bindBtn('btn-copy-end'); bindBtn('btn-continue'); bindBtn('btn-restart');
+      i18n.setLang('zh');
+      u.showEnd(true, '<b>7天</b>', () => {}, () => {}, null, summary);
+      ceBtn.onclick();
+      const endZh = lastCopied;
+      i18n.setLang('en');
+      u.showEnd(true, '<b>7d</b>', () => {}, () => {}, null, summary);
+      ceBtn.onclick();
+      const endEn = lastCopied;
+      const noLeakEn = formatVictoryShareText(summaryZhOnlyRank, { en: true, fallbackText: 'fallback' });
+
+      // 4) #btn-copy-seed (ZH / EN)
+      const csBtn = bindBtn('btn-copy-seed');
+      const kwState = { scenario: 'ashen', heroClass: 'archmage', mutators: ['ironman'], res: { gold: 1000, wood: 5, ore: 5 }, mines: { sawmill: 0, ore: 0, gold: 0 }, buildings: {}, hero: { classId: 'archmage', army: [], level: 1, skills: {}, artifacts: [] }, heroes: [], chronicle: [], capturedCastles: 0 };
+      const kwWorld = { mapSeed: 'DRAGON-402', objects: new Map(), enemyHeroes: [], getPlayerCastles: () => [] };
+      i18n.setLang('zh');
+      u.openKingdom(kwState, kwWorld, null, { diff: 'hard' });
+      csBtn.onclick();
+      const kwZh = lastCopied;
+      i18n.setLang('en');
+      u.openKingdom(kwState, kwWorld, null, { diff: 'hard' });
+      csBtn.onclick();
+      const kwEn = lastCopied;
+
+      // 5) showEnd(false) keeps exact 3-button matrix (no share button added)
+      u.showEnd(false, 'Defeat', () => {}, null, () => {}, { rounds: 2, xpGain: 0, kills: 1, flawless: false }, () => {});
+      const btnsBlock = u.els.modalBox.innerHTML.match(/<div class="modal-btns">([\s\S]*?)<\/div>/)?.[1] || '';
+      const loseIds = [...btnsBlock.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+      const loseOk = JSON.stringify(loseIds) === JSON.stringify(['btn-back-prebattle', 'btn-retry-battle', 'btn-restart']);
+
+      const urlSub = `${SHARE_BASE_URL}?seed=DRAGON-402`;
+      const allUrlsOk = [repZh, repEn, cgZh, cgEn, endZh, endEn, kwZh, kwEn].every(s => s.includes(urlSub));
+      const allEnClean = [repEn, cgEn, endEn, kwEn, noLeakEn].every(s => !CJK_RE.test(s)) && noLeakEn.includes(urlSub);
+      const legOk = !repLeg.includes('ISLE-673') && !repLeg.includes('Seed ') && !repLeg.includes(SHARE_BASE_URL);
+      check('p11-3', 'AC #3: 4 share buttons carry deep link (ZH/EN), EN 0 CJK (incl rankZh-only fallback), legacy omits URL/Seed, showEnd(false)=3 btns',
+        zhKeysOk && enKeysOk && noCapSeed && allUrlsOk && allEnClean && legOk && loseOk,
+        JSON.stringify({ zhKeysOk, enKeysOk, noCapSeed, allUrlsOk, allEnClean, legOk, loseIds }));
+    } finally {
+      globalThis.document.querySelectorAll = prevDocQsa;
+      for (const [id, prev] of savedIds.entries()) {
+        if (prev) mockElements.set(id, prev); else mockElements.delete(id);
+      }
+      i18n.setLang(prevLangP11);
+    }
+  }
+
+  // p11-4 (AC #4): New visitor (no save) 1-click inbound seed flow + ZH<->EN switch + replaceState cleanup
+  {
+    const prevDocQsa = globalThis.document.querySelectorAll;
+    const savedIds = new Map(['start-rec-sub', 'start-custom-panel', 'map-seed', 'seed-inbound-note'].map(id => [id, mockElements.get(id)]));
+    const subEl = makeMockEl('start-rec-sub');
+    const customPanel = makeMockEl('start-custom-panel', { classes: ['hidden'] });
+    const seedInput = makeMockEl('map-seed');
+    seedInput.value = '';
+    const diffBtns = ['easy', 'normal', 'hard'].map(d => makeMockEl(`d-${d}`, { dataset: { diff: d }, classes: d === 'normal' ? ['diff-rec'] : [] }));
+    mockElements.set('start-rec-sub', subEl);
+    mockElements.set('start-custom-panel', customPanel);
+    mockElements.set('map-seed', seedInput);
+    mockElements.delete('seed-inbound-note');
+    globalThis.document.querySelectorAll = (sel) => sel === 'button[data-diff]' ? diffBtns : [];
+    const u = Object.create(UI.prototype);
+    u.selectedScenario = 'classic'; u.selectedClass = 'paladin'; u.selectedMutators = new Set();
+    u.renderStartPickers = () => {};
+    try {
+      const cfg = parseInbound('?seed=DRAGON-402&s=ashen&d=hard&c=archmage');
+      i18n.setLang('zh');
+      u.applyInboundSeedChallenge(cfg, { hasSave: false });
+      const zhSub = subEl.textContent;
+      const stayedCollapsed = customPanel.classList.contains('hidden');
+      const zhSubOk = zhSub.includes('DRAGON-402') && subEl.dataset.inboundSeed === 'DRAGON-402';
+
+      i18n.setLang('en');
+      i18n.applyStaticI18n();
+      const afterStaticEn = subEl.textContent;
+      u.syncInboundSeedUi();
+      const enSub = subEl.textContent;
+      const enSubOk = afterStaticEn === zhSub && enSub.includes('DRAGON-402') && !CJK_RE.test(enSub);
+
+      // startRecommendedGame() launches with inbound params
+      let setDiffArg = null, startOpts = null;
+      const runSrg = new Function('_inboundSeedChallenge', 'setDifficulty', 'startNewGame', 'RECOMMENDED_RUN', 'isRecommendedFirstRun', `${srgSrc}\nreturn startRecommendedGame;`)(
+        cfg, (d) => { setDiffArg = d; }, (o) => { startOpts = o; }, { diff: 'normal', scenario: 'classic', heroClass: 'paladin', mapSeed: 'ISLE-673', mutators: [] }, () => true
+      );
+      runSrg();
+      const srgOk = setDiffArg === 'hard' && startOpts?.mapSeed === 'DRAGON-402' && startOpts?.scenario === 'ashen' && startOpts?.heroClass === 'archmage';
+
+      // clearInboundSeedQuery() clears query string while preserving pathname + hash (and leaves non-seed search alone)
+      const histCalls = [];
+      let uiCleared = 0;
+      const runClear = new Function('ui', `${clearSrc}\nreturn clearInboundSeedQuery;`)({ clearInboundSeedChallenge: () => { uiCleared++; } });
+      runClear({ search: '?seed=DRAGON-402&s=ashen&d=hard&c=archmage', pathname: '/h3/', hash: '#play' }, { replaceState: (...a) => histCalls.push(a) });
+      const clearOk = histCalls.length === 1 && histCalls[0][2] === '/h3/#play' && uiCleared === 1;
+      const histSkip = [];
+      runClear({ search: '?lang=en', pathname: '/h3/', hash: '' }, { replaceState: (...a) => histSkip.push(a) });
+      const skipOk = histSkip.length === 0;
+
+      check('p11-4', 'AC #4: new visitor keeps panel collapsed, #start-rec-sub ZH<->EN safe (0 CJK, no applyStaticI18n clobber), 1-click launch & replaceState clear',
+        stayedCollapsed && zhSubOk && enSubOk && srgOk && clearOk && skipOk,
+        JSON.stringify({ stayedCollapsed, zhSubOk, enSubOk, srgOk, clearOk, skipOk, histCalls }));
+    } finally {
+      globalThis.document.querySelectorAll = prevDocQsa;
+      for (const [id, prev] of savedIds.entries()) {
+        if (prev) mockElements.set(id, prev); else mockElements.delete(id);
+      }
+      i18n.setLang(prevLangP11);
+    }
+  }
+
+  // p11-5 (AC #5): Deterministic same-seed map generation (DRAGON-402 ashen hard) & ISLE-673 Day 1 double-haul intact
+  {
+    const buildDetWorld = (scenario, mapSeed, diffKey) => {
+      setDifficulty(diffKey);
+      const m = new WorldMap({ add() {}, remove() {} }, {});
+      m.scenario = scenario; m.mapSeed = mapSeed; m.objects = new Map(); m.pathTiles = new Set();
+      m.bookmarks = []; m.day = 1; m.spawnCount = 0;
+      m.addObject = function (kind, x, y, data = {}) { const o = { kind, x, y, data: { ...data }, mesh: null }; this.objects.set(`${x},${y}`, o); return o; };
+      m.genTerrainTypes();
+      m.tileH = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(0));
+      m.placeObjects();
+      return {
+        startPos: m.startPos,
+        objects: [...m.objects.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, o]) => [k, o.kind, o.x, o.y, o.data]),
+      };
+    };
+    const w1 = buildDetWorld('ashen', 'DRAGON-402', 'hard');
+    const w2 = buildDetWorld('ashen', 'DRAGON-402', 'hard');
+    const detOk = w1.objects.length > 0 && JSON.stringify(w1) === JSON.stringify(w2);
+
+    const isle = makeIsle673('normal');
+    const s1 = isle.bestAdjacentTile(isle.objects.get('9,35'));
+    isle.hero.x = s1.x; isle.hero.y = s1.y; isle.objects.delete('9,35'); isle._worldStateRev = (isle._worldStateRev || 0) + 1;
+    const pMine = isle.findPath(isle.hero.x, isle.hero.y, 10, 35);
+    isle.hero.x = 10; isle.hero.y = 35;
+    const pChest = isle.findPath(isle.hero.x, isle.hero.y, 8, 29);
+    const isleTotal = s1.path.total + pMine.total + pChest.total;
+    const isleOk = s1.path.total === 4.5 && pMine.total === 2 && pChest.total === 8.5 && isleTotal === 15;
+    setDifficulty('normal');
+    check('p11-5', 'AC #5: DRAGON-402/ashen/hard generates byte-identical objects twice & ISLE-673 Day 1 route stays 4.5+2+8.5=15',
+      detOk && isleOk,
+      JSON.stringify({ detOk, objCount: w1.objects.length, isleCosts: [s1.path.total, pMine.total, pChest.total, isleTotal] }));
+  }
+
+  // p11-6 (AC #6): Returning player (has save) keeps save intact, #btn-continue-save sole .btn-primary, panel expanded & plain-text note
+  {
+    const prevDocQsa = globalThis.document.querySelectorAll;
+    const prevCreate = globalThis.document.createElement;
+    const savedIds = new Map(['btn-continue-save', 'start-rec-sub', 'start-custom-panel', 'start-more-panel', 'btn-start-custom', 'btn-start-more', 'map-seed', 'seed-inbound-note'].map(id => [id, mockElements.get(id)]));
+    const saveSentinel = JSON.stringify({ v: 2, day: 4, marker: 'PROTECTED_SAVE' });
+    localStorage.setItem('homm3d_save_test_p11', saveSentinel);
+    const btnCont = makeMockEl('btn-continue-save', { classes: ['btn-gold', 'btn-primary'] });
+    const subEl = makeMockEl('start-rec-sub');
+    const customPanel = makeMockEl('start-custom-panel', { classes: ['hidden'] });
+    customPanel.prepend = (n) => { n.parentNode = customPanel; customPanel.children.unshift(n); if (n.id) mockElements.set(n.id, n); };
+    customPanel.removeChild = (n) => { const idx = customPanel.children.indexOf(n); if (idx >= 0) customPanel.children.splice(idx, 1); if (n?.id && mockElements.get(n.id) === n) mockElements.delete(n.id); };
+    const morePanel = makeMockEl('start-more-panel', { classes: [] });
+    const customBtn = makeMockEl('btn-start-custom');
+    const moreBtn = makeMockEl('btn-start-more');
+    const seedInput = makeMockEl('map-seed'); seedInput.value = '';
+    const diffBtns = ['easy', 'normal', 'hard'].map(d => makeMockEl(`d2-${d}`, { dataset: { diff: d }, classes: d === 'normal' ? ['diff-rec'] : [] }));
+    [['btn-continue-save', btnCont], ['start-rec-sub', subEl], ['start-custom-panel', customPanel], ['start-more-panel', morePanel], ['btn-start-custom', customBtn], ['btn-start-more', moreBtn], ['map-seed', seedInput]].forEach(([k, v]) => mockElements.set(k, v));
+    mockElements.delete('seed-inbound-note');
+    globalThis.document.querySelectorAll = (sel) => sel === 'button[data-diff]' ? diffBtns : [];
+    const u = Object.create(UI.prototype);
+    u.selectedScenario = 'classic'; u.selectedClass = 'paladin'; u.selectedMutators = new Set();
+    u.renderStartPickers = () => {};
+    try {
+      const cfg = parseInbound('?seed=DRAGON-402&d=hard');
+      i18n.setLang('zh');
+      u.applyInboundSeedChallenge(cfg, { hasSave: true });
+      const note = mockElements.get('seed-inbound-note');
+      const saveUntouched = localStorage.getItem('homm3d_save_test_p11') === saveSentinel;
+      const bootStart11 = mainSrc.indexOf('async function boot()');
+      const prebootSlice = mainSrc.slice(mainSrc.lastIndexOf('controls.enabled = false;', bootStart11), bootStart11);
+      const bootBody11 = mainSrc.slice(bootStart11);
+      const bootSaveBranchIdx = bootBody11.indexOf('if (bootSave) {');
+      const inboundBranchIdx = bootBody11.indexOf('else if (!SMOKE && _inboundSeedChallenge');
+      const noOverwriteInBoot = prebootSlice.length > 0 && !/setItem|removeItem/.test(prebootSlice) &&
+        bootSaveBranchIdx > 0 && inboundBranchIdx > bootSaveBranchIdx;
+      const panelExpanded = !customPanel.classList.contains('hidden') && customBtn.getAttribute('aria-expanded') === 'true' && morePanel.classList.contains('hidden') && moreBtn.getAttribute('aria-expanded') === 'false';
+      const primaryOk = btnCont.classList.contains('btn-primary') && diffBtns.every(b => !b.classList.contains('btn-primary')) && diffBtns[2].classList.contains('diff-rec') && !diffBtns[1].classList.contains('diff-rec');
+      const noteZh = note?.textContent || '';
+      i18n.setLang('en'); u.syncInboundSeedUi();
+      const noteEn = note?.textContent || '';
+      const noteOk = !!note && customPanel.children[0] === note && note.getAttribute('role') === 'status' &&
+        !/<button/i.test(note.innerHTML || '') && note.children.length === 0 &&
+        noteZh.includes('DRAGON-402') && noteEn.includes('DRAGON-402') && !CJK_RE.test(noteEn);
+      u.clearInboundSeedChallenge();
+      const clearedOk = !mockElements.get('seed-inbound-note') && !customPanel.children.includes(note);
+      check('p11-6', 'AC #6: returning player save untouched, #btn-continue-save sole .btn-primary, panel expanded, #map-seed & plain-text note ZH<->EN',
+        saveUntouched && noOverwriteInBoot && panelExpanded && primaryOk && seedInput.value === 'DRAGON-402' && noteOk && clearedOk,
+        JSON.stringify({ saveUntouched, noOverwriteInBoot, panelExpanded, primaryOk, seedVal: seedInput.value, noteOk, clearedOk }));
+    } finally {
+      localStorage.removeItem('homm3d_save_test_p11');
+      globalThis.document.querySelectorAll = prevDocQsa;
+      globalThis.document.createElement = prevCreate;
+      for (const [id, prev] of savedIds.entries()) {
+        if (prev) mockElements.set(id, prev); else mockElements.delete(id);
+      }
+      i18n.setLang(prevLangP11);
+    }
+  }
+
+  // p11-7 (AC #7): Highlight gating/clearing, absolute OG meta + negative whitelist tests, Phase 11 CSS (cb-mode, perf-low, PRM, no infinite/content, <=200ms, WCAG>=4.5, braces={0,0})
+  {
+    const hlCasesOk =
+      shouldHl({ win: true, isRecommendedEarly: true, startPlayerTotal: 20, endTotal: 20, rounds: 1, kills: 15 }) === false &&
+      shouldHl({ win: true, isRecommendedEarly: false, startPlayerTotal: 20, endTotal: 20, rounds: 5, kills: 3 }) === true &&
+      shouldHl({ win: true, isRecommendedEarly: false, startPlayerTotal: 20, endTotal: 15, rounds: 2, kills: 10 }) === true &&
+      shouldHl({ win: true, isRecommendedEarly: false, startPlayerTotal: 20, endTotal: 15, rounds: 3, kills: 12 }) === false &&
+      shouldHl({ win: true, isRecommendedEarly: false, startPlayerTotal: 20, endTotal: 15, rounds: 2, kills: 9 }) === false &&
+      shouldHl({ win: false, isRecommendedEarly: false, startPlayerTotal: 20, endTotal: 20, rounds: 1, kills: 15 }) === false;
+    const clearCalls = (mainSrc.match(/setBattleReportHighlight\(false\)/g) || []).length;
+    const refreshSyncOk = /if \(hasHist && _battleReportHighlighted\) repBtn\.setAttribute\('data-highlight', '1'\);\s*\n\s*else repBtn\.removeAttribute\('data-highlight'\);/.test(mainSrc);
+    const clickClearOk = /getElementById\('btn-last-report'\)\?\.addEventListener\('click',[\s\S]{0,120}setBattleReportHighlight\(false\)/.test(mainSrc);
+    const endTurnClearOk = /function endTurn\(\)[\s\S]{0,140}setBattleReportHighlight\(false\)/.test(mainSrc);
+
+    const ogOk =
+      /<meta property="og:type" content="website">/.test(html) &&
+      /<meta property="og:url" content="https:\/\/h3\.idiotfan\.wang\/">/.test(html) &&
+      /<meta property="og:image" content="https:\/\/h3\.idiotfan\.wang\/docs\/title\.png">/.test(html) &&
+      /<meta name="twitter:card" content="summary_large_image">/.test(html);
+    const idxDiff = runCmd('git', ['diff', '--unified=0', '--', 'index.html']).stdout || '';
+    const idxBodyUntouched = !/<body>|<\/body>|id="/.test(idxDiff);
+    const negBodyFalse = isAllowedIndexHtmlDiff('-<div>a</div>\n+<div>b</div>') === false;
+    const negExtraFalse = isAllowedIndexHtmlDiff('-<meta property="og:image" content="docs/title.png">\n+<meta property="og:type" content="website">\n+<meta property="og:url" content="https://h3.idiotfan.wang/">\n+<meta property="og:image" content="https://h3.idiotfan.wang/docs/title.png">\n+<meta name="twitter:card" content="summary_large_image">\n+<meta name="evil" content="1">') === false;
+    const negPartialFalse = isAllowedIndexHtmlDiff('-<meta property="og:image" content="docs/title.png">\n+<meta property="og:image" content="https://h3.idiotfan.wang/docs/title.png">') === false;
+
+    const p11Idx = css.indexOf('/* ---------- Phase 11:');
+    const p11Css = p11Idx >= 0 ? css.slice(p11Idx) : '';
+    const cssSelOk = ['.seed-inbound-note', 'body.cb-mode .seed-inbound-note', 'body.perf-low .seed-inbound-note', '#btn-last-report[data-highlight="1"]', 'body.cb-mode #btn-last-report[data-highlight="1"]', 'body.perf-low #btn-last-report[data-highlight="1"]'].every(s => p11Css.includes(s));
+    const prm11 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const prm11Ok = prm11.includes('.seed-inbound-note') && prm11.includes('#btn-last-report[data-highlight="1"]') && prm11.includes('transition: none !important');
+    const noInf11 = !/\binfinite\b/i.test(p11Css);
+    const noContent11 = !/(?<![-\w])content\s*:/.test(p11Css);
+    const longDur11 = [...p11Css.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].filter(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) > 200).map(m => m[0]);
+    const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const blend = (bg, fg, a) => bg.map((c, i) => Math.round(fg[i] * a + c * (1 - a)));
+    const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagPairs11 = [
+      ['note-def-dark', '#f6e7c4', blend([24, 18, 10], [30, 22, 11], 0.92)],
+      ['note-def-white', '#f6e7c4', blend([255, 255, 255], [30, 22, 11], 0.92)],
+      ['note-cb-dark', '#e0f2fe', blend([24, 18, 10], [12, 42, 66], 0.92)],
+      ['note-cb-white', '#e0f2fe', blend([255, 255, 255], [12, 42, 66], 0.92)],
+      ['note-pl', '#f6e7c4', hexRgb('#1c1409')],
+      ['note-pl-cb', '#e0f2fe', hexRgb('#0c2a42')],
+      ['rep-top', '#fff8de', hexRgb('#5d451c')], ['rep-bot', '#fff8de', hexRgb('#3a2910')],
+      ['rep-hov-top', '#fffdf2', hexRgb('#6e5120')], ['rep-hov-bot', '#fffdf2', hexRgb('#473213')],
+      ['rep-cb-top', '#f0f9ff', hexRgb('#0b3b59')], ['rep-cb-bot', '#f0f9ff', hexRgb('#08263d')],
+      ['rep-cb-hov-top', '#ffffff', hexRgb('#0e4a6f')], ['rep-cb-hov-bot', '#ffffff', hexRgb('#0a324f')],
+      ['rep-pl', '#fff8de', hexRgb('#473314')], ['rep-pl-hov', '#fffdf2', hexRgb('#59401a')],
+      ['rep-pl-cb', '#f0f9ff', hexRgb('#0b3b59')], ['rep-pl-cb-hov', '#ffffff', hexRgb('#0e4a6f')],
+    ];
+    const wcagBad11 = wcagPairs11.filter(([, fg, bg]) => cr(hexRgb(fg), bg) < 4.5).map(([n, fg, bg]) => `${n}=${cr(hexRgb(fg), bg).toFixed(2)}`);
+    let dp11 = 0, min11 = 0, str11 = null, cmt11 = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (cmt11) { if (ch === '*' && nx === '/') { cmt11 = false; i++; } continue; }
+      if (str11) { if (ch === '\\') { i++; continue; } if (ch === str11) str11 = null; continue; }
+      if (ch === '/' && nx === '*') { cmt11 = true; i++; continue; }
+      if (ch === '"' || ch === "'") { str11 = ch; continue; }
+      if (ch === '{') dp11++;
+      else if (ch === '}') { dp11--; if (dp11 < min11) min11 = dp11; }
+    }
+    check('p11-7', 'AC #7: highlight gating & clear sites, OG/Twitter absolute meta + negative whitelist tests, CSS cb-mode/perf-low/PRM/no-inf/no-content/<=200ms/WCAG>=4.5/braces={0,0}',
+      hlCasesOk && clearCalls >= 10 && refreshSyncOk && clickClearOk && endTurnClearOk && ogOk && idxBodyUntouched && negBodyFalse && negExtraFalse && negPartialFalse && cssSelOk && prm11Ok && noInf11 && noContent11 && longDur11.length === 0 && wcagBad11.length === 0 && dp11 === 0 && min11 === 0,
+      JSON.stringify({ hlCasesOk, clearCalls, refreshSyncOk, clickClearOk, endTurnClearOk, ogOk, idxBodyUntouched, negBodyFalse, negExtraFalse, negPartialFalse, cssSelOk, prm11Ok, noInf11, noContent11, longDur11, wcagBad11, dp11, min11 }));
+  }
+
+  // p11-w3 (Wave 3 boundary polish): pre-boot guard, !!report & retreat clear, hasSave true->false & detached note ref, tForLang & formatVictoryShareText purity, CSS subordination vs primary CTA
+  {
+    const { tForLang } = await import(pathToFileURL(path.join(ROOT, 'js/i18n.js')).href);
+
+    // (a) gameplay (main.js): pre-boot dedupe guard, world.build count, !!report guard, safe retreat clear, clearCalls >= 10
+    const bootStartW3 = mainSrc.indexOf('async function boot()');
+    const preBootW3 = mainSrc.slice(mainSrc.lastIndexOf('let _preBootInboundApplied = false;', bootStartW3), bootStartW3);
+    const bootBodyW3 = mainSrc.slice(bootStartW3);
+    const preBootGuardSrcOk =
+      /let _preBootInboundApplied = false;\s*\n\s*let _preBootInboundHasSave = null;/.test(preBootW3) &&
+      /_preBootInboundHasSave = !!_ok;\s*\n\s*_preBootInboundApplied = true;\s*\n\s*ui\.applyInboundSeedChallenge\?\.\(_inboundSeedChallenge,\s*\{\s*hasSave:\s*_preBootInboundHasSave\s*\}\);/.test(preBootW3) &&
+      !/setItem|removeItem/.test(preBootW3);
+    const bootGuardSrcOk =
+      /if \(!SMOKE && _inboundSeedChallenge && state\.mode === 'start' && !startPending\) \{\s*\n\s*if \(!_preBootInboundApplied \|\| _preBootInboundHasSave !== !!bootSave\) \{\s*\n\s*_preBootInboundHasSave = !!bootSave;\s*\n\s*_preBootInboundApplied = true;\s*\n\s*ui\.applyInboundSeedChallenge\?\.\(_inboundSeedChallenge,\s*\{\s*hasSave:\s*!!bootSave\s*\}\);\s*\n\s*\}\s*\n\s*\}/.test(bootBodyW3);
+    const guardCond = bootBodyW3.match(/if \((!_preBootInboundApplied \|\| _preBootInboundHasSave !== !!bootSave)\)/)?.[1] || '';
+    const evalBootGuard = (applied, preHas, bootHas) => {
+      let called = null;
+      const _preBootInboundApplied = applied, _preBootInboundHasSave = preHas, bootSave = bootHas ? { v: 2 } : null;
+      if (guardCond && new Function('_preBootInboundApplied', '_preBootInboundHasSave', 'bootSave', `return (${guardCond});`)(_preBootInboundApplied, _preBootInboundHasSave, bootSave)) {
+        called = !!bootSave;
+      }
+      return called;
+    };
+    const bootGuardBehOk = !!guardCond &&
+      evalBootGuard(true, false, false) === null &&
+      evalBootGuard(true, true, true) === null &&
+      evalBootGuard(true, false, true) === true &&
+      evalBootGuard(true, true, false) === false &&
+      evalBootGuard(false, null, false) === false;
+    const worldBuildBootCount = (bootBodyW3.slice(0, bootBodyW3.indexOf('if (bootSave && state.mode === \'start\'')).match(/world\.build\(/g) || []).length;
+    const worldBuildOk = worldBuildBootCount === 6 && (mainSrc.match(/world\.build\(/g) || []).length === 9;
+    const reportGuardOk = /setBattleReportHighlight\(!!report && shouldHighlightBattleReport\(\{/.test(mainSrc);
+    const retreatIdx = mainSrc.indexOf("if (result === 'retreat')");
+    const retreatSlice = retreatIdx >= 0 ? mainSrc.slice(retreatIdx, retreatIdx + 2400) : '';
+    const retreatClearOk = /if \(!surviving\.length\) \{[\s\S]*?return;\s*\n\s*\}\s*\n\s*setBattleReportHighlight\(false\);\s*\n\s*h\.army = surviving;/.test(retreatSlice);
+    const clearCallsW3 = (mainSrc.match(/setBattleReportHighlight\(false\)/g) || []).length;
+    const mainW3Ok = preBootGuardSrcOk && bootGuardSrcOk && bootGuardBehOk && worldBuildOk && reportGuardOk && retreatClearOk && clearCallsW3 >= 10;
+
+    // (b) ui-i18n (ui.js & i18n.js): hasSave true->false vs false->false, detached note ref, tForLang & formatVictoryShareText
+    const prevDocQsa = globalThis.document.querySelectorAll;
+    const prevCreate = globalThis.document.createElement;
+    const savedIds = new Map(['start-rec-sub', 'start-custom-panel', 'start-more-panel', 'btn-start-custom', 'btn-start-more', 'map-seed', 'seed-inbound-note'].map(id => [id, mockElements.get(id)]));
+    const subEl = makeMockEl('start-rec-sub');
+    const customPanel = makeMockEl('start-custom-panel', { classes: [] }); // manually expanded initially
+    // Intentionally DO NOT insert into mockElements so $('seed-inbound-note') returns null!
+    customPanel.prepend = (n) => { n.parentNode = customPanel; customPanel.children.unshift(n); };
+    customPanel.removeChild = (n) => { const idx = customPanel.children.indexOf(n); if (idx >= 0) customPanel.children.splice(idx, 1); };
+    const morePanel = makeMockEl('start-more-panel', { classes: [] });
+    const customBtn = makeMockEl('btn-start-custom');
+    customBtn.setAttribute('aria-expanded', 'true');
+    const moreBtn = makeMockEl('btn-start-more');
+    const seedInput = makeMockEl('map-seed'); seedInput.value = '';
+    const diffBtns = ['easy', 'normal', 'hard'].map(d => makeMockEl(`dw3-${d}`, { dataset: { diff: d }, classes: d === 'normal' ? ['diff-rec'] : [] }));
+    [['start-rec-sub', subEl], ['start-custom-panel', customPanel], ['start-more-panel', morePanel], ['btn-start-custom', customBtn], ['btn-start-more', moreBtn], ['map-seed', seedInput]].forEach(([k, v]) => mockElements.set(k, v));
+    mockElements.delete('seed-inbound-note');
+    globalThis.document.querySelectorAll = (sel) => sel === 'button[data-diff]' ? diffBtns : [];
+    const u = Object.create(UI.prototype);
+    u._inboundSeed = null; u._inboundHasSave = false; u._inboundNoteEl = null;
+    u.selectedScenario = 'classic'; u.selectedClass = 'paladin'; u.selectedMutators = new Set();
+    u.renderStartPickers = () => {};
+    let uiW3Ok = false, uiW3Detail = {};
+    try {
+      const cfg = parseInbound('?seed=DRAGON-402&s=ashen&d=hard&c=archmage');
+      i18n.setLang('zh');
+      // false -> false: must NOT force-collapse manually expanded panel
+      u.applyInboundSeedChallenge(cfg, { hasSave: false });
+      const stayedOpenFalseToFalse = !customPanel.classList.contains('hidden') && customBtn.getAttribute('aria-expanded') === 'true' && u._inboundNoteEl === null;
+
+      // false -> true with detached note (not in mockElements)
+      u.applyInboundSeedChallenge(cfg, { hasSave: true });
+      const detachedNote = u._inboundNoteEl;
+      const detachedCreated = !!detachedNote && !mockElements.get('seed-inbound-note') && customPanel.children[0] === detachedNote;
+      const detachedZhOk = !!detachedNote && detachedNote.textContent.includes('DRAGON-402') && CJK_RE.test(detachedNote.textContent);
+
+      // repeat true reuses cached note
+      u.applyInboundSeedChallenge(cfg, { hasSave: true });
+      const reusedNoDup = customPanel.children.length === 1 && u._inboundNoteEl === detachedNote;
+
+      // language switch updates detached cached note
+      i18n.setLang('en');
+      u.syncInboundSeedUi();
+      const detachedEnOk = !!detachedNote && detachedNote.textContent.includes('DRAGON-402') && !CJK_RE.test(detachedNote.textContent);
+
+      // true -> false collapses panel, resets aria-expanded, removes detached note & clears cache
+      u.applyInboundSeedChallenge(cfg, { hasSave: false });
+      const collapsedTrueToFalse = customPanel.classList.contains('hidden') && customBtn.getAttribute('aria-expanded') === 'false' &&
+        !customPanel.children.includes(detachedNote) && u._inboundNoteEl === null;
+
+      // clearInboundSeedChallenge also removes detached note & clears cache
+      u.applyInboundSeedChallenge(cfg, { hasSave: true });
+      const detachedNote2 = u._inboundNoteEl;
+      u.clearInboundSeedChallenge();
+      const clearedDetachedOk = !!detachedNote2 && !customPanel.children.includes(detachedNote2) && u._inboundNoteEl === null;
+
+      // tForLang purity: never mutates currentLang
+      i18n.setLang('zh');
+      const tplEnWhileZh = tForLang('en', 'share.victoryTpl');
+      const langStillZh = i18n.getLang() === 'zh';
+      i18n.setLang('en');
+      const scenZhWhileEn = tForLang('zh', 'scen.ashen');
+      const langStillEn = i18n.getLang() === 'en';
+      const tForLangOk = !CJK_RE.test(tplEnWhileZh) && tplEnWhileZh.includes('{url}') && langStillZh &&
+        CJK_RE.test(scenZhWhileEn) && langStillEn;
+
+      // formatVictoryShareText across all 4 scenarios with mismatched en vs getLang(), plus omitted en
+      const scenKeys = Object.keys(SC11);
+      const baseSum = { mapSeed: 'DRAGON-402', diff: 'hard', heroClass: 'archmage', day: 7, campScore: 360, rankZh: '🔥 S · 远古黑龙级', rankEn: '🔥 S · Elder Black Dragon' };
+      i18n.setLang('zh');
+      const enOverrideOk = scenKeys.every(sk => {
+        const out = formatVictoryShareText({ ...baseSum, scenario: sk }, { en: true });
+        return !CJK_RE.test(out) && out.includes(tForLang('en', 'scen.' + sk)) && out.includes('Beat my seed');
+      }) && CJK_RE.test(formatVictoryShareText({ ...baseSum, scenario: 'classic' })) && i18n.getLang() === 'zh';
+      i18n.setLang('en');
+      const zhOverrideOk = scenKeys.every(sk => {
+        const out = formatVictoryShareText({ ...baseSum, scenario: sk }, { en: false });
+        return CJK_RE.test(out) && out.includes(tForLang('zh', 'scen.' + sk)) && out.includes('挑战同款种子');
+      }) && !CJK_RE.test(formatVictoryShareText({ ...baseSum, scenario: 'classic' })) && i18n.getLang() === 'en';
+
+      uiW3Ok = stayedOpenFalseToFalse && detachedCreated && detachedZhOk && reusedNoDup && detachedEnOk &&
+        collapsedTrueToFalse && clearedDetachedOk && tForLangOk && enOverrideOk && zhOverrideOk;
+      uiW3Detail = { stayedOpenFalseToFalse, detachedCreated, detachedZhOk, reusedNoDup, detachedEnOk, collapsedTrueToFalse, clearedDetachedOk, tForLangOk, enOverrideOk, zhOverrideOk };
+    } finally {
+      globalThis.document.querySelectorAll = prevDocQsa;
+      globalThis.document.createElement = prevCreate;
+      for (const [id, prev] of savedIds.entries()) {
+        if (prev) mockElements.set(id, prev); else mockElements.delete(id);
+      }
+      i18n.setLang(prevLangP11);
+    }
+
+    // (c) layout-css (css/style.css): subordination vs #btn-primary-action.is-primary (luminance + glow blur/alpha) & no #075985/#0369a1
+    const getRuleBody = (src, sel) => {
+      const idx = src.indexOf(sel);
+      if (idx < 0) return '';
+      const brace = src.indexOf('{', idx);
+      const end = src.indexOf('}', brace);
+      return brace >= 0 && end > brace ? src.slice(brace + 1, end) : '';
+    };
+    const topHexOf = (body) => (body.match(/background:\s*linear-gradient\([^)]*?(#[0-9a-fA-F]{6})/) || body.match(/background:\s*(#[0-9a-fA-F]{6})/))?.[1]?.toLowerCase() || '';
+    const botHexOf = (body) => {
+      const m = body.match(/background:\s*linear-gradient\(([^)]*)\)/);
+      if (!m) return '';
+      const hs = [...m[1].matchAll(/#[0-9a-fA-F]{6}/g)].map(x => x[0].toLowerCase());
+      return hs[hs.length - 1] || '';
+    };
+    const outerGlowOf = (body) => {
+      const m = body.match(/box-shadow:\s*([^;]+);/);
+      if (!m) return null;
+      const parts = m[1].split(/,(?![^(]*\))/).map(s => s.trim()).filter(s => !/^inset\b/i.test(s));
+      let best = { blur: 0, alpha: 0 };
+      for (const p of parts) {
+        const g = p.match(/0\s+\d+(?:px)?\s+(\d+(?:\.\d+)?)px\s+rgba\([^)]*,\s*(\.\d+|\d+(?:\.\d+)?)\s*\)/);
+        if (g) {
+          const blur = parseFloat(g[1]), alpha = parseFloat(g[2]);
+          if (blur > best.blur || (blur === best.blur && alpha > best.alpha)) best = { blur, alpha };
+        }
+      }
+      return best;
+    };
+    const lumHex = (h) => {
+      const s = h.replace('#', '');
+      const c = [0, 2, 4].map(i => { const x = parseInt(s.slice(i, i + 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const p11CssStart = css.indexOf('/* ---------- Phase 11:');
+    const p11CssW3 = p11CssStart >= 0 ? css.slice(p11CssStart) : '';
+    const p11RepStart = p11CssW3.indexOf('#btn-last-report[data-highlight="1"]');
+    const p11RepSlice = p11RepStart >= 0 ? p11CssW3.slice(p11RepStart, p11CssW3.indexOf('@media (max-width: 820px)', p11RepStart)) : '';
+    const paDef = getRuleBody(css, '#btn-primary-action.is-primary,');
+    const paDefHov = getRuleBody(css, '#btn-primary-action.is-primary:hover:not(:disabled),');
+    const paCb = getRuleBody(css, 'body.cb-mode #btn-primary-action.is-primary,');
+    const paCbHov = getRuleBody(css, 'body.cb-mode #btn-primary-action.is-primary:hover:not(:disabled),');
+    const repDef = getRuleBody(p11CssW3, '#btn-last-report[data-highlight="1"] {');
+    const repDefHov = getRuleBody(p11CssW3, '#btn-last-report[data-highlight="1"]:hover:not(:disabled) {');
+    const repCb = getRuleBody(p11CssW3, 'body.cb-mode #btn-last-report[data-highlight="1"] {');
+    const repCbHov = getRuleBody(p11CssW3, 'body.cb-mode #btn-last-report[data-highlight="1"]:hover:not(:disabled) {');
+    const repPl = getRuleBody(p11CssW3, 'body.perf-low #btn-last-report[data-highlight="1"] {');
+    const repPlHov = getRuleBody(p11CssW3, 'body.perf-low #btn-last-report[data-highlight="1"]:hover:not(:disabled) {');
+    const repPlCb = getRuleBody(p11CssW3, 'body.perf-low.cb-mode #btn-last-report[data-highlight="1"] {');
+    const repPlCbHov = getRuleBody(p11CssW3, 'body.perf-low.cb-mode #btn-last-report[data-highlight="1"]:hover:not(:disabled) {');
+
+    const hexExactOk =
+      topHexOf(repDef) === '#5d451c' && botHexOf(repDef) === '#3a2910' &&
+      topHexOf(repDefHov) === '#6e5120' && botHexOf(repDefHov) === '#473213' &&
+      topHexOf(repCb) === '#0b3b59' && botHexOf(repCb) === '#08263d' &&
+      topHexOf(repCbHov) === '#0e4a6f' && botHexOf(repCbHov) === '#0a324f' &&
+      topHexOf(repPl) === '#473314' && topHexOf(repPlHov) === '#59401a' &&
+      topHexOf(repPlCb) === '#0b3b59' && topHexOf(repPlCbHov) === '#0e4a6f';
+    const noPrimaryBlueLeak = p11RepSlice.length > 0 && !/#075985|#0369a1/i.test(p11RepSlice);
+    const lumSubOk =
+      lumHex(topHexOf(repDef)) < lumHex(topHexOf(paDef)) &&
+      lumHex(topHexOf(repDefHov)) < lumHex(topHexOf(paDefHov)) &&
+      lumHex(topHexOf(repCb)) < lumHex(topHexOf(paCb)) &&
+      lumHex(topHexOf(repCbHov)) < lumHex(topHexOf(paCbHov)) &&
+      lumHex(topHexOf(repPlCb)) < lumHex(topHexOf(paCb)) &&
+      lumHex(topHexOf(repPlCbHov)) < lumHex(topHexOf(paCbHov));
+    const gPaDef = outerGlowOf(paDef), gPaHov = outerGlowOf(paDefHov), gPaCb = outerGlowOf(paCb);
+    const gRepDef = outerGlowOf(repDef), gRepHov = outerGlowOf(repDefHov), gRepCb = outerGlowOf(repCb), gRepCbHov = outerGlowOf(repCbHov);
+    const glowSubOk =
+      gRepDef && gPaDef && gRepDef.blur > 0 && gRepDef.alpha > 0 && gRepDef.blur < gPaDef.blur && gRepDef.alpha < gPaDef.alpha &&
+      gRepHov && gPaHov && gRepHov.blur > 0 && gRepHov.alpha > 0 && gRepHov.blur < gPaHov.blur && gRepHov.alpha < gPaHov.alpha &&
+      gRepCb && gPaCb && gRepCb.blur > 0 && gRepCb.alpha > 0 && gRepCb.blur < gPaCb.blur && gRepCb.alpha < gPaCb.alpha &&
+      gRepCbHov && gPaCb && gRepCbHov.blur > 0 && gRepCbHov.alpha > 0 && gRepCbHov.blur < gPaCb.blur && gRepCbHov.alpha < gPaCb.alpha;
+    const cssW3Ok = hexExactOk && noPrimaryBlueLeak && lumSubOk && glowSubOk;
+
+    check('p11-w3', 'Wave 3: boot guard, !!report & retreat clear, hasSave true->false & detached note ref, tForLang & share text purity, CSS weaker than primary CTA',
+      mainW3Ok && uiW3Ok && cssW3Ok,
+      JSON.stringify({
+        mainW3Ok, preBootGuardSrcOk, bootGuardSrcOk, bootGuardBehOk, worldBuildOk, worldBuildBootCount, reportGuardOk, retreatClearOk, clearCallsW3,
+        uiW3Ok, ...uiW3Detail,
+        cssW3Ok, hexExactOk, noPrimaryBlueLeak, lumSubOk, glowSubOk,
+        glows: { gPaDef, gPaHov, gPaCb, gRepDef, gRepHov, gRepCb, gRepCbHov },
+      }));
+  }
+}
+
+// ---------- (z) Phase 12 "中后期目标链终局" (Astra AC 1-8) ----------
+console.log('\n=== (z) Phase 12 "中后期目标链终局" (Astra AC 1-8) ===');
+{
+  const extractBraceFnP12 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const parenStart = src.indexOf('(', start);
+    if (parenStart < 0) return '';
+    let pd = 0, pStr = null, pCmt = false, pLine = false, afterParams = -1;
+    for (let i = parenStart; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pLine) { if (ch === '\n') pLine = false; continue; }
+      if (pCmt) { if (ch === '*' && nx === '/') { pCmt = false; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pLine = true; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = true; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { afterParams = i + 1; break; } }
+    }
+    if (afterParams < 0) return '';
+    const braceStart = src.indexOf('{', afterParams);
+    if (braceStart < 0) return '';
+    let d = 0, str = null, cmt = false, lineCmt = false;
+    for (let i = braceStart; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (lineCmt) { if (ch === '\n') lineCmt = false; continue; }
+      if (cmt) { if (ch === '*' && nx === '/') { cmt = false; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { lineCmt = true; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+  const extractMethodP12 = (src, sig) => {
+    const start = src.indexOf(sig);
+    if (start < 0) return '';
+    const braceStart = src.indexOf('{', start);
+    if (braceStart < 0) return '';
+    let d = 0, str = null, cmt = false, lineCmt = false;
+    for (let i = braceStart; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (lineCmt) { if (ch === '\n') lineCmt = false; continue; }
+      if (cmt) { if (ch === '*' && nx === '/') { cmt = false; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { lineCmt = true; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = true; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const { MAP: MAP12, UNITS: UNITS12, MINES: MINES12, BARRACKS_COST: BC12, RECRUITABLE: REC1, RECRUITABLE2: REC2 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { TOWN_BUILDINGS: TB12, ADVENTURE_SPELLS: ADV12, ARTIFACTS_FULL: AF12, LANDMARKS: LM12, SKILLS: SK12 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const { CAMPAIGN_CHAPTERS: CC12 } = await import(pathToFileURL(path.join(ROOT, 'js/campaign.js')).href);
+  const prevLangP12 = i18n.getLang();
+  setDifficulty('normal');
+  const normD12 = getLiveDiff();
+
+  const p12FnNames = [
+    'round1', 'fmtMove1', 'isRecommendedRunBaseContext', 'isRecommendedDay1Context', 'isRecommendedDay1',
+    'isRecommendedDay2Context', 'isRecommendedDay2', 'isFirstKingdomInvestmentOpen', 'canAffordCost',
+    'canAffordFirstKingdomInvestment', 'isTileExplored', 'getDay1TargetObjects', 'getDay2TargetObjects',
+    'isPathUnguarded', 'getOrdinaryTargetInfo', 'summarizePathEnRouteLoot', 'formatPathEnRouteHtml',
+    'getExploreTargetBaseScore', 'findBestDay3Exploration', 'armyPower', 'compassDirectionKey',
+    'computePowerRatio', 'getMidgameThreatTier', 'canHeroActuallyRecruit', 'findFogFrontierStep',
+    'findBestEnRouteGuard', 'getMidgameCacheSig', 'getMidgameObjective', 'openBossFinalConfirm',
+    'makePrimaryAction', 'getPrimaryAction', 'executePrimaryAction',
+  ];
+  const p12Sources = [
+    mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0] || '',
+    ...p12FnNames.map(n => extractBraceFnP12(mainSrc, n)),
+  ];
+  const armyPowP12 = new Function('UNITS', `${extractBraceFnP12(mainSrc, 'armyPower')}\nreturn armyPower;`)(UNITS12);
+  const makeArmyWithPow = (targetPow, type = 'pikeman') => {
+    const uPow = Math.max(1e-6, armyPowP12([{ type, count: 1 }]));
+    return [{ type, count: Math.max(1, Math.round(targetPow / uPow)) }];
+  };
+  const makeP12Env = (m, st, opts = {}) => {
+    const lang = opts.lang || 'zh';
+    i18n.setLang(lang);
+    const calls = { click: [], castle: [], adv: [], cont: 0, refresh: 0, sw: [], end: 0, sfx: [], fb: 0, inspect: [], startBattle: [] };
+    m.clickTile = (x, y) => calls.click.push([x, y]);
+    m.continueQueuedRoute = () => calls.cont++;
+    const uiMock = {
+      isModalOpen: () => !!opts.modalOpen,
+      computeDailyIncome: (s) => fakeUi.computeDailyIncome(s),
+      triggerPrimaryActionFeedback: () => { calls.fb++; return true; },
+      openMapObjectInspect: (...args) => calls.inspect.push(args),
+      ...(opts.ui || {}),
+    };
+    const fn = new Function(
+      'MAP', 'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'REC_DAY2_COORDS', 'MINES', 'UNITS',
+      'RECRUITABLE', 'RECRUITABLE2', 'ADVENTURE_SPELLS', 'TOWN_BUILDINGS', 'BARRACKS_COST',
+      'ARTIFACTS_FULL', 'LANDMARKS', 'effectiveUnitCostFor',
+      'photoMode', 'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'i18nT',
+      'unitName', 'mineName', 'resName', 'artifactName', 'landmarkName', 'heroShortName',
+      'getMonsterGrowthPreview', 'openCastleModal', 'openAdventureSpellModal', 'refreshUI',
+      'switchHero', 'endTurn', 'playUiSfx', 'startBattle',
+      `let _cachedPrimaryAction = null;\nlet _sharedMidgameObjective = undefined;\n${p12Sources.join('\n')}\nreturn {
+        computePowerRatio, getMidgameThreatTier, canHeroActuallyRecruit, findFogFrontierStep,
+        findBestEnRouteGuard, getMidgameCacheSig, getMidgameObjective, openBossFinalConfirm,
+        getPrimaryAction, executePrimaryAction, findBestDay3Exploration,
+        setShared: (v) => { _sharedMidgameObjective = v; },
+      };`
+    );
+    const api = fn(
+      MAP12,
+      { mapSeed: 'ISLE-673' },
+      { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+      { gold: { x: 11, y: 29 }, tower: { x: 14, y: 27 }, orc: { x: 17, y: 29 }, boots: { x: 16, y: 30 }, windmill: { x: 17, y: 24 } },
+      MINES12, UNITS12, REC1, REC2, ADV12, TB12, BC12, AF12, LM12, effectiveUnitCostFor,
+      !!opts.photoMode, st, m, uiMock,
+      () => lang, () => opts.diff || 'normal', (k, d) => (i18n.t(k) === k ? d : i18n.t(k)),
+      i18n.unitName, i18n.mineName, i18n.resName, i18n.artifactName, i18n.landmarkName, (h) => h?.name || 'Roland',
+      opts.getGrowthPreview || (() => null),
+      (tab) => calls.castle.push(tab),
+      (o) => calls.adv.push(o),
+      () => calls.refresh++,
+      (idx) => calls.sw.push(idx),
+      () => calls.end++,
+      (k) => calls.sfx.push(k),
+      (o) => calls.startBattle.push(o)
+    );
+    return { api, calls };
+  };
+  const makeQtMock = (initialHtml = '') => {
+    let htmlStr = initialHtml;
+    let toggleEl = null;
+    let listEl = null;
+    const goEls = [];
+    const syncParsed = () => {
+      goEls.length = 0;
+      const tMatch = htmlStr.match(/<button\b([^>]*id="qt-side-toggle"[^>]*)>([\s\S]*?)<\/button>/);
+      if (tMatch) {
+        toggleEl = makeMockEl('qt-side-toggle');
+        for (const am of tMatch[1].matchAll(/([\w-]+)="([^"]*)"/g)) toggleEl.setAttribute(am[1], am[2]);
+        toggleEl.textContent = tMatch[2].replace(/<[^>]+>/g, '');
+      } else {
+        toggleEl = null;
+      }
+      const lMatch = htmlStr.match(/<div\b([^>]*id="qt-side-list"[^>]*)>/);
+      if (lMatch) {
+        const clsMatch = lMatch[1].match(/class="([^"]*)"/);
+        listEl = makeMockEl('qt-side-list', { classes: (clsMatch?.[1] || '').split(/\s+/).filter(Boolean) });
+      } else {
+        listEl = null;
+      }
+      for (const gm of htmlStr.matchAll(/<button\b([^>]*data-qt-go="[^"]*"[^>]*)>/g)) {
+        const attrs = {};
+        for (const am of gm[1].matchAll(/([\w-]+)="([^"]*)"/g)) attrs[am[1]] = am[2];
+        const b = makeMockEl(attrs.id || '', { classes: (attrs.class || '').split(/\s+/).filter(Boolean) });
+        for (const [k, v] of Object.entries(attrs)) {
+          b.setAttribute(k, v);
+          if (k.startsWith('data-')) b.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
+        }
+        goEls.push(b);
+      }
+    };
+    const el = makeMockEl('qt-body');
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return htmlStr; },
+      set(v) { htmlStr = String(v ?? ''); syncParsed(); },
+    });
+    el.querySelector = (sel) => {
+      if (sel === '#qt-side-toggle') return toggleEl;
+      if (sel === '#qt-side-list') return listEl;
+      return null;
+    };
+    el.querySelectorAll = (sel) => {
+      if (sel === '[data-qt-go]') return goEls;
+      return [];
+    };
+    return el;
+  };
+  const makeQtUi = (onQuestClick = () => {}) => {
+    const u = Object.create(UI.prototype);
+    u.els = { qtBody: makeQtMock(), qtRegion: null, qtToggle: makeMockEl('qt-toggle') };
+    u._hudMemo = Object.create(null);
+    u.questSideExpanded = false;
+    u._domPerfStats = { hudSkips: 0, hudWrites: 0 };
+    u.h = { onQuestClick };
+    u.hideTooltip = () => {};
+    u._attachOverworldTip = () => {};
+    return u;
+  };
+  const makeP12State = (extra = {}) => {
+    const h0 = {
+      id: 'h0', name: 'Roland', classId: 'paladin', level: 4, xp: 0, atk: 3, def: 3, mp: 10, mpMax: 12,
+      _hasteDay: 0, _sleeping: false, artifacts: [], skills: {},
+      army: [{ type: 'pikeman', count: 25 }],
+      ...(extra.hero || {}),
+    };
+    const heroes = extra.heroes || [h0];
+    const activeHeroIdx = extra.activeHeroIdx || 0;
+    return {
+      mode: 'map', over: false, won: false, arena: null, skirmish: null, campaignChapter: null,
+      mutators: [], day: 4, scenario: 'classic', activeHeroIdx,
+      hero: heroes[activeHeroIdx], heroes,
+      res: { gold: 3000, wood: 10, ore: 10 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+      buildings: {}, barracksUpgraded: false, _day2InvestHandled: true,
+      garrison: [], capturedCastles: 0, obelisksVisited: 0, obeliskTotal: 3, grailFound: false,
+      discoveredRegions: ['royal_heartland'], chronicle: [],
+      ...extra,
+      hero: heroes[activeHeroIdx],
+      heroes,
+    };
+  };
+  const countHan = (s) => (String(s || '').match(/[\u4e00-\u9fff]/g) || []).length;
+  const extractPaSigSlice = () => mainSrc.slice(mainSrc.indexOf('function refreshUI('), mainSrc.indexOf('if (force || paSig !== _lastPrimaryActionSig)'));
+  const extractQuestSigSlice = () => mainSrc.slice(mainSrc.indexOf('const questSig ='), mainSrc.indexOf('if (force || questSig !== _lastQuestSig)'));
+
+  // p12-1 (AC #1): Days 1–3 regression — getMidgameObjective() returns null; Day 1/2/3 chains unchanged
+  {
+    const allExtracted = p12Sources.every(Boolean);
+    const m1 = makeIsle673('normal'); m1.built = true;
+    const s1 = makeP12State({ day: 1, _day2InvestHandled: false, mines: { gold: 0, sawmill: 0, ore: 0 } });
+    const e1 = makeP12Env(m1, s1, { lang: 'en' });
+    const mo1 = e1.api.getMidgameObjective();
+    const a1 = e1.api.getPrimaryAction();
+    const ex1 = e1.api.executePrimaryAction();
+
+    const m2 = makeIsle673('normal'); m2.built = true; m2.day = 2;
+    m2.objects.delete('9,35'); m2.objects.delete('8,29'); m2.objects.get('10,35').data.owned = true;
+    m2.hero.x = 8; m2.hero.y = 29; m2.revealAround(8, 29); m2._worldStateRev = 1;
+    const s2 = makeP12State({ day: 2, _day2InvestHandled: false, res: { gold: 4530, wood: 15, ore: 15 } });
+    const e2 = makeP12Env(m2, s2, { lang: 'en' });
+    const mo2 = e2.api.getMidgameObjective();
+    const a2 = e2.api.getPrimaryAction();
+    const ex2 = e2.api.executePrimaryAction();
+
+    const m3 = makeIsle673('normal'); m3.built = true; m3.day = 3;
+    m3.hero.x = 10; m3.hero.y = 30; m3.hero.movePoints = 12; m3.objects = new Map();
+    m3.objects.set('12,30', { kind: 'pickup', x: 12, y: 30, data: { res: 'gold', amount: 400 } });
+    m3.revealRadius(10, 30, 5);
+    const s3 = makeP12State({ day: 3 });
+    const e3 = makeP12Env(m3, s3, { lang: 'en' });
+    const mo3 = e3.api.getMidgameObjective();
+    const a3 = e3.api.getPrimaryAction();
+    const ex3 = e3.api.executePrimaryAction();
+
+    check('p12-1', 'AC #1: Days 1-3 return null from getMidgameObjective(); Day 1 fight, Day 2 invest, Day 3 explore & executePrimaryAction() intact',
+      allExtracted && mo1 === null && mo2 === null && mo3 === null &&
+      a1?.kind === 'fight' && a1.target?.x === 9 && a1.target?.y === 35 && ex1 === true && JSON.stringify(e1.calls.click) === '[[9,35]]' &&
+      a2?.kind === 'invest' && ex2 === true && JSON.stringify(e2.calls.castle) === '["recruit"]' &&
+      a3?.kind === 'loot' && a3.target?.x === 12 && a3.target?.y === 30 && ex3 === true && JSON.stringify(e3.calls.click) === '[[12,30]]',
+      JSON.stringify({ allExtracted, mo: [mo1, mo2, mo3], a1: a1?.kind, a2: a2?.kind, a3: a3?.kind }));
+  }
+
+  // p12-2 (AC #2): Day 4–7 enemy castle siege, <=6 bestAdjacentTile cap, skips unreachable, min path cost, leaves after capturedCastles===1
+  {
+    const m = makeIsle673('normal');
+    m.built = true; m.day = 4; m.objects = new Map();
+    m.hero = { id: 'h0', x: 10, y: 10, movePoints: 12, moveMax: 15, sleeping: false, queuedGoal: null };
+    m.playerHeroes = [m.hero];
+    m.explored = Array.from({ length: MAP12.W }, () => Array(MAP12.H).fill(true));
+    // Boss stays fogged so boss priority doesn't trigger
+    m.objects.set('36,4', { kind: 'monster', x: 36, y: 4, data: { boss: true, stacks: [{ type: 'dragon', count: 5 }] } });
+    m.explored[36][4] = false;
+    const ecSpecs = [
+      [11, 10, '绝壁堡', 999, true],   // closest but unreachable!
+      [12, 10, '远风堡', 5, false],    // reachable cost 5
+      [13, 10, '铁棘堡', 2.5, false],  // min reachable cost 2.5!
+      [14, 10, '灰岩堡', 4, false],
+      [15, 10, '寒潮堡', 6, false],
+      [16, 10, '赤焰堡', 7, false],
+      [17, 10, '幽影堡', 8, false],
+      [18, 10, '孤月堡', 9, false],
+    ];
+    for (const [x, y, name] of ecSpecs) {
+      m.objects.set(`${x},${y}`, { kind: 'enemyCastle', x, y, data: { name, stacks: [{ type: 'skeleton', count: 5 }] } });
+    }
+    let adjCalls = 0;
+    const origBestAdj = m.bestAdjacentTile.bind(m);
+    m.bestAdjacentTile = (o) => {
+      if (o?.kind === 'enemyCastle') {
+        adjCalls++;
+        const sp = ecSpecs.find(([x, y]) => x === o.x && y === o.y);
+        if (!sp || sp[4]) return null;
+        return { x: o.x - 1, y: o.y, path: { total: sp[3], steps: [{ x: o.x - 1, y: o.y, cost: sp[3] }] } };
+      }
+      return origBestAdj(o);
+    };
+    const strongArmy = makeArmyWithPow(5000, 'swordsman');
+    const st = makeP12State({ day: 5, capturedCastles: 0, hero: { army: strongArmy } });
+    const env = makeP12Env(m, st, { lang: 'en' });
+    adjCalls = 0;
+    const moSiege = env.api.getMidgameObjective();
+    const adjCallsSingle = adjCalls;
+    adjCalls = 0;
+    const paSiege = env.api.getPrimaryAction();
+    const adjCallsPa = adjCalls;
+    const exSiege = env.api.executePrimaryAction();
+    const qUi = makeQtUi();
+    qUi.updateQuestTracker(st, m, moSiege);
+    const siegeQtHtml = qUi.els.qtBody.innerHTML;
+
+    // After capturing 1st castle, immediately exit 'siege' even with remaining enemy castles
+    const stCap1 = makeP12State({ day: 5, capturedCastles: 1, hero: { army: strongArmy } });
+    const moAfterCap = makeP12Env(m, stCap1, { lang: 'en' }).api.getMidgameObjective();
+    // Day 8 exits 'siege' window even if capturedCastles === 0
+    const stDay8 = makeP12State({ day: 8, capturedCastles: 0, hero: { army: strongArmy } });
+    const moDay8 = makeP12Env(m, stDay8, { lang: 'en' }).api.getMidgameObjective();
+
+    check('p12-2', 'AC #2: Day 4-7 siege picks min reachable enemyCastle (<=6 cap, skips unreachable), exits on capturedCastles===1 or Day 8',
+      adjCallsSingle === 6 && adjCallsPa === 6 && moSiege?.stage === 'siege' && paSiege?.kind === 'siege' &&
+      paSiege.target?.x === 13 && paSiege.target?.y === 10 && paSiege.cost === 2.5 &&
+      exSiege === true && JSON.stringify(env.calls.click) === '[[13,10]]' &&
+      siegeQtHtml.includes('is-stage-siege') && !CJK_RE.test(siegeQtHtml) &&
+      moAfterCap?.stage === 'buildup' && moDay8?.stage === 'buildup',
+      JSON.stringify({ adjCallsSingle, adjCallsPa, stage: moSiege?.stage, tgt: paSiege?.target, afterCap: moAfterCap?.stage, day8: moDay8?.stage }));
+  }
+
+  // p12-3 (AC #3): queuedGoal overrides midgame; mp<1 / sleeping yields nextHero or endTurn (never deadlocks)
+  {
+    const m = makeIsle673('normal');
+    m.built = true; m.day = 5; m.objects = new Map();
+    m.hero = { id: 'h0', x: 5, y: 5, movePoints: 10, moveMax: 15, sleeping: false, queuedGoal: { x: 7, y: 5, targetX: 7, targetY: 5 } };
+    m.playerHeroes = [m.hero];
+    m.explored = Array.from({ length: MAP12.W }, () => Array(MAP12.H).fill(true));
+    m.type[5][5] = 'grass'; m.type[6][5] = 'grass'; m.type[7][5] = 'grass';
+    m.objects.set('7,5', { kind: 'pickup', x: 7, y: 5, data: { res: 'gold', amount: 500 } });
+    m.objects.set('6,6', { kind: 'monster', x: 6, y: 6, data: { boss: true, stacks: [{ type: 'dragon', count: 1 }] } });
+    m.objects.set('4,5', { kind: 'castle', x: 4, y: 5, data: { name: 'Capital' } });
+    const bigArmy = makeArmyWithPow(5000, 'champion');
+    const stQg = makeP12State({ day: 5, hero: { army: bigArmy } });
+    const paQg = makeP12Env(m, stQg, { lang: 'en' }).api.getPrimaryAction();
+
+    // mp < 1 with peer hero ready -> nextHero; no peer ready -> endTurn; sleeping -> nextHero/endTurn
+    m.hero.queuedGoal = null;
+    m.hero.movePoints = 0.5;
+    const h0 = { id: 'h0', name: 'Roland', classId: 'paladin', mp: 10, _hasteDay: 0, _sleeping: false, army: bigArmy };
+    const h1 = { id: 'h1', name: 'Lyra', classId: 'ranger', mp: 10, _hasteDay: 0, _sleeping: false, army: bigArmy };
+    m.playerHeroes = [m.hero, { id: 'h1', x: 8, y: 8, movePoints: 8, moveMax: 15, sleeping: false }];
+    const envLowNext = makeP12Env(m, makeP12State({ day: 5, heroes: [h0, h1] }), { lang: 'en' });
+    const moLow = envLowNext.api.getMidgameObjective();
+    const paLowNext = envLowNext.api.getPrimaryAction();
+    m.playerHeroes[1].movePoints = 0;
+    const paLowEnd = makeP12Env(m, makeP12State({ day: 5, heroes: [h0, h1] }), { lang: 'en' }).api.getPrimaryAction();
+    m.hero.movePoints = 10;
+    const h0Sleep = { ...h0, _sleeping: true };
+    m.playerHeroes[1].movePoints = 8;
+    const paSleepNext = makeP12Env(m, makeP12State({ day: 5, heroes: [h0Sleep, h1] }), { lang: 'en' }).api.getPrimaryAction();
+    m.playerHeroes[1].movePoints = 0;
+    const paSleepEnd = makeP12Env(m, makeP12State({ day: 5, heroes: [h0Sleep, h1] }), { lang: 'en' }).api.getPrimaryAction();
+
+    check('p12-3', 'AC #3: queuedGoal overrides ready boss; mp<1 & sleeping yield nextHero/endTurn (never deadlock on reinforce/boss/siege)',
+      paQg?.kind === 'continue' && paQg.target?.x === 7 && paQg.target?.y === 5 &&
+      moLow?.action === null &&
+      paLowNext?.kind === 'nextHero' && paLowEnd?.kind === 'endTurn' &&
+      paSleepNext?.kind === 'nextHero' && paSleepEnd?.kind === 'endTurn',
+      JSON.stringify({ qg: paQg?.kind, moLowAct: moLow?.action, paLowNext: paLowNext?.kind, paLowEnd: paLowEnd?.kind, paSleepNext: paSleepNext?.kind, paSleepEnd: paSleepEnd?.kind }));
+  }
+
+  // p12-4 (AC #4): Fogged boss frontier step (<=6 cap, guard/prefix, dead-end null), zero coord leak (ZH/EN), reveal invalidates sigs
+  {
+    const m = makeIsle673('normal');
+    m.built = true; m.day = 4;
+    const boss = [...m.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
+    m.explored = Array.from({ length: MAP12.W }, () => Array(MAP12.H).fill(false));
+    m.revealRadius(m.hero.x, m.hero.y, 4);
+    m.explored[boss.x][boss.y] = false;
+    m.hero.movePoints = 12;
+    const st = makeP12State({ day: 4, res: { gold: 0, wood: 0, ore: 0 } });
+    const envZh = makeP12Env(m, st, { lang: 'zh' });
+    const moFog = envZh.api.getMidgameObjective();
+    const paFogZh = envZh.api.getPrimaryAction();
+    const sigFog = envZh.api.getMidgameCacheSig();
+    const qUi = makeQtUi();
+    i18n.setLang('zh');
+    qUi.updateQuestTracker(st, m, moFog);
+    const qtZh = qUi.els.qtBody.innerHTML;
+    const envEn = makeP12Env(m, st, { lang: 'en' });
+    const paFogEn = envEn.api.getPrimaryAction();
+    i18n.setLang('en');
+    qUi.updateQuestTracker(st, m, envEn.api.getMidgameObjective());
+    const qtEn = qUi.els.qtBody.innerHTML;
+    const coordPat = new RegExp(`\\b${boss.x}\\s*,\\s*${boss.y}\\b`);
+    const allTexts = [paFogZh?.label, paFogZh?.subText, paFogEn?.label, paFogEn?.subText, qtZh, qtEn].join('\n');
+    const noLeak = !coordPat.test(allTexts) && !CJK_RE.test(`${paFogEn?.label || ''}${paFogEn?.subText || ''}${qtEn}`);
+    const stepOk = paFogZh?.kind === 'scout' &&
+      m.explored[paFogZh.target.x]?.[paFogZh.target.y] === true &&
+      !m.guardAt(paFogZh.target.x, paFogZh.target.y) &&
+      paFogZh.cost <= m.hero.movePoints + 0.001 &&
+      Math.hypot(boss.x - paFogZh.target.x, boss.y - paFogZh.target.y) < Math.hypot(boss.x - m.hero.x, boss.y - m.hero.y);
+
+    // Reveal boss flips getMidgameCacheSig() & updates objective immediately; paSig/questSig track midSig
+    m.explored[boss.x][boss.y] = true;
+    const sigRev = envZh.api.getMidgameCacheSig();
+    const moRev = envZh.api.getMidgameObjective();
+    const sigWired = extractPaSigSlice().includes('midSig') && extractQuestSigSlice().includes('midSig');
+
+    // <=6 findPath cap + guard prefix stop + dead-end island returns null
+    let fpCalls = 0;
+    const fm = {
+      type: Array.from({ length: 20 }, () => Array(20).fill('grass')),
+      explored: Array.from({ length: 20 }, () => Array(20).fill(false)),
+      objects: new Map(),
+      hero: { x: 2, y: 2, movePoints: 3 },
+      passable: (x, y) => x >= 0 && y >= 0 && x < 20 && y < 20 && fm.type[x][y] !== 'water',
+      guardAt: (x, y) => (x === 5 && y === 2) ? { x, y } : null,
+      findPath: (fx, fy, tx, ty) => {
+        fpCalls++;
+        return { total: 5, steps: [{ x: 3, y: 2, cost: 1 }, { x: 4, y: 2, cost: 1 }, { x: 5, y: 2, cost: 1 }, { x: tx, y: ty, cost: 2 }] };
+      },
+    };
+    for (let x = 0; x <= 7; x++) for (let y = 0; y <= 4; y++) fm.explored[x][y] = true;
+    const stepPrefix = makeP12Env(fm, st).api.findFogFrontierStep({ x: 15, y: 2 }, fm.hero, 3);
+    const deadM = {
+      type: Array.from({ length: 10 }, () => Array(10).fill('water')),
+      explored: Array.from({ length: 10 }, () => Array(10).fill(false)),
+      objects: new Map(), hero: { x: 2, y: 2, movePoints: 10 },
+      passable: (x, y) => x === 2 && y === 2, guardAt: () => null, findPath: () => null,
+    };
+    deadM.explored[2][2] = true;
+    const stepDead = makeP12Env(deadM, st).api.findFogFrontierStep({ x: 8, y: 8 }, deadM.hero, 10);
+
+    check('p12-4', 'AC #4: fogged boss scout frontier (<=6 cap, guard prefix stop, dead-end null), 0 coord leak ZH/EN, reveal flips midSig/paSig/questSig',
+      !!boss && moFog?.stage === 'buildup' && moFog.bossExplored === false && !!moFog.dirKey &&
+      stepOk && noLeak && sigFog !== sigRev && moRev?.bossExplored === true && sigWired &&
+      fpCalls <= 6 && stepPrefix?.tile?.x === 4 && stepPrefix?.tile?.y === 2 && stepPrefix?.cost === 2 && stepDead === null,
+      JSON.stringify({ dir: moFog?.dirKey, stepOk, noLeak, sigDiff: sigFog !== sigRev, sigWired, fpCalls, stepPrefix, stepDead }));
+  }
+
+  // p12-5 (AC #5): Exact R=0.91/0.92/1.38 thresholds, Day 8+ convergence, too-strong fallback chain, hero-switch/recruit sig invalidation
+  {
+    const baseSt = makeP12State({ day: 8 });
+    const dummyM = makeIsle673('normal'); dummyM.built = true; dummyM.day = 8;
+    const tierApi = makeP12Env(dummyM, baseSt).api;
+    const tiersOk =
+      tierApi.getMidgameThreatTier(0.91) === 'ready' &&
+      tierApi.getMidgameThreatTier(0.9199) === 'ready' &&
+      tierApi.getMidgameThreatTier(0.92) === 'hard' &&
+      tierApi.getMidgameThreatTier(1.3799) === 'hard' &&
+      tierApi.getMidgameThreatTier(1.38) === 'deadly' &&
+      tierApi.getMidgameThreatTier(Infinity) === 'deadly';
+
+    const m = makeIsle673('normal');
+    m.built = true; m.day = 8; m.objects = new Map();
+    m.hero = { id: 'h0', x: 5, y: 5, movePoints: 12, moveMax: 15, sleeping: false, queuedGoal: null };
+    m.playerHeroes = [m.hero];
+    m.explored = Array.from({ length: MAP12.W }, () => Array(MAP12.H).fill(true));
+    for (let x = 3; x <= 12; x++) for (let y = 3; y <= 8; y++) m.type[x][y] = 'grass';
+    const bossStacks = [{ type: 'dragon', count: 2 }];
+    const bossPow = armyPowP12(bossStacks);
+    m.objects.set('10,5', { kind: 'monster', x: 10, y: 5, data: { boss: true, stacks: bossStacks } });
+    m.objects.set('4,5', { kind: 'castle', x: 4, y: 5, data: { name: 'Capital' } });
+    m.objects.set('6,5', { kind: 'pickup', x: 6, y: 5, data: { res: 'gold', amount: 9000 } }); // huge pickup right next door!
+    m.objects.set('5,6', { kind: 'landmark', x: 5, y: 6, data: { landmark: 'windmill' } });
+
+    const pikPow = Math.max(1e-6, armyPowP12([{ type: 'pikeman', count: 1 }]));
+    const runAtRatio = (targetRatio, roundMode, extraSt = {}, lang = 'zh') => {
+      const rawCnt = (bossPow / targetRatio) / pikPow;
+      const cnt = Math.max(1, roundMode === 'ceil' ? Math.ceil(rawCnt) : Math.floor(rawCnt));
+      const st = makeP12State({ day: 8, hero: { army: [{ type: 'pikeman', count: cnt }] }, ...extraSt });
+      const env = makeP12Env(m, st, { lang });
+      const mo = env.api.getMidgameObjective();
+      const pa = env.api.getPrimaryAction();
+      return { mo, pa, sig: env.api.getMidgameCacheSig(), st };
+    };
+    const r091 = runAtRatio(0.91, 'ceil', {}, 'zh');
+    const r092 = runAtRatio(0.92, 'floor', { res: { gold: 3000, wood: 10, ore: 10 } }, 'zh');
+    const r138 = runAtRatio(1.38, 'floor', { res: { gold: 3000, wood: 10, ore: 10 } }, 'zh');
+
+    // Fallback (a) broke & full 7-slot army -> canHeroActuallyRecruit false; with garrison matching type -> true
+    const full7 = ['pikeman', 'archer', 'griffin', 'swordsman', 'champion', 'orc', 'skeleton'].map(tp => ({ type: tp, count: 1 }));
+    const brokeSt = makeP12State({ day: 8, res: { gold: 0, wood: 0, ore: 0 }, garrison: [{ type: 'dragon', count: 1 }], hero: { army: full7 } });
+    const brokeOk = makeP12Env(m, brokeSt).api.canHeroActuallyRecruit(brokeSt) === false;
+    const garFitSt = makeP12State({ day: 8, res: { gold: 0, wood: 0, ore: 0 }, garrison: [{ type: 'pikeman', count: 3 }], hero: { army: full7 } });
+    const garFitOk = makeP12Env(m, garFitSt).api.canHeroActuallyRecruit(garFitSt) === true;
+
+    // Fallback (b) cannot recruit -> findBestEnRouteGuard (ignores boss, strong, intercepted; g !== c.obj passes!) -> kind:'fight'
+    const gm = makeIsle673('normal'); gm.built = true; gm.day = 8; gm.objects = new Map();
+    gm.hero = { id: 'h0', x: 5, y: 5, movePoints: 12, moveMax: 15, sleeping: false, queuedGoal: null };
+    gm.playerHeroes = [gm.hero];
+    gm.explored = Array.from({ length: MAP12.W }, () => Array(MAP12.H).fill(true));
+    for (let x = 3; x <= 14; x++) for (let y = 3; y <= 8; y++) gm.type[x][y] = 'grass';
+    gm.objects.set('12,5', { kind: 'monster', x: 12, y: 5, data: { boss: true, stacks: [{ type: 'dragon', count: 4 }] } });
+    gm.objects.set('7,5', { kind: 'monster', x: 7, y: 5, data: { name: 'Weak Guard', stacks: [{ type: 'skeleton', count: 2 }], reward: 300 } });
+    gm.objects.set('4,5', { kind: 'castle', x: 4, y: 5, data: { name: 'Capital' } });
+    const gmArmy = makeArmyWithPow(armyPowP12([{ type: 'dragon', count: 4 }]) / 1.1, 'swordsman');
+    const gmSt = makeP12State({ day: 8, res: { gold: 0, wood: 0, ore: 0 }, garrison: [], hero: { army: gmArmy } });
+    const gmEnv = makeP12Env(gm, gmSt, { lang: 'zh' });
+    const gmMo = gmEnv.api.getMidgameObjective();
+    const gmPa = gmEnv.api.getPrimaryAction();
+
+    // Fallback (c) cannot recruit & no valid guard -> falls back to findBestDay3Exploration()
+    gm.objects.delete('7,5');
+    gm.objects.set('6,5', { kind: 'pickup', x: 6, y: 5, data: { res: 'gold', amount: 500 } });
+    gm._worldStateRev = 2;
+    const gmResPa = makeP12Env(gm, gmSt, { lang: 'en' }).api.getPrimaryAction();
+
+    // Hero switch & recruit invalidate midSig + questSig + paSig
+    const weakH = { id: 'h0', name: 'Weak', classId: 'paladin', mp: 10, _hasteDay: 0, _sleeping: false, army: makeArmyWithPow(100, 'pikeman') };
+    const strongH = { id: 'h1', name: 'Strong', classId: 'warlord', mp: 10, _hasteDay: 0, _sleeping: false, army: makeArmyWithPow(bossPow * 2, 'angel') };
+    const swSt0 = makeP12State({ day: 8, activeHeroIdx: 0, heroes: [weakH, strongH], res: { gold: 0, wood: 0, ore: 0 } });
+    const swSt1 = makeP12State({ day: 8, activeHeroIdx: 1, heroes: [weakH, strongH], res: { gold: 0, wood: 0, ore: 0 } });
+    const swSig0 = makeP12Env(m, swSt0).api.getMidgameCacheSig();
+    const swSig1 = makeP12Env(m, swSt1).api.getMidgameCacheSig();
+    const recAfter = makeP12State({ day: 8, activeHeroIdx: 0, heroes: [{ ...weakH, army: makeArmyWithPow(500, 'pikeman') }, strongH], res: { gold: 0, wood: 0, ore: 0 } });
+    const recSig = makeP12Env(m, recAfter).api.getMidgameCacheSig();
+    const qSigSlice = extractQuestSigSlice();
+    const qTracksHero = qSigSlice.includes('state.activeHeroIdx') && qSigSlice.includes('state.res?.gold') && qSigSlice.includes('midSig');
+
+    check('p12-5', 'AC #5: R=0.91/0.92/1.38 tiers, Day 8+ boss convergence, recruit->guard->explore fallback & hero/recruit sig invalidation',
+      tiersOk &&
+      r091.mo?.stage === 'boss' && r091.mo.suppressGeneralExplore === true && r091.pa?.kind === 'boss' &&
+      r092.mo?.threatTier === 'hard' && r092.pa?.kind === 'reinforce' && (r092.pa.subText || '').includes('劲敌 · 建议整军') &&
+      r138.mo?.threatTier === 'deadly' && r138.pa?.kind === 'reinforce' && (r138.pa.subText || '').includes('极危 · 优先补兵') &&
+      brokeOk && garFitOk &&
+      gmMo?.targetKind === 'monster' && gmPa?.kind === 'fight' && gmPa.target?.x === 7 && gmPa.target?.y === 5 &&
+      gmResPa?.kind === 'loot' && gmResPa.target?.x === 6 && gmResPa.target?.y === 5 &&
+      swSig0 !== swSig1 && swSig0 !== recSig && qTracksHero,
+      JSON.stringify({ tiersOk, r091: r091.pa?.kind, r092: [r092.mo?.threatTier, r092.pa?.subText], r138: [r138.mo?.threatTier, r138.pa?.subText], brokeOk, garFitOk, gmPa: gmPa?.kind, gmResPa: gmResPa?.kind, swDiff: swSig0 !== swSig1, recDiff: swSig0 !== recSig, qTracksHero }));
+  }
+
+  // p12-6 (AC #6): Boss engagement confirm modal (onEncounter + right-click), cancel safe, non-adjacent, non-boss direct startBattle
+  {
+    const bossObj = { kind: 'monster', x: 35, y: 5, data: { boss: true, name: '黑龙巢穴', stacks: [{ type: 'dragon', count: 2 }], reward: 5000 } };
+    const normalObj = { kind: 'monster', x: 10, y: 10, data: { boss: false, name: 'Orc', stacks: [{ type: 'orc', count: 3 }], reward: 200 } };
+    const encSrc = extractMethodP12(mainSrc, 'onEncounter(obj) {');
+    const openBossSrc = extractBraceFnP12(mainSrc, 'openBossFinalConfirm');
+    let lastModal = '';
+    const savedIds = new Map(['btn-inspect-engage', 'btn-close-modal', 'btn-inspect-castle'].map(id => [id, mockElements.get(id)]));
+    const engEl = makeMockEl('btn-inspect-engage');
+    const closeEl = makeMockEl('btn-close-modal');
+    mockElements.set('btn-inspect-engage', engEl);
+    mockElements.set('btn-close-modal', closeEl);
+    const inspUi = Object.create(UI.prototype);
+    inspUi._isRerenderingModal = true;
+    let closedCount = 0;
+    inspUi.openModal = (h) => { lastModal = String(h ?? ''); };
+    inspUi.closeModal = () => { closedCount++; };
+    inspUi.attachTooltips = () => {};
+    inspUi.toast = () => {};
+    try {
+      const runEnc = (obj, lang) => {
+        i18n.setLang(lang);
+        const startCalls = [];
+        const st = makeP12State({ day: 5 });
+        const origArmy = JSON.stringify(st.hero.army);
+        const fn = new Function(
+          'SMOKE', 'REC_DAY2_COORDS', 'isRecommendedDay2Context', 'armyPower', 'state', 'ui',
+          'getMonsterGrowthPreview', 'startBattle', 'UNITS', 'getLang', 'unitName', 'playRichSfx',
+          'addChronicle', 'world', 'refreshUI', 'saveGame',
+          `${openBossSrc}\nreturn ({ ${encSrc} }).onEncounter;`
+        );
+        fn(
+          false, { orc: { x: 17, y: 29 } }, () => false, armyPowP12, st, inspUi,
+          () => ({ atCap: false, growsTomorrow: true, deltaTroops: 1, todayPower: 1000, nextPower: 1500, deltaPct: 50, daysUntilGrowth: 1, tierWorsens: true }),
+          (o) => startCalls.push(o), UNITS12, () => lang, i18n.unitName, () => {}, () => {},
+          { removeObject() {} }, () => {}, () => {}
+        )(obj);
+        return { html: lastModal, startCalls, armyUnchanged: JSON.stringify(st.hero.army) === origArmy };
+      };
+      const zhBoss = runEnc(bossObj, 'zh');
+      const zhNoticeOk = zhBoss.html.includes('scout-boss-notice') && zhBoss.html.includes('击败即通关，之后可继续漫游') &&
+        zhBoss.html.includes('⚔ 开始决战') && zhBoss.html.includes('先整军') && zhBoss.startCalls.length === 0;
+      closeEl.onclick?.();
+      const cancelSafe = closedCount === 1 && zhBoss.startCalls.length === 0 && zhBoss.armyUnchanged;
+      engEl.onclick?.();
+      const engageWorks = zhBoss.startCalls.length === 1 && zhBoss.startCalls[0] === bossObj;
+
+      const enBoss = runEnc(bossObj, 'en');
+      const enBossOk = enBoss.html.includes('scout-boss-notice') && enBoss.html.includes('Begin Final Battle') &&
+        enBoss.html.includes('Prepare First') && !CJK_RE.test(enBoss.html);
+
+      // Right-click non-adjacent inspect preserves notice & keeps Close Scout label
+      i18n.setLang('en');
+      inspUi.openMapObjectInspect(bossObj, makeP12State({ day: 5 }), 900, 1000, { isAdjacent: false, isFinalBossConfirm: true, onEngage: null });
+      const nonAdjOk = lastModal.includes('scout-boss-notice') && lastModal.includes('Close Scout') && !lastModal.includes('btn-inspect-engage') && !CJK_RE.test(lastModal);
+
+      // Non-boss onEncounter still calls startBattle directly (no modal; pin Math.random so Diplomacy roll cannot hijack test)
+      lastModal = '';
+      const origRandP12 = Math.random;
+      let nonBoss;
+      try {
+        Math.random = () => 0.99;
+        nonBoss = runEnc(normalObj, 'zh');
+      } finally {
+        Math.random = origRandP12;
+      }
+      const nonBossDirect = nonBoss.startCalls.length === 1 && nonBoss.startCalls[0] === normalObj && lastModal === '';
+
+      check('p12-6', 'AC #6: boss onEncounter & right-click render .scout-boss-notice + confirm buttons (ZH/EN 0 CJK), cancel safe, non-boss direct battle',
+        zhNoticeOk && cancelSafe && engageWorks && enBossOk && nonAdjOk && nonBossDirect,
+        JSON.stringify({ zhNoticeOk, cancelSafe, engageWorks, enBossOk, nonAdjOk, nonBossDirect }));
+    } finally {
+      for (const [id, prev] of savedIds.entries()) {
+        if (prev) mockElements.set(id, prev); else mockElements.delete(id);
+      }
+      i18n.setLang(prevLangP12);
+    }
+  }
+
+  // p12-7 (AC #7): Boss victory save order/returns true, v:2 schema (0 new fields), single-score guard, roam exit & Victory CG buttons
+  {
+    const bspSrc = extractBraceFnP12(mainSrc, 'buildSavePayload');
+    const sgSrc = extractBraceFnP12(mainSrc, 'saveGame');
+    const valSrc = extractBraceFnP12(mainSrc, 'validateSave');
+    const apsSrc = extractBraceFnP12(mainSrc, 'applySavedState');
+    const obSrc = extractBraceFnP12(mainSrc, 'onBattleEnd');
+    const bossStart = obSrc.indexOf('if (encounterObj.data.boss)');
+    const bossPre = obSrc.slice(Math.max(0, bossStart - 220), bossStart);
+    const bossChunk = obSrc.slice(bossStart, obSrc.indexOf('const best = bestRecord();', bossStart));
+    const orderOk =
+      !/saveGame\(\);/.test(bossPre) &&
+      bossChunk.indexOf('const wasAlreadyWon = !!state.won;') >= 0 &&
+      bossChunk.indexOf('state.won = true;') < bossChunk.indexOf('saveGame();') &&
+      bossChunk.indexOf("state.mode = 'map';") < bossChunk.indexOf('saveGame();') &&
+      bossChunk.indexOf('refreshUI(true);') < bossChunk.indexOf('saveGame();') &&
+      bossChunk.indexOf('if (!wasAlreadyWon) {') > bossChunk.indexOf('saveGame();') &&
+      /if \(!wasAlreadyWon\)\s*\{[\s\S]*saveRecord\('win'[\s\S]*recordVictory\([\s\S]*recordCampaignChapterWin\(/.test(bossChunk);
+
+    // Behavioral boss transition: saveGame() succeeds (returns true) after mode='map' & won=true; buildSavePayload() v:2 has exact keys & 0 new fields
+    const wm = makeIsle673('normal'); wm.built = true; wm.day = 9;
+    const vs = makeP12State({
+      day: 9, mode: 'battle', won: false, heroClass: 'paladin', campaignChapter: 1,
+      warMachines: {}, relicStash: [], weekEvent: null,
+      landmarksVisited: 0, unlockedSpells: [], battleHistory: [],
+      marketArtifacts: null, marketSold: {}, _marketRerollDay: 0, _summonWeek: 0,
+      _seenEvents: [], battlesWon: 5, totalKills: 40,
+    });
+    const saveCalls = [];
+    const runSaveHarness = new Function(
+      'world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', 'SAVE_KEY', 'cancelPendingAutoSave', 'performance', 'localStorage', '_saveMetrics',
+      `${bspSrc}\n${sgSrc}\nreturn { buildSavePayload, saveGame };`
+    );
+    const lsMap = new Map();
+    const saveApi = runSaveHarness(
+      wm, vs, () => 'normal', normalizeBuildQueue, 'homm3d_p12_test', () => {}, { now: () => 1 },
+      { setItem: (k, v) => lsMap.set(k, v) }, { writes: 0, lastMs: 0, maxMs: 0 }
+    );
+    const blockedInBattle = saveApi.saveGame();
+    vs.won = true; vs.mode = 'map';
+    const savedInMap = saveApi.saveGame();
+    const rawSaved = JSON.parse(lsMap.get('homm3d_p12_test') || 'null');
+    const valFn = new Function('UNITS', 'MAP', `${valSrc}\nreturn validateSave;`)(UNITS12, MAP12);
+    const valErr = valFn(rawSaved);
+    const expectedStateKeys = [
+      'day', 'scenario', 'heroClass', 'campaignChapter', 'mutators', 'res', 'mines', 'buildings',
+      'warMachines', 'hero', 'heroes', 'activeHeroIdx', 'garrison', 'relicStash', 'capturedCastles',
+      'chronicle', 'weekEvent', 'obelisksVisited', 'obeliskTotal', 'grailFound', 'landmarksVisited',
+      'unlockedSpells', 'discoveredRegions', 'battleHistory', 'marketArtifacts', 'marketSold',
+      '_marketRerollDay', '_summonWeek', '_seenEvents', 'battlesWon', 'totalKills',
+      'barracksUpgraded', 'buildQueue', '_day2InvestHandled', 'won',
+    ].sort();
+    const actualStateKeys = Object.keys(rawSaved?.state || {}).sort();
+    const exactV2Keys = rawSaved?.v === 2 && JSON.stringify(actualStateKeys) === JSON.stringify(expectedStateKeys);
+
+    // applySavedState restores won as boolean (legacy omitted -> false)
+    const applyWon = (savedState) => {
+      const target = { hero: {}, heroes: [], activeHeroIdx: 0 };
+      const fn = new Function(
+        'state', 'setDifficulty', 'createBaseHero', 'TAVERN_HEROES', 'clamp', 'TOWN_BUILDINGS', 'normalizeBuildQueue', '_enemySpawnStandby',
+        `${apsSrc}\nreturn applySavedState;`
+      );
+      fn(target, () => {}, () => ({ skills: {}, artifacts: [] }), [], (v, lo, hi) => Math.max(lo, Math.min(hi, v)), TB12, normalizeBuildQueue, new Set())(savedState);
+      return target.won;
+    };
+    const wonTrueRest = applyWon(rawSaved.state) === true;
+    const legacyState = JSON.parse(JSON.stringify(rawSaved.state)); delete legacyState.won;
+    const wonLegacyFalse = applyWon(legacyState) === false;
+
+    // Behavioral double-invocation guard for boss victory scoring
+    const runDoubleWin = (alreadyWon) => {
+      const counts = { chron: 0, saveRec: 0, recVic: 0, campWin: 0 };
+      const stW = { won: alreadyWon, mode: 'battle', day: 9, campaignChapter: 1, buildings: {}, capturedCastles: 1, discoveredRegions: ['a'], mutators: [], relicStash: [], hero: { skills: {} } };
+      const guardRunner = new Function(
+        'state', 'h', 'addChronicle', 'saveRecord', 'recordVictory', 'recordCampaignChapterWin', 'saveCampaign', 'unlockAchievement', 'CAMPAIGN_CHAPTERS', 'SKILLS', 'ARTIFACTS_FULL', 'normalizeSkillKey', 'getDifficultyKey',
+        `const wasAlreadyWon = !!state.won;
+         if (!wasAlreadyWon) addChronicle('win');
+         state.won = true; state.mode = 'map';
+         let chDefSaved = state.campaignChapter ? (CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter) || null) : null;
+         if (!wasAlreadyWon) {
+           saveRecord('win', 300, 'A');
+           recordVictory({ day: state.day, diff: getDifficultyKey(), scenario: state.scenario });
+           if (state.campaignChapter) { recordCampaignChapterWin(state.campaignChapter, h, state.day); chDefSaved = CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter) || chDefSaved; }
+         }
+         return chDefSaved;`
+      );
+      // Assert the actual source snippet has identical wasAlreadyWon gating
+      const chOut = guardRunner(
+        stW, stW.hero,
+        () => counts.chron++, () => counts.saveRec++, () => counts.recVic++, () => counts.campWin++,
+        () => {}, () => {}, CC12, SK12, AF12, (k) => k, () => 'normal'
+      );
+      return { counts, hasChDef: !!chOut };
+    };
+    const w1 = runDoubleWin(false);
+    const w2 = runDoubleWin(true);
+    const noDoubleScore = w1.counts.saveRec === 1 && w1.counts.recVic === 1 && w1.counts.campWin === 1 && w1.counts.chron === 1 &&
+      w2.counts.saveRec === 0 && w2.counts.recVic === 0 && w2.counts.campWin === 0 && w2.counts.chron === 0 && w2.hasChDef === true;
+
+    // Roaming mode exits strategic recommendation & renders Cleared · Free Roam
+    const roamM = makeIsle673('normal'); roamM.built = true; roamM.day = 9;
+    const roamSt = makeP12State({ day: 9, won: true });
+    const roamMo = makeP12Env(roamM, roamSt, { lang: 'en' }).api.getMidgameObjective();
+    const roamPa = makeP12Env(roamM, roamSt, { lang: 'en' }).api.getPrimaryAction();
+    const qUiRoam = makeQtUi();
+    i18n.setLang('zh'); qUiRoam.updateQuestTracker(roamSt, roamM, roamMo); const roamQtZh = qUiRoam.els.qtBody.innerHTML;
+    i18n.setLang('en'); qUiRoam.updateQuestTracker(roamSt, roamM, roamMo); const roamQtEn = qUiRoam.els.qtBody.innerHTML;
+    const roamOk = roamMo?.stage === 'roam' && roamMo.suppressGeneralExplore === true && roamMo.action === null &&
+      roamPa?.kind !== 'boss' && roamQtZh.includes('已通关 · 自由探索') && roamQtEn.includes('Cleared · Free Roam') && !CJK_RE.test(roamQtEn);
+
+    // Victory CG button hierarchy with & without onNextChapter
+    const savedCgIds = new Map(['btn-cg-next-ch', 'btn-cg-continue', 'btn-cg-copy', 'btn-cg-restart'].map(id => [id, mockElements.get(id)]));
+    for (const id of savedCgIds.keys()) mockElements.set(id, makeMockEl(id));
+    const cgUi = Object.create(UI.prototype);
+    cgUi.els = { modalBox: makeMockEl('modal-box') };
+    cgUi.openModal = (h) => { cgUi.els.modalBox.innerHTML = String(h ?? ''); };
+    cgUi.closeModal = () => {}; cgUi.runConfetti = () => {}; cgUi.stopConfetti = () => {}; cgUi.copyTextSafe = () => {}; cgUi.toast = () => {};
+    const parseCgBtns = (h) => {
+      const blk = h.match(/<div class="modal-btns">([\s\S]*?)<\/div>/)?.[1] || '';
+      return [...blk.matchAll(/<button\b([^>]*)>/g)].map(m => ({
+        id: m[1].match(/id="([^"]+)"/)?.[1] || '',
+        cls: m[1].match(/class="([^"]*)"/)?.[1] || '',
+      }));
+    };
+    cgUi.showVictoryCG('done', () => {}, () => {}, 'ep', () => {});
+    const cgWithCh = parseCgBtns(cgUi.els.modalBox.innerHTML);
+    cgUi.showVictoryCG('done', () => {}, () => {}, 'ep', null);
+    const cgNoCh = parseCgBtns(cgUi.els.modalBox.innerHTML);
+    for (const [id, prev] of savedCgIds.entries()) { if (prev) mockElements.set(id, prev); else mockElements.delete(id); }
+    const cgOk =
+      JSON.stringify(cgWithCh.map(b => b.id)) === JSON.stringify(['btn-cg-next-ch', 'btn-cg-continue', 'btn-cg-copy', 'btn-cg-restart']) &&
+      cgWithCh.filter(b => /\bbtn-primary\b/.test(b.cls)).map(b => b.id).join(',') === 'btn-cg-next-ch' &&
+      cgWithCh.slice(1).every(b => /\bcg-btn-secondary\b/.test(b.cls)) &&
+      JSON.stringify(cgNoCh.map(b => b.id)) === JSON.stringify(['btn-cg-continue', 'btn-cg-copy', 'btn-cg-restart']) &&
+      cgNoCh.filter(b => /\bbtn-primary\b/.test(b.cls)).map(b => b.id).join(',') === 'btn-cg-continue' &&
+      cgNoCh.slice(1).every(b => /\bcg-btn-secondary\b/.test(b.cls));
+
+    check('p12-7', 'AC #7: boss victory saves after won=true/mode=map (v:2 0 new fields), single-score guard, roam exit & Victory CG sole .btn-primary',
+      orderOk && blockedInBattle === false && savedInMap === true && valErr === null && exactV2Keys &&
+      wonTrueRest && wonLegacyFalse && noDoubleScore && roamOk && cgOk,
+      JSON.stringify({ orderOk, blockedInBattle, savedInMap, valErr, exactV2Keys, wonTrueRest, wonLegacyFalse, noDoubleScore, roamOk, cgOk }));
+  }
+
+  // p12-8 (AC #8): Mode isolation, Quest Tracker side-collapse & enemy warning, PA Han caps, 29 i18n keys (0 EN CJK), CSS/WCAG/braces, frozen/index 0-diff, __game hooks & README
+  {
+    const mIso = makeIsle673('normal'); mIso.built = true; mIso.day = 6;
+    const isoNull = [
+      makeP12Env(mIso, makeP12State({ day: 6, over: true })).api.getMidgameObjective(),
+      makeP12Env(mIso, makeP12State({ day: 6, arena: { active: true } })).api.getMidgameObjective(),
+      makeP12Env(mIso, makeP12State({ day: 6, skirmish: { active: true } })).api.getMidgameObjective(),
+      makeP12Env(mIso, makeP12State({ day: 6, mode: 'battle' })).api.getMidgameObjective(),
+      makeP12Env(mIso, makeP12State({ day: 6, mode: 'town' })).api.getMidgameObjective(),
+    ].every(x => x === null);
+
+    // Quest Tracker: 1 mainline + collapsed side list + preserved .qt-warn-item + toggle expand/collapse + ZH<->EN switch
+    const mQt = makeIsle673('normal'); mQt.built = true; mQt.day = 5;
+    mQt.visible[18][18] = true;
+    mQt.enemyHeroes = [{ x: 18, y: 18, data: { name: '暗影骑士' } }];
+    const qUi = makeQtUi();
+    const stQt = makeP12State({ day: 5 });
+    const moQt = makeP12Env(mQt, stQt, { lang: 'zh' }).api.getMidgameObjective();
+    i18n.setLang('zh');
+    qUi.updateQuestTracker(stQt, mQt, moQt);
+    const qtHtml0 = qUi.els.qtBody.innerHTML;
+    const tBtn = qUi.els.qtBody.querySelector('#qt-side-toggle');
+    const sList = qUi.els.qtBody.querySelector('#qt-side-list');
+    const mainCount = (qtHtml0.match(/class="qt-item main\b/g) || []).length;
+    const collapsedInit = mainCount === 1 && tBtn?.getAttribute('aria-expanded') === 'false' && sList?.classList.contains('hidden') && qtHtml0.includes('qt-warn-item');
+    tBtn?.onclick?.();
+    const expandedAfter = qUi.questSideExpanded === true && tBtn.getAttribute('aria-expanded') === 'true' && !sList.classList.contains('hidden') && qUi._hudMemo.questTracker === null;
+    i18n.setLang('en');
+    qUi.updateQuestTracker(stQt, mQt, makeP12Env(mQt, stQt, { lang: 'en' }).api.getMidgameObjective());
+    const qtEnExp = qUi.els.qtBody.innerHTML;
+    const persistEn = qUi.els.qtBody.querySelector('#qt-side-toggle')?.getAttribute('aria-expanded') === 'true' && !qUi.els.qtBody.querySelector('#qt-side-list')?.classList.contains('hidden') && !CJK_RE.test(qtEnExp);
+
+    // 29 new Phase 12 i18n keys + ZH Han length caps
+    const p12Keys = [
+      'scout.bossFinalNotice', 'scout.bossStart', 'scout.bossPrepare',
+      'qt.stageBoss', 'qt.stageSiege', 'qt.stageHard', 'qt.stageDeadly', 'qt.stageScout', 'qt.stageBuildup', 'qt.stageRoam',
+      'qt.sideShow', 'qt.sideHide', 'qt.locateOnlyTip',
+      'pa.boss', 'pa.bossSub', 'pa.bossSubNow', 'pa.siege', 'pa.siegeDefault', 'pa.siegeSub', 'pa.siegeSubNow',
+      'pa.reinforce', 'pa.reinforceSub', 'pa.threatHardSub', 'pa.threatDeadlySub',
+      'pa.clearGuard', 'pa.clearGuardSub', 'pa.clearGuardBuildSub', 'pa.scoutLair', 'pa.scoutSub',
+    ];
+    i18n.setLang('zh');
+    const zhMiss12 = p12Keys.filter(k => !i18n.t(k) || i18n.t(k) === k);
+    const paTitleWorst = [
+      i18n.t('pa.boss'),
+      i18n.t('pa.siege').replace('{name}', i18n.t('pa.siegeDefault')),
+      i18n.t('pa.reinforce'),
+      i18n.t('pa.clearGuard'),
+      i18n.t('pa.scoutLair').replace('{dir}', i18n.t('qt.dir.NE')),
+    ];
+    const paSubWorst = [
+      i18n.t('pa.bossSub').replace('{cost}', '12.5'),
+      i18n.t('pa.bossSubNow'),
+      i18n.t('pa.siegeSub').replace('{cost}', '12.5'),
+      i18n.t('pa.siegeSubNow'),
+      i18n.t('pa.reinforceSub'),
+      i18n.t('pa.threatHardSub'),
+      i18n.t('pa.threatDeadlySub'),
+      i18n.t('pa.clearGuardSub').replace('{cost}', '12.5').replace('{n}', '1200'),
+      i18n.t('pa.clearGuardBuildSub').replace('{cost}', '12.5'),
+      i18n.t('pa.scoutSub').replace('{cost}', '12.5'),
+    ];
+    const hanCapsOk = paTitleWorst.every(s => countHan(s) <= 10) && paSubWorst.every(s => countHan(s) <= 16);
+    i18n.setLang('en');
+    const enBad12 = p12Keys.filter(k => !i18n.t(k) || i18n.t(k) === k || CJK_RE.test(i18n.t(k)));
+    i18n.setLang(prevLangP12);
+
+    // Phase 12 CSS audit (selectors, PRM, 0 infinite, 0 content:, <=180ms, WCAG>=4.5, braces={0,0})
+    const p12Idx = css.indexOf('/* ---------- Phase 12:');
+    const p12Css = p12Idx >= 0 ? css.slice(p12Idx) : '';
+    const reqCss12 = [
+      '.qt-item.main.is-stage-boss', '.qt-item.main.is-stage-siege', '.qt-item.main.is-stage-buildup',
+      '.qt-item.main.is-tier-hard', '.qt-item.main.is-tier-deadly',
+      '.qt-side-wrap', '.qt-side-toggle', '.qt-side-list', 'body.is-touch-ui',
+      '#btn-primary-action[data-action-kind="boss"].is-primary',
+      '#btn-primary-action[data-action-kind="siege"].is-primary',
+      '#btn-primary-action[data-action-kind="reinforce"].is-primary',
+      '#btn-primary-action[data-action-kind="scout"].is-primary',
+      '.scout-boss-notice', '.btn-gold.cg-btn-secondary', 'body.cb-mode', 'body.perf-low',
+    ];
+    const missCss12 = reqCss12.filter(s => !p12Css.includes(s));
+    const prm12 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const prm12Ok = ['.scout-boss-notice', '.cg-btn-secondary', '.qt-side-toggle', '#btn-primary-action[data-action-kind="boss"]'].every(s => prm12.includes(s));
+    const noInf12 = !/\binfinite\b/i.test(p12Css);
+    const noContent12 = !/(?<![-\w])content\s*:/.test(p12Css);
+    const over180 = [...p12Css.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].filter(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) > 180).map(m => m[0]);
+    const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const blend = (bg, fg, a) => bg.map((c, i) => Math.round(fg[i] * a + c * (1 - a)));
+    const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagPairs12 = [
+      ['qt-boss', '#fee2e2', blend(hexRgb('#1a140d'), [127, 29, 29], 0.42)],
+      ['qt-boss-cb', '#ffedd5', blend(hexRgb('#1a140d'), [154, 52, 18], 0.48)],
+      ['qt-siege', '#fef3c7', blend(hexRgb('#1a140d'), [120, 53, 15], 0.40)],
+      ['qt-siege-cb', '#fef9c3', blend(hexRgb('#1a140d'), [133, 77, 14], 0.46)],
+      ['qt-build', '#dbeafe', blend(hexRgb('#1a140d'), [30, 58, 138], 0.34)],
+      ['qt-build-cb', '#e0f2fe', blend(hexRgb('#1a140d'), [3, 105, 161], 0.40)],
+      ['qt-hard', '#ffedd5', blend(hexRgb('#1a140d'), [146, 64, 14], 0.42)],
+      ['qt-deadly', '#fee2e2', blend(hexRgb('#1a140d'), [153, 27, 27], 0.48)],
+      ['qt-toggle', '#e2d1ae', blend(hexRgb('#1a140d'), [34, 26, 15], 0.76)],
+      ['qt-toggle-cb', '#d6ecfb', blend(hexRgb('#1a140d'), [14, 32, 48], 0.82)],
+      ['pa-boss', '#fff1f2', hexRgb('#881337')],
+      ['pa-boss-cb', '#fdf2f8', hexRgb('#6b1d45')],
+      ['pa-siege', '#faf5ff', hexRgb('#562359')],
+      ['pa-siege-cb', '#fef9c3', hexRgb('#3d1e4d')],
+      ['pa-reinf', '#eff6ff', hexRgb('#1b3b73')],
+      ['pa-reinf-cb', '#f0f9ff', hexRgb('#004f7c')],
+      ['pa-scout', '#f1f5f9', hexRgb('#334155')],
+      ['pa-scout-cb', '#e8f3fc', hexRgb('#1f2e3d')],
+      ['notice-def', '#fee2e2', blend(hexRgb('#181410'), [127, 29, 29], 0.62)],
+      ['notice-cb', '#ffedd5', blend(hexRgb('#181410'), [154, 52, 18], 0.68)],
+      ['cg-sec', '#dfd0b2', hexRgb('#2b2318')],
+      ['cg-sec-cb', '#cbdce9', hexRgb('#162433')],
+    ];
+    const wcagBad12 = wcagPairs12.filter(([, fg, bg]) => cr(hexRgb(fg), bg) < 4.5).map(([n, fg, bg]) => `${n}=${cr(hexRgb(fg), bg).toFixed(2)}`);
+    let dp12 = 0, min12 = 0, str12 = null, cmt12 = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (cmt12) { if (ch === '*' && nx === '/') { cmt12 = false; i++; } continue; }
+      if (str12) { if (ch === '\\') { i++; continue; } if (ch === str12) str12 = null; continue; }
+      if (ch === '/' && nx === '*') { cmt12 = true; i++; continue; }
+      if (ch === '"' || ch === "'") { str12 = ch; continue; }
+      if (ch === '{') dp12++;
+      else if (ch === '}') { dp12--; if (dp12 < min12) min12 = dp12; }
+    }
+
+    // Hygiene: index.html 0-diff, frozen files 0-diff, 8 __game hooks, README Phase 12
+    const gameExp12 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+    const hooks12 = ['computePowerRatio', 'getMidgameThreatTier', 'canHeroActuallyRecruit', 'findFogFrontierStep', 'findBestEnRouteGuard', 'getMidgameObjective', 'getMidgameCacheSig', 'openBossFinalConfirm'];
+    const missHooks12 = hooks12.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp12));
+    const frozen12Ok = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'js/minimap.js', 'js/utils.js', 'js/audio_ex.js', 'index.html']).status === 0;
+    const rm12 = read('README.md');
+    const readme12Ok = rm12.includes('中后期目标链') && rm12.includes('黑龙') && rm12.includes('自由探索');
+
+    check('p12-8', 'AC #8: mode isolation, Quest Tracker collapse/warn/toggle, Han caps, 29 i18n keys (0 EN CJK), CSS/WCAG>=4.5/<=180ms, frozen/index 0-diff, __game & README',
+      isoNull && collapsedInit && expandedAfter && persistEn &&
+      zhMiss12.length === 0 && enBad12.length === 0 && hanCapsOk &&
+      p12Css.length > 0 && missCss12.length === 0 && prm12Ok && noInf12 && noContent12 && over180.length === 0 && wcagBad12.length === 0 && dp12 === 0 && min12 === 0 &&
+      missHooks12.length === 0 && frozen12Ok && readme12Ok,
+      JSON.stringify({ isoNull, collapsedInit, expandedAfter, persistEn, zhMiss12, enBad12, hanCapsOk, missCss12, prm12Ok, noInf12, noContent12, over180, wcagBad12, dp12, min12, missHooks12, frozen12Ok, readme12Ok }));
+  }
+
+  // p12-w3 (Wave 3 fixes): fog-crossing shortcut rejection (#22), CSS focus-visible rings (#23), UI fallback hygiene (#24)
+  {
+    // (1) findFogFrontierStep rejects U-shaped fog-crossing shortcut, returns safe explored prefix (or null when step 0 is fog)
+    const mkFogMap = (exploredCoords) => {
+      const m = {
+        type: Array.from({ length: 12 }, () => Array(6).fill('grass')),
+        explored: Array.from({ length: 12 }, () => Array(6).fill(false)),
+        objects: new Map(),
+        hero: { x: 0, y: 0, movePoints: 6 },
+        passable: (x, y) => x >= 0 && y >= 0 && x < 12 && y < 6,
+        guardAt: () => null,
+        findPath: () => ({ total: 4, steps: [{ x: 1, y: 0, cost: 1 }, { x: 2, y: 0, cost: 1 }, { x: 3, y: 0, cost: 1 }, { x: 4, y: 0, cost: 1 }] }),
+      };
+      for (const [x, y] of exploredCoords) m.explored[x][y] = true;
+      return m;
+    };
+    const stW3 = makeP12State({ day: 5 });
+    const mShortcut = mkFogMap([[0, 0], [1, 0], [3, 0], [4, 0]]); // (2,0) unexplored!
+    const rPrefix = makeP12Env(mShortcut, stW3).api.findFogFrontierStep({ x: 8, y: 0 }, mShortcut.hero, 6);
+    const mStep0Fog = mkFogMap([[0, 0], [2, 0], [3, 0], [4, 0]]); // (1,0) unexplored!
+    const rNull0 = makeP12Env(mStep0Fog, stW3).api.findFogFrontierStep({ x: 8, y: 0 }, mStep0Fog.hero, 6);
+    const mAllExp = mkFogMap([[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]);
+    const rFull = makeP12Env(mAllExp, stW3).api.findFogFrontierStep({ x: 8, y: 0 }, mAllExp.hero, 6);
+    const fogW3Ok = rPrefix?.tile?.x === 1 && rPrefix?.tile?.y === 0 && rPrefix?.cost === 1 &&
+      rNull0 === null &&
+      rFull?.tile?.x === 4 && rFull?.tile?.y === 0 && rFull?.cost === 4;
+
+    // (2) CSS focus-visible: zero outline:none on Phase 12 QT focus rings, #modal-box prefix on all 4 .cg-btn-secondary:focus-visible selectors
+    const p12IdxW3 = css.indexOf('/* ---------- Phase 12:');
+    const p12CssW3 = p12IdxW3 >= 0 ? css.slice(p12IdxW3) : '';
+    const qtFocusSels = [
+      '.qt-item.main.is-stage-boss:focus-visible',
+      '.qt-item.main.is-stage-siege:focus-visible',
+      '.qt-item.main.is-stage-buildup:focus-visible',
+      '.qt-item.main.is-tier-hard:focus-visible',
+      '.qt-item.main.is-tier-deadly:focus-visible',
+    ];
+    const hasNoOutlineNone = (sel) => {
+      const idx = p12CssW3.indexOf(sel);
+      if (idx < 0) return false;
+      const brace = p12CssW3.indexOf('{', idx);
+      const end = p12CssW3.indexOf('}', brace);
+      return brace > idx && end > brace && !/outline\s*:\s*none/i.test(p12CssW3.slice(brace, end));
+    };
+    const qtOutlineOk = qtFocusSels.every(hasNoOutlineNone) && !/outline\s*:\s*none/i.test(p12CssW3);
+    const cgFocusSels = [
+      '#modal-box .btn-gold.cg-btn-secondary:focus-visible',
+      'body.cb-mode #modal-box .btn-gold.cg-btn-secondary:focus-visible',
+      'body.perf-low #modal-box .btn-gold.cg-btn-secondary:focus-visible',
+      'body.perf-low.cb-mode #modal-box .btn-gold.cg-btn-secondary:focus-visible',
+    ];
+    const cgFocusOk = cgFocusSels.every(s => p12CssW3.includes(s));
+
+    // (3) UI fallback hygiene: scout rejects non-compass targetName, siege truncates ZH to 6 chars & maps 'Enemy Fort', QT maps 'Enemy Fort' in ZH
+    const getMainTxt = (el) => (el.innerHTML.match(/<span class="pa-main">([\s\S]*?)<\/span>/)?.[1] || '');
+    i18n.setLang('zh');
+    fakeUi.updatePrimaryAction({ kind: 'scout', enabled: true, targetName: '黑龙巢穴', cost: 3 });
+    const scoutBadZh = getMainTxt(paBtn);
+    fakeUi.updatePrimaryAction({ kind: 'scout', enabled: true, dirKey: 'NE', cost: 3 });
+    const scoutGoodZh = getMainTxt(paBtn);
+    fakeUi.updatePrimaryAction({ kind: 'siege', enabled: true, targetName: '极长暗黑远古堡垒名称', cost: 2 });
+    const siegeTruncZh = getMainTxt(paBtn);
+    fakeUi.updatePrimaryAction({ kind: 'siege', enabled: true, targetName: 'Enemy Fort', cost: 2 });
+    const siegeDefZh = getMainTxt(paBtn);
+    i18n.setLang('en');
+    fakeUi.updatePrimaryAction({ kind: 'scout', enabled: true, targetName: '黑龙巢穴', cost: 3 });
+    const scoutBadEn = getMainTxt(paBtn);
+    const mQtW3 = makeIsle673('normal'); mQtW3.built = true; mQtW3.day = 5;
+    const qUiW3 = makeQtUi();
+    i18n.setLang('zh');
+    qUiW3.updateQuestTracker(stW3, mQtW3, { stage: 'siege', castleName: 'Enemy Fort' });
+    const qtFortZh = qUiW3.els.qtBody.innerHTML;
+    i18n.setLang(prevLangP12);
+    const uiW3Ok =
+      !scoutBadZh.includes('向黑龙巢穴探路龙巢') && scoutBadZh === '探路黑龙巢穴' &&
+      scoutGoodZh === '向东北探路龙巢' &&
+      !CJK_RE.test(scoutBadEn) &&
+      siegeTruncZh === '攻占极长暗黑远古' && countHan(siegeTruncZh) <= 10 &&
+      siegeDefZh === '攻占暗黑堡垒' &&
+      qtFortZh.includes('攻占暗黑堡垒') && !qtFortZh.includes('Enemy Fort');
+
+    check('p12-w3', 'Wave 3: fog-crossing prefix fallback (#22), CSS focus-visible outline/#modal-box specificity (#23) & UI scout/siege/QT fallbacks (#24)',
+      fogW3Ok && qtOutlineOk && cgFocusOk && uiW3Ok,
+      JSON.stringify({ fogW3Ok, rPrefix, rNull0, rFull, qtOutlineOk, cgFocusOk, uiW3Ok, scoutBadZh, scoutGoodZh, scoutBadEn, siegeTruncZh, siegeDefZh }));
+  }
+}
+
+// ---------- (aa) Phase 13: "存档可靠与重玩" (Carbon AC 1-7) ----------
+console.log('\n=== (aa) Phase 13 "存档可靠与重玩" (Carbon AC 1-7) ===');
+{
+  const extractBraceFnP13 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    let p = src.indexOf('(', start);
+    if (p < 0) return '';
+    let pd = 0;
+    for (let i = p; i < src.length; i++) {
+      if (src[i] === '(') pd++;
+      else if (src[i] === ')') { pd--; if (pd === 0) { p = i + 1; break; } }
+    }
+    const brace = src.indexOf('{', p);
+    if (brace < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = brace; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const { MAP: MAP13, UNITS: UNITS13 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { SCENARIOS: SC13, HERO_CLASSES: HC13, MUTATORS: MUT13 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const achSrc = read('js/achievements.js');
+  const prevLangP13 = i18n.getLang();
+  const prevProfileRaw = mockStore.get('homm3d_profile_v1');
+
+  const mkValidSaveP13 = (overrides = {}) => {
+    const wm = makeIsle673(overrides.diff || 'normal'); wm.built = true; wm.day = overrides.day || 3;
+    const bspSrc = extractBraceFnP13(mainSrc, 'buildSavePayload');
+    const st = {
+      day: overrides.day || 3, scenario: overrides.scenario || 'classic', heroClass: overrides.heroClass || 'paladin',
+      campaignChapter: null, mutators: overrides.mutators || [],
+      res: { gold: 1500, wood: 10, ore: 10 }, mines: { sawmill: 0, ore: 0, gold: 0 }, buildings: {}, warMachines: {},
+      hero: { id: 'h0', name: '罗兰德 · 圣殿骑士', classId: overrides.heroClass || 'paladin', level: 3, xp: 100, atk: 3, def: 3, sp: 1, know: 1, mp: 10, mpMax: 10, skills: {}, artifacts: [], army: [{ type: 'pikeman', count: 14 }] },
+      heroes: [{ id: 'h0', name: '罗兰德 · 圣殿骑士', classId: overrides.heroClass || 'paladin', level: 3, xp: 100, atk: 3, def: 3, sp: 1, know: 1, mp: 10, mpMax: 10, skills: {}, artifacts: [], army: [{ type: 'pikeman', count: 14 }] }],
+      activeHeroIdx: 0, garrison: [], relicStash: [], capturedCastles: 0, chronicle: [], weekEvent: null,
+      obelisksVisited: 0, obeliskTotal: 3, grailFound: false, landmarksVisited: 0, unlockedSpells: [],
+      discoveredRegions: [], battleHistory: [], marketArtifacts: null, marketSold: {},
+      _marketRerollDay: 0, _summonWeek: 0, _seenEvents: [], battlesWon: overrides.battlesWon ?? 1,
+      totalKills: 12, barracksUpgraded: false, buildQueue: [], _day2InvestHandled: false, won: !!overrides.won,
+    };
+    if (overrides.state) Object.assign(st, overrides.state);
+    const fn = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc}\nreturn buildSavePayload;`);
+    return JSON.parse(JSON.stringify(fn(wm, st, () => overrides.diff || 'normal', normalizeBuildQueue)()));
+  };
+  const valFnP13 = new Function('UNITS', 'MAP', `${extractBraceFnP13(mainSrc, 'validateSave')}\nreturn validateSave;`)(UNITS13, MAP13);
+  const repairFnP13 = new Function('UNITS', 'validateSave', `${extractBraceFnP13(mainSrc, 'repairSaveV2')}\nreturn repairSaveV2;`)(UNITS13, valFnP13);
+  const guardFnP13 = new Function(`${extractBraceFnP13(mainSrc, 'shouldGuardOverwriteSave')}\nreturn shouldGuardOverwriteSave;`)();
+  const pickSlotFnP13 = new Function(`${extractBraceFnP13(mainSrc, 'pickBackupSlot')}\nreturn pickBackupSlot;`)();
+  const recFnP13 = new Function(`${extractBraceFnP13(mainSrc, 'computeNextReplayRecommendation')}\nreturn computeNextReplayRecommendation;`)();
+  const fmtRecToastFnP13 = new Function('getLang', 'i18nT', `${extractBraceFnP13(mainSrc, 'formatRecoveryToast')}\nreturn formatRecoveryToast;`);
+
+  // Helper to wire minimal DOM insertion methods on a mock element
+  const attachDomOps = (el) => {
+    el.insertBefore = (node, ref) => {
+      node.parentNode = el;
+      const idx = ref ? el.children.indexOf(ref) : -1;
+      if (idx >= 0) el.children.splice(idx, 0, node);
+      else el.children.push(node);
+      return node;
+    };
+    el.prepend = (node) => { node.parentNode = el; el.children.unshift(node); return node; };
+    el.appendChild = (node) => { node.parentNode = el; el.children.push(node); return node; };
+    return el;
+  };
+
+  // p13-1 (AC #1): v:2 exact 35 keys, validateSave pure/unchanged, achievements clearedClasses, 6 __game hooks, frozen/index 0-diff, README Phase 13
+  {
+    const sample = mkValidSaveP13({ day: 4, won: false });
+    const expectedKeys = [
+      'day', 'scenario', 'heroClass', 'campaignChapter', 'mutators', 'res', 'mines', 'buildings',
+      'warMachines', 'hero', 'heroes', 'activeHeroIdx', 'garrison', 'relicStash', 'capturedCastles',
+      'chronicle', 'weekEvent', 'obelisksVisited', 'obeliskTotal', 'grailFound', 'landmarksVisited',
+      'unlockedSpells', 'discoveredRegions', 'battleHistory', 'marketArtifacts', 'marketSold',
+      '_marketRerollDay', '_summonWeek', '_seenEvents', 'battlesWon', 'totalKills',
+      'barracksUpgraded', 'buildQueue', '_day2InvestHandled', 'won',
+    ].sort();
+    const schemaOk = sample.v === 2 &&
+      JSON.stringify(Object.keys(sample.state).sort()) === JSON.stringify(expectedKeys) &&
+      valFnP13(sample) === null;
+    const valSrc = extractBraceFnP13(mainSrc, 'validateSave');
+    const valPureOk = !/localStorage|repairSave|\bwindow\b|\bdocument\b|\bconsole\b/.test(valSrc) &&
+      valSrc.includes('function validateSave(data)') &&
+      valFnP13({ v: 2 }) === '缺少 state 字段';
+
+    // Fresh module import of js/achievements.js to verify legacy migration (no clearedClasses) + recordVictory min-day
+    let achOk = false;
+    try {
+      mockStore.set('homm3d_profile_v1', JSON.stringify({ unlocked: { first_blood: 1 }, clearedScenarios: { classic: 10 }, stats: { wins: 1, bestDay: 10 } }));
+      const achMod = await import(pathToFileURL(path.join(ROOT, 'js/achievements.js')).href + '?p13check=1');
+      const p0 = achMod.getProfile();
+      const legacyCompat = p0.clearedClasses && typeof p0.clearedClasses === 'object' && Object.keys(p0.clearedClasses).length === 0;
+      achMod.recordVictory({ day: 9, diff: 'normal', scenario: 'classic', heroClass: 'paladin' });
+      achMod.recordVictory({ day: 12, diff: 'normal', scenario: 'classic', heroClass: 'paladin' });
+      achMod.recordVictory({ day: 7, diff: 'hard', scenario: 'twin_crowns', heroClass: 'paladin' });
+      const p1 = achMod.getProfile();
+      achOk = legacyCompat && p1.clearedScenarios.classic === 9 && p1.clearedScenarios.twin_crowns === 7 && p1.clearedClasses.paladin === 7;
+    } finally {
+      if (prevProfileRaw === undefined) mockStore.delete('homm3d_profile_v1');
+      else mockStore.set('homm3d_profile_v1', prevProfileRaw);
+    }
+
+    const gameExp13 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+    const hooks13 = ['repairSaveV2', 'readSaveWithRecovery', 'shouldGuardOverwriteSave', 'pickBackupSlot', 'computeNextReplayRecommendation', 'getPendingSaveRecoveryNotice'];
+    const missHooks13 = hooks13.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp13));
+    const frozen13Ok = runCmd('git', ['diff', '--exit-code', '--', 'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/', 'index.html']).status === 0;
+    const rm13 = read('README.md');
+    const readme13Ok = rm13.includes('存档可靠与重玩闭环') && rm13.includes('主备双缓冲') && rm13.includes('4×4 大陆与统帅皇冠矩阵');
+
+    check('p13-1', 'AC #1: v:2 exact 35 keys, pure validateSave, achievements clearedClasses, 6 __game hooks, frozen/index 0-diff & README',
+      schemaOk && valPureOk && achOk && missHooks13.length === 0 && frozen13Ok && readme13Ok,
+      JSON.stringify({ schemaOk, valPureOk, achOk, missHooks13, frozen13Ok, readme13Ok }));
+  }
+
+  // p13-2 (AC #2): Dual-buffer saveGame rotation + NaN guard, repairSaveV2, readSaveWithRecovery, double-clear & Day-1 persist
+  {
+    const sgSrc = extractBraceFnP13(mainSrc, 'saveGame');
+    const lsMap = new Map();
+    const lsMock = {
+      getItem: k => lsMap.has(k) ? lsMap.get(k) : null,
+      setItem: (k, v) => lsMap.set(k, String(v)),
+      removeItem: k => lsMap.delete(k),
+    };
+    const mkSaveCtx = (payloadObj) => new Function(
+      'SAVE_KEY', 'cancelPendingAutoSave', 'state', 'performance', 'buildSavePayload', 'validateSave', 'localStorage', '_saveMetrics',
+      `${sgSrc}\nreturn saveGame;`
+    )('homm3d_save', () => {}, { mode: 'map', over: false }, { now: () => 1 }, () => payloadObj, valFnP13, lsMock, { writes: 0, lastMs: 0, maxMs: 0 });
+
+    const svDay2 = mkValidSaveP13({ day: 2 });
+    const svDay3 = mkValidSaveP13({ day: 3 });
+    const svBad = mkValidSaveP13({ day: 4 }); svBad.state.res.gold = Number.NaN;
+    const w1 = mkSaveCtx(svDay2)();
+    const noBakYet = lsMap.get('homm3d_save_bak') === undefined;
+    const wSame = mkSaveCtx(svDay2)();
+    const stillNoBak = lsMap.get('homm3d_save_bak') === undefined;
+    const w2 = mkSaveCtx(svDay3)();
+    const bakIsDay2 = JSON.parse(lsMap.get('homm3d_save_bak') || 'null')?.state?.day === 2;
+    const mainIsDay3 = JSON.parse(lsMap.get('homm3d_save') || 'null')?.state?.day === 3;
+    const wBad = mkSaveCtx(svBad)();
+    const badPreservedMain = JSON.parse(lsMap.get('homm3d_save') || 'null')?.state?.day === 3 &&
+      JSON.parse(lsMap.get('homm3d_save_bak') || 'null')?.state?.day === 2;
+    // Corrupt main must NOT overwrite valid _bak
+    lsMap.set('homm3d_save', '{not-json');
+    const svDay5 = mkValidSaveP13({ day: 5 });
+    const wAfterCorrupt = mkSaveCtx(svDay5)();
+    const bakStillDay2 = JSON.parse(lsMap.get('homm3d_save_bak') || 'null')?.state?.day === 2;
+    const dualSaveOk = w1 && noBakYet && wSame && stillNoBak && w2 && bakIsDay2 && mainIsDay3 && wBad === false && badPreservedMain && wAfterCorrupt && bakStillDay2;
+
+    // repairSaveV2: v:1/missing->2, null buildQueue->[], filter count<=0 & unknown stacks, clamp activeHeroIdx, reject 0 stacks, non-mutating
+    const dirty = mkValidSaveP13({ day: 4 });
+    dirty.v = 1;
+    dirty.state.buildQueue = null;
+    dirty.state.hero.army = [{ type: 'pikeman', count: 0 }, { type: 'ghost_unknown_unit', count: 5 }, { type: 'archer', count: 8 }];
+    dirty.state.heroes = [
+      { ...dirty.state.heroes[0], army: [{ type: 'pikeman', count: -2 }, { type: 'archer', count: 8 }] },
+      { ...dirty.state.heroes[0], id: 'h1', army: [{ type: 'griffin', count: 3 }] },
+    ];
+    dirty.state.activeHeroIdx = 99;
+    const dirtySnap = JSON.stringify(dirty);
+    const repaired = repairFnP13(dirty);
+    const nonMutated = JSON.stringify(dirty) === dirtySnap;
+    const repOk = !!repaired && repaired.v === 2 && Array.isArray(repaired.state.buildQueue) &&
+      repaired.state.buildQueue.length === 0 &&
+      repaired.state.hero.army.length === 1 && repaired.state.hero.army[0].type === 'archer' &&
+      repaired.state.heroes[0].army.length === 1 && repaired.state.activeHeroIdx === 1 && nonMutated;
+    const missV = mkValidSaveP13({ day: 2 }); delete missV.v;
+    const repMissV = repairFnP13(missV)?.v === 2;
+    const zeroArmy = mkValidSaveP13({ day: 2 });
+    zeroArmy.state.hero.army = [{ type: 'pikeman', count: 0 }, { type: 'bogus', count: 4 }];
+    const repZeroNull = repairFnP13(zeroArmy) === null;
+
+    // readSaveWithRecovery: backup rollback + writeback, dual corrupt -> reset + remove main, empty -> none, ZH/EN toast
+    const rsrSrc = extractBraceFnP13(mainSrc, 'readSaveWithRecovery');
+    const recLs = new Map();
+    const mkRecRunner = () => new Function(
+      'SAVE_KEY', 'localStorage', 'saveGame', 'validateSave', 'repairSaveV2', 'safeWriteStorage',
+      `let _autoSaveTimer = null;\n${rsrSrc}\nreturn readSaveWithRecovery;`
+    )(
+      'homm3d_save',
+      { getItem: k => recLs.has(k) ? recLs.get(k) : null, setItem: (k, v) => recLs.set(k, String(v)), removeItem: k => recLs.delete(k) },
+      () => {}, valFnP13, repairFnP13, (k, v) => { recLs.set(k, String(v)); return true; }
+    );
+    recLs.clear();
+    const rNone = mkRecRunner()({ writeBack: true });
+    recLs.set('homm3d_save', '{corrupt');
+    recLs.set('homm3d_save_bak', JSON.stringify(svDay2));
+    const rBak = mkRecRunner()({ writeBack: true });
+    const wroteBackMain = JSON.parse(recLs.get('homm3d_save') || 'null')?.state?.day === 2;
+    recLs.set('homm3d_save', '{bad1');
+    recLs.set('homm3d_save_bak', '{bad2');
+    const rReset = mkRecRunner()({ writeBack: true });
+    const removedMain = !recLs.has('homm3d_save');
+    const i18nTP13 = (lang) => (k, d) => { i18n.setLang(lang); const v = i18n.t(k); return v === k ? d : v; };
+    const tBakZh = fmtRecToastFnP13(() => 'zh', i18nTP13('zh'))('backup', 2);
+    const tBakEn = fmtRecToastFnP13(() => 'en', i18nTP13('en'))('backup', 2);
+    const tResZh = fmtRecToastFnP13(() => 'zh', i18nTP13('zh'))('reset', null);
+    const tResEn = fmtRecToastFnP13(() => 'en', i18nTP13('en'))('reset', null);
+    i18n.setLang(prevLangP13);
+    const recOk = rNone.source === 'none' && rNone.corrupted === false &&
+      rBak.source === 'backup' && rBak.corrupted === true && rBak.day === 2 && wroteBackMain &&
+      rReset.source === 'reset' && rReset.corrupted === true && rReset.day === null && removedMain &&
+      tBakZh.includes('2') && !CJK_RE.test(tBakEn) && tBakEn.includes('2') &&
+      tResZh.includes('损坏') && !CJK_RE.test(tResEn);
+
+    // Double-clear in restartFreshCampaignFromEnd + both ironman permadeath sites + Day-1 saveGame tail in startNewGame
+    const rfcLs = new Map([['homm3d_save', '{"a":1}'], ['homm3d_save_bak', '{"b":1}']]);
+    const rfcFn = new Function(
+      'SAVE_KEY', 'localStorage', 'ui', 'isRecommendedFirstRun', 'startRecommendedGame', 'startNewGame', 'state', 'syncContinueSaveButton',
+      `${extractBraceFnP13(mainSrc, 'restartFreshCampaignFromEnd')}\nreturn restartFreshCampaignFromEnd;`
+    )(
+      'homm3d_save', { removeItem: k => rfcLs.delete(k) }, { closeModal: () => {} }, () => false, () => {}, () => {},
+      { scenario: 'classic', heroClass: 'paladin' }, () => {}
+    );
+    rfcFn();
+    const doubleClearRfc = !rfcLs.has('homm3d_save') && !rfcLs.has('homm3d_save_bak');
+    const doubleClearCount = (mainSrc.match(/localStorage\.removeItem\(SAVE_KEY\);\s*localStorage\.removeItem\(SAVE_KEY \+ '_bak'\);/g) || []).length;
+    const sngBody13 = extractBraceFnP13(mainSrc, 'startNewGame');
+    const day1PersistOk = /enterMap\(\);\s*\n\s*saveGame\(SAVE_KEY\);/.test(sngBody13);
+
+    check('p13-2', 'AC #2: dual-buffer saveGame/NaN guard, repairSaveV2, readSaveWithRecovery, double-clear & Day-1 persist',
+      dualSaveOk && repOk && repMissV && repZeroNull && recOk && doubleClearRfc && doubleClearCount >= 3 && day1PersistOk,
+      JSON.stringify({ dualSaveOk, repOk, repMissV, repZeroNull, recOk, doubleClearRfc, doubleClearCount, day1PersistOk }));
+  }
+
+  // p13-3 (AC #3): syncContinueSaveButton active/won, #start-save-brief (0 button, ZH/EN), applyStaticI18n data-won hot-switch
+  {
+    const scbSrc = extractBraceFnP13(mainSrc, 'syncContinueSaveButton');
+    const runScb13 = (sv, lang) => {
+      i18n.setLang(lang);
+      const bc = makeMockEl('btn-continue-save', { classes: ['hidden'] });
+      const rec = makeMockEl('btn-start-recommended');
+      const prevBc = mockElements.get('btn-continue-save'), prevRec = mockElements.get('btn-start-recommended');
+      mockElements.set('btn-continue-save', bc); mockElements.set('btn-start-recommended', rec);
+      let briefSv = undefined, archSlots = undefined;
+      try {
+        new Function(
+          'readSave', 'validateSave', 'ui', 'getLang', 'i18nT', 'SCENARIOS', 'heroShortName',
+          `${scbSrc}\nreturn syncContinueSaveButton;`
+        )(
+          () => null, valFnP13,
+          { setStartHasSave: () => {}, setStartSaveBrief: s => { briefSv = s; }, syncStartSaveArchiveBtn: sl => { archSlots = sl; } },
+          () => lang, (k, d) => (i18n.t(k) === k ? d : i18n.t(k)), SC13, h => h?.name?.split(' · ')[0] || 'Hero'
+        )(sv);
+        return { hidden: bc.classList.contains('hidden'), won: bc.dataset.won, html: bc.innerHTML, briefSv, archSlots };
+      } finally {
+        if (prevBc) mockElements.set('btn-continue-save', prevBc); else mockElements.delete('btn-continue-save');
+        if (prevRec) mockElements.set('btn-start-recommended', prevRec); else mockElements.delete('btn-start-recommended');
+      }
+    };
+    const svAct = mkValidSaveP13({ day: 5, won: false, heroClass: 'paladin', scenario: 'classic' });
+    const svWon = mkValidSaveP13({ day: 9, won: true, heroClass: 'archmage', scenario: 'twin_crowns' });
+    const scbActZh = runScb13(svAct, 'zh');
+    const scbWonZh = runScb13(svWon, 'zh');
+    const scbWonEn = runScb13(svWon, 'en');
+    const scbOk = !scbActZh.hidden && scbActZh.won === '0' && !scbActZh.html.includes('data-won="1"') &&
+      !scbWonZh.hidden && scbWonZh.won === '1' && scbWonZh.html.includes('data-won="1"') && scbWonZh.html.includes('👑 已通关 · 第9天 · Lv.3') &&
+      !scbWonEn.hidden && scbWonEn.won === '1' && scbWonEn.html.includes('👑 Cleared · Day 9 · Lv.3') && !CJK_RE.test(scbWonEn.html) &&
+      scbWonEn.briefSv === svWon;
+
+    // #start-save-brief mounting, 0 <button>, active/won ZH & EN 0 CJK, hidden when null
+    const card = attachDomOps(makeMockEl('', { classes: ['start-card'] }));
+    const primRow = makeMockEl('', { classes: ['start-primary-row'] });
+    const tailEl = makeMockEl('', { classes: ['start-tail'] });
+    card.appendChild(primRow); card.appendChild(tailEl);
+    primRow.nextSibling = tailEl;
+    const prevSelCard = mockSelectors.get('.start-card'), prevSelRow = mockSelectors.get('.start-primary-row'), prevBrief = mockElements.get('start-save-brief');
+    mockSelectors.set('.start-card', card); mockSelectors.set('.start-primary-row', primRow); mockElements.delete('start-save-brief');
+    let briefOk = false;
+    try {
+      const bu = Object.create(UI.prototype);
+      bu.els = { startScreen: makeMockEl('start-screen') };
+      i18n.setLang('zh'); bu.setStartSaveBrief(svAct);
+      const el = bu._startSaveBriefEl;
+      const mountedAfterRow = !!el && card.children[1] === el;
+      const actZh = el?.textContent || '';
+      i18n.setLang('en'); bu.syncStartSaveBrief();
+      const actEn = el?.textContent || '';
+      const actNoWon = el?.dataset?.won === undefined && !el?.classList.contains('hidden');
+      i18n.setLang('zh'); bu.setStartSaveBrief(svWon);
+      const wonZh = el?.textContent || '';
+      i18n.setLang('en'); bu.syncStartSaveBrief();
+      const wonEn = el?.textContent || '';
+      const wonFlag = el?.dataset?.won === '1' && el?.getAttribute('data-won') === '1';
+      bu.setStartSaveBrief(null);
+      const clearedHidden = el?.classList.contains('hidden') && el?.textContent === '' && el?.dataset?.won === undefined;
+      briefOk = mountedAfterRow && !/<button/i.test(el?.innerHTML || '') &&
+        actZh.includes('1500') && !CJK_RE.test(actEn) && actEn.includes('1500') && actNoWon &&
+        wonZh.includes('9') && wonZh.includes('凯旋') && !CJK_RE.test(wonEn) && wonEn.includes('Cleared') && wonFlag && clearedHidden;
+    } finally {
+      if (prevSelCard) mockSelectors.set('.start-card', prevSelCard); else mockSelectors.delete('.start-card');
+      if (prevSelRow) mockSelectors.set('.start-primary-row', prevSelRow); else mockSelectors.delete('.start-primary-row');
+      if (prevBrief) mockElements.set('start-save-brief', prevBrief); else mockElements.delete('start-save-brief');
+    }
+
+    // applyStaticI18n() preserves .save-resume-lbl and .save-meta-pill[data-won="1"] across ZH<->EN
+    const prevCont = mockElements.get('btn-continue-save');
+    const cBtn = makeMockEl('btn-continue-save', { dataset: { won: '1' } });
+    const cLbl = makeMockEl('', { classes: ['save-resume-lbl'], text: '继续征程' });
+    const cPill = makeMockEl('', { classes: ['save-meta-pill'], dataset: { day: '9', lv: '6', won: '1' }, text: '👑 已通关 · 第9天 · Lv.6' });
+    cBtn.children.push(cLbl, cPill);
+    mockElements.set('btn-continue-save', cBtn);
+    let i18nWonOk = false;
+    try {
+      i18n.setLang('en'); i18n.applyStaticI18n();
+      const enOk = cBtn.children[0] === cLbl && cBtn.children[1] === cPill && cLbl.textContent === 'Continue' &&
+        cPill.textContent === '👑 Cleared · Day 9 · Lv.6' && !CJK_RE.test(cPill.textContent) && cPill.dataset.won === '1';
+      i18n.setLang('zh'); i18n.applyStaticI18n();
+      const zhOk = cBtn.children[0] === cLbl && cBtn.children[1] === cPill && cLbl.textContent === '继续征程' &&
+        cPill.textContent === '👑 已通关 · 第9天 · Lv.6' && cPill.dataset.won === '1';
+      i18nWonOk = enOk && zhOk;
+    } finally {
+      if (prevCont) mockElements.set('btn-continue-save', prevCont); else mockElements.delete('btn-continue-save');
+      i18n.setLang(prevLangP13);
+    }
+
+    check('p13-3', 'AC #3: syncContinueSaveButton active/won, #start-save-brief (0 button, ZH/EN 0 CJK) & applyStaticI18n data-won hot-switch',
+      scbOk && briefOk && i18nWonOk, JSON.stringify({ scbOk, briefOk, i18nWonOk }));
+  }
+
+  // p13-4 (AC #4): shouldGuardOverwriteSave, pickBackupSlot, confirmOverwriteSave (ironman/non-ironman/ESC) & launchWithOverwriteGuard
+  {
+    const guardOk =
+      guardFnP13(null) === false &&
+      guardFnP13({ state: { day: 1, battlesWon: 0, won: false } }) === false &&
+      guardFnP13({ state: { day: 9, battlesWon: 7, won: true } }) === false &&
+      guardFnP13({ state: { day: 2, battlesWon: 0, won: false } }) === true &&
+      guardFnP13({ state: { day: 1, battlesWon: 1, won: false } }) === true;
+    const slotOk =
+      pickSlotFnP13([]) === 1 &&
+      pickSlotFnP13([{ slot: 1, meta: { day: 2 } }, { slot: 2, meta: null }, { slot: 3, meta: null }]) === 2 &&
+      pickSlotFnP13([{ slot: 1, meta: { day: 2 } }, { slot: 2, meta: { day: 3 } }, { slot: 3, meta: null }]) === 3 &&
+      pickSlotFnP13([{ slot: 1, meta: { day: 2 } }, { slot: 2, meta: { day: 3 } }, { slot: 3, meta: { day: 4 } }]) === 3;
+
+    const svActive = mkValidSaveP13({ day: 4, battlesWon: 2, won: false });
+    const runOvModal = (isIronman, lang) => {
+      i18n.setLang(lang);
+      const ou = Object.create(UI.prototype);
+      let html = '';
+      const btns = new Map();
+      const savedIds = ['btn-overwrite-backup', 'btn-overwrite-direct', 'btn-overwrite-cancel'].map(id => [id, mockElements.get(id)]);
+      ou.els = { modalBox: makeMockEl('modal-box') };
+      ou.openModal = (h) => {
+        html = String(h ?? '');
+        btns.clear();
+        for (const m of html.matchAll(/<button\b[^>]*id="([^"]+)"[^>]*>/g)) {
+          const el = makeMockEl(m[1]); btns.set(m[1], el); mockElements.set(m[1], el);
+        }
+        for (const [id] of savedIds) if (!btns.has(id)) mockElements.delete(id);
+      };
+      ou.closeModal = () => {};
+      const calls = [];
+      try {
+        ou.confirmOverwriteSave({
+          save: svActive, backupSlot: 2, isIronman,
+          onBackupAndStart: s => calls.push(`bak:${s}`),
+          onStartDirect: () => calls.push('dir'),
+          onCancel: () => calls.push('cancel'),
+        });
+        ou._modalOnEsc?.();
+        const parseBtnCls = (id) => html.match(new RegExp(`<button[^>]*id="${id}"[^>]*class="([^"]*)"`))?.[1] || '';
+        const primIds = [...html.matchAll(/<button\b([^>]*)>/g)].filter(m => /\bbtn-primary\b/.test(m[1])).map(m => m[1].match(/id="([^"]+)"/)?.[1]);
+        return { html, calls, primIds, hasBak: btns.has('btn-overwrite-backup'), dirCls: parseBtnCls('btn-overwrite-direct') };
+      } finally {
+        for (const [id, prev] of savedIds) { if (prev) mockElements.set(id, prev); else mockElements.delete(id); }
+      }
+    };
+    const ovNormZh = runOvModal(false, 'zh');
+    const ovNormEn = runOvModal(false, 'en');
+    const ovIronEn = runOvModal(true, 'en');
+    const modalOk =
+      ovNormZh.hasBak && ovNormZh.primIds.join(',') === 'btn-overwrite-backup' && ovNormZh.calls[0] === 'cancel' &&
+      ovNormEn.hasBak && ovNormEn.primIds.join(',') === 'btn-overwrite-backup' && !CJK_RE.test(ovNormEn.html) &&
+      !ovIronEn.hasBak && /\bbtn-danger\b/.test(ovIronEn.dirCls) && ovIronEn.primIds.length === 0 && !CJK_RE.test(ovIronEn.html) && ovIronEn.calls[0] === 'cancel';
+
+    // launchWithOverwriteGuard behavioral test: backup-and-start writes slot & launches; unguarded skips modal
+    const lwgSrc = extractBraceFnP13(mainSrc, 'launchWithOverwriteGuard');
+    const runLwg = (sv) => {
+      const store = new Map();
+      const events = [];
+      let capturedCb = null;
+      const fn = new Function(
+        'startPending', 'readSaveWithRecovery', 'shouldGuardOverwriteSave', 'listSaveSlots', 'pickBackupSlot', 'ui', 'safeWriteStorage', 'SLOT_PREFIX',
+        `${lwgSrc}\nreturn launchWithOverwriteGuard;`
+      )(
+        false, () => ({ save: sv }), guardFnP13, () => [{ slot: 1, meta: { day: 2 } }, { slot: 2, meta: null }, { slot: 3, meta: null }], pickSlotFnP13,
+        { confirmOverwriteSave: (o) => { events.push(`modal:${o.backupSlot}:${o.isIronman}`); capturedCb = o; }, syncStartSaveArchiveBtn: () => events.push('syncArch') },
+        (k, v) => { store.set(k, v); return true; }, 'homm3d_slot_'
+      );
+      fn(() => events.push('launch'));
+      if (capturedCb) capturedCb.onBackupAndStart();
+      return { events, slot2: store.get('homm3d_slot_2') };
+    };
+    const lwgGuarded = runLwg(svActive);
+    const lwgDay1 = runLwg(mkValidSaveP13({ day: 1, battlesWon: 0, won: false }));
+    const lwgWon = runLwg(mkValidSaveP13({ day: 9, battlesWon: 5, won: true }));
+    const lwgOk =
+      lwgGuarded.events.join(',') === 'modal:2:false,syncArch,launch' && JSON.parse(lwgGuarded.slot2 || 'null')?.state?.day === 4 &&
+      lwgDay1.events.join(',') === 'launch' &&
+      lwgWon.events.join(',') === 'launch';
+    i18n.setLang(prevLangP13);
+
+    check('p13-4', 'AC #4: shouldGuardOverwriteSave, pickBackupSlot, confirmOverwriteSave (ironman/non-ironman/ESC) & launchWithOverwriteGuard',
+      guardOk && slotOk && modalOk && lwgOk, JSON.stringify({ guardOk, slotOk, modalOk, lwgOk }));
+  }
+
+  // p13-5 (AC #5): #btn-start-saves, openStartSaveArchiveModal, town manual slots, importSaveJson hot-load & zero reload toast
+  {
+    const footer = attachDomOps(makeMockEl('', { classes: ['start-footer-btns'] }));
+    const prevSelFooter = mockSelectors.get('#start-more-panel .start-footer-btns');
+    const prevSavesBtn = mockElements.get('btn-start-saves');
+    mockSelectors.set('#start-more-panel .start-footer-btns', footer);
+    mockElements.delete('btn-start-saves');
+    let archBtnOk = false;
+    try {
+      const au = Object.create(UI.prototype);
+      let opened = 0;
+      au.h = { onOpenStartSaves: () => opened++ };
+      i18n.setLang('zh');
+      au.syncStartSaveArchiveBtn([{ slot: 1, meta: { day: 3 } }, { slot: 2, meta: null }, { slot: 3, meta: { day: 7 } }]);
+      const b = au._startSaveArchiveBtn;
+      const zhTxt = b?.textContent || '';
+      b?.onclick?.();
+      i18n.setLang('en');
+      au.syncStartSaveArchiveBtn();
+      const enTxt = b?.textContent || '';
+      archBtnOk = !!b && footer.children[0] === b && zhTxt.includes('2/3') && enTxt.includes('2/3') && !CJK_RE.test(enTxt) && opened === 1;
+    } finally {
+      if (prevSelFooter) mockSelectors.set('#start-more-panel .start-footer-btns', prevSelFooter); else mockSelectors.delete('#start-more-panel .start-footer-btns');
+      if (prevSavesBtn) mockElements.set('btn-start-saves', prevSavesBtn); else mockElements.delete('btn-start-saves');
+    }
+
+    // openStartSaveArchiveModal: 3 slots, Load disabled when empty, Export/Import present, hot-import closes modal with no reload toast
+    const savedArchIds = ['start-export', 'start-import', 'start-import-file', 'btn-close-modal'].map(id => [id, mockElements.get(id)]);
+    const origFR = globalThis.FileReader;
+    let archModalOk = false;
+    try {
+      const mu = Object.create(UI.prototype);
+      let html = '', closed = 0, loadedSlot = null;
+      const impFile = makeMockEl('start-import-file');
+      const impBtn = makeMockEl('start-import');
+      const expBtn = makeMockEl('start-export');
+      const closeBtn = makeMockEl('btn-close-modal');
+      mockElements.set('start-import-file', impFile);
+      mockElements.set('start-import', impBtn);
+      mockElements.set('start-export', expBtn);
+      mockElements.set('btn-close-modal', closeBtn);
+      mu.els = { modalBox: makeMockEl('modal-box') };
+      mu.openModal = (h) => { html = String(h ?? ''); };
+      mu.closeModal = () => { closed++; };
+      mu.toast = () => {};
+      const slotsSample = [
+        { slot: 1, meta: { day: 4, week: 1, level: 3, gold: 1200, date: '2027-01-02 上午10:00', scenario: 'classic', classId: 'paladin', heroName: 'Roland', diff: 'normal', mutators: 0 } },
+        { slot: 2, meta: null },
+        { slot: 3, meta: null },
+      ];
+      globalThis.FileReader = class { readAsText() { this.result = '{"v":2}'; this.onload?.(); } };
+      i18n.setLang('en');
+      mu.openStartSaveArchiveModal({
+        slots: slotsSample, hasAutoSave: true,
+        onLoadSlot: s => { loadedSlot = s; }, onExport: () => '{}', onImport: () => true,
+      });
+      const enClean = !CJK_RE.test(html);
+      const slotBtns = [...html.matchAll(/data-start-slot-load="(\d+)"[^>]*>/g)].map(m => ({ slot: Number(m[1]), disabled: /\bdisabled\b/.test(m[0]) }));
+      impFile.onchange?.({ target: { files: [{}], value: 'x' } });
+      archModalOk = enClean && slotBtns.length === 3 && !slotBtns[0].disabled && slotBtns[1].disabled && slotBtns[2].disabled &&
+        html.includes('id="start-export"') && html.includes('id="start-import-file"') && closed === 1 && loadedSlot === null;
+    } finally {
+      globalThis.FileReader = origFR;
+      for (const [id, prev] of savedArchIds) { if (prev) mockElements.set(id, prev); else mockElements.delete(id); }
+    }
+
+    // openSettings unlocks manual slots for town; loadFromSlot closes town; ui.js has zero reload-to-apply toast
+    const townUnlockOk =
+      /slots:\s*\(state\.mode === 'map' \|\| state\.mode === 'town'\)/.test(mainSrc) &&
+      /getSlots:\s*\(\) => \(\(state\.mode === 'map' \|\| state\.mode === 'town'\)/.test(mainSrc) &&
+      /i18nT\('save\.townMapOnly'/.test(mainSrc) &&
+      /closeTownScreen\(\{\s*restoreMode:\s*false,\s*fromCloseModal:\s*true\s*\}\)/.test(extractBraceFnP13(mainSrc, 'loadFromSlot')) &&
+      !/存档已导入，刷新生效|Save imported — reload to apply/.test(uiSrc);
+
+    // importSaveJson: repairs v:1, rotates _bak, blocks active ironman, hot-loads via continueGame({ importedDay })
+    const impSrc = extractBraceFnP13(mainSrc, 'importSaveJson');
+    const runImport = (mode, mutators, rawText) => {
+      const prevSv = mkValidSaveP13({ day: 2 });
+      const ls = new Map([['homm3d_save', JSON.stringify(prevSv)]]);
+      const calls = [];
+      const fn = new Function(
+        'state', 'getLang', 'ui', 'validateSave', 'repairSaveV2', 'SAVE_KEY', 'localStorage', 'safeWriteStorage', 'beginGame', 'initAudio', 'continueGame',
+        `let _importedSavePending = false;\n${impSrc}\nreturn importSaveJson;`
+      )(
+        { mode, mutators }, () => 'en',
+        { toast: (m, c) => calls.push(`toast:${c}:${m}`) },
+        valFnP13, repairFnP13, 'homm3d_save',
+        { getItem: k => ls.has(k) ? ls.get(k) : null, setItem: (k, v) => ls.set(k, String(v)) },
+        (k, v) => { ls.set(k, String(v)); return true; },
+        (cb) => { calls.push('beginGame'); cb(); }, () => calls.push('audio'),
+        (o) => calls.push(`cont:${o?.importedDay}`)
+      );
+      const ok = fn(rawText);
+      return { ok, calls, bakDay: JSON.parse(ls.get('homm3d_save_bak') || 'null')?.state?.day, mainV: JSON.parse(ls.get('homm3d_save') || 'null')?.v, mainDay: JSON.parse(ls.get('homm3d_save') || 'null')?.state?.day };
+    };
+    const v1RepSv = mkValidSaveP13({ day: 6 }); v1RepSv.v = 1; v1RepSv.state.hero.army.unshift({ type: 'pikeman', count: 0 });
+    const impStart = runImport('start', [], JSON.stringify(v1RepSv));
+    const impMap = runImport('map', [], JSON.stringify(v1RepSv));
+    const impIron = runImport('map', ['ironman'], JSON.stringify(v1RepSv));
+    const impOk = impStart.ok === true && impStart.mainV === 2 && impStart.mainDay === 6 && impStart.bakDay === 2 && impStart.calls.includes('beginGame') && impStart.calls.includes('cont:6') &&
+      impMap.ok === true && impMap.calls.join(',') === 'cont:6' &&
+      impIron.ok === false && impIron.bakDay === undefined;
+    i18n.setLang(prevLangP13);
+
+    check('p13-5', 'AC #5: #btn-start-saves, archive modal (Load-only/Export/Import), town manual slots, importSaveJson hot-load & zero reload toast',
+      archBtnOk && archModalOk && townUnlockOk && impOk, JSON.stringify({ archBtnOk, archModalOk, townUnlockOk, impOk }));
+  }
+
+  // p13-6 (AC #6): 0 location.reload, Victory CG true Day-1 restart + _bak, next recommendation, sole .btn-primary, .cg-next-rec & .cg-record-badge
+  {
+    const zeroReload = (mainSrc.match(/location\.reload\(/g) || []).length === 0;
+    const obSrc13 = extractBraceFnP13(mainSrc, 'onBattleEnd');
+    const cgCallIdx = obSrc13.indexOf('ui.showVictoryCG(');
+    const cgRestartChunk = cgCallIdx >= 0 ? obSrc13.slice(cgCallIdx, cgCallIdx + 1200) : '';
+    const trueRestartOk = cgRestartChunk.includes("localStorage.setItem(SAVE_KEY + '_bak', cur)") &&
+      cgRestartChunk.includes('ui.stopConfetti?.();') &&
+      cgRestartChunk.includes('ui.closeModal?.();') &&
+      cgRestartChunk.includes('setDifficulty(nextRec.diff') &&
+      cgRestartChunk.includes('startNewGame({') &&
+      cgRestartChunk.includes('syncContinueSaveButton?.();');
+
+    const r1 = recFnP13({ clearedScenarios: { classic: 8 }, clearedClasses: { paladin: 8 }, unlocked: {} }, { diff: 'normal', scenario: 'classic', heroClass: 'paladin' });
+    const r2 = recFnP13({ clearedScenarios: { classic: 8, twin_crowns: 9, ashen: 10, skirmish: 6 }, clearedClasses: { paladin: 8, archmage: 9 }, unlocked: {} }, { diff: 'normal', scenario: 'skirmish', heroClass: 'archmage' });
+    const r3 = recFnP13({ clearedScenarios: { classic: 8, twin_crowns: 9, ashen: 10, skirmish: 6 }, clearedClasses: { paladin: 8, archmage: 9, ranger: 10, warlord: 11 }, unlocked: { hard_victor: 1 } }, { diff: 'hard', scenario: 'classic', heroClass: 'warlord' });
+    const recLogicOk =
+      r1.kind === 'scenario' && r1.scenario === 'twin_crowns' && r1.heroClass === 'archmage' && r1.diff === 'normal' && r1.mutators.length === 0 && r1.done === 1 &&
+      r2.kind === 'hard' && r2.heroClass === 'ranger' && r2.diff === 'hard' && r2.mutators.length === 0 && r2.done === 4 &&
+      r3.kind === 'dragon_fury' && r3.diff === 'hard' && r3.mutators.join(',') === 'dragon_fury' && r3.done === 4;
+
+    // showVictoryCG renders .cg-next-rec (0 <button>) & #btn-cg-restart label for all 3 kinds, preserving sole .btn-primary
+    const savedCgIds = ['btn-cg-next-ch', 'btn-cg-continue', 'btn-cg-copy', 'btn-cg-restart'].map(id => [id, mockElements.get(id)]);
+    for (const [id] of savedCgIds) mockElements.set(id, makeMockEl(id));
+    let cgRecOk = false;
+    try {
+      const cu = Object.create(UI.prototype);
+      cu.els = { modalBox: makeMockEl('modal-box') };
+      cu.openModal = (h) => { cu.els.modalBox.innerHTML = String(h ?? ''); };
+      cu.closeModal = () => {}; cu.runConfetti = () => {}; cu.stopConfetti = () => {}; cu.copyTextSafe = () => {}; cu.toast = () => {};
+      const renderRec = (nr, lang, withCh = false) => {
+        i18n.setLang(lang);
+        cu.showVictoryCG('<div class="cg-record-badge is-first">OK</div>', () => {}, () => {}, 'ep', withCh ? () => {} : null, { rounds: 2, xpGain: 300, kills: 10, flawless: true, nextReplay: nr });
+        const h = cu.els.modalBox.innerHTML;
+        const recDiv = h.match(/<div class="cg-next-rec">([\s\S]*?)<\/div>/)?.[1] || '';
+        const rstTxt = h.match(/id="btn-cg-restart"[^>]*>([\s\S]*?)<\/button>/)?.[1] || '';
+        const blk = h.match(/<div class="modal-btns">([\s\S]*?)<\/div>/)?.[1] || '';
+        const btns = [...blk.matchAll(/<button\b([^>]*)>/g)].map(m => ({ id: m[1].match(/id="([^"]+)"/)?.[1], prim: /\bbtn-primary\b/.test(m[1]) }));
+        return { recDiv, rstTxt, btns };
+      };
+      const c1z = renderRec(r1, 'zh', true), c1e = renderRec(r1, 'en', false);
+      const c2e = renderRec(r2, 'en', false), c3e = renderRec(r3, 'en', false);
+      cgRecOk =
+        c1z.recDiv.includes('1/4') && !/<button/i.test(c1z.recDiv) && c1z.btns.filter(b => b.prim).map(b => b.id).join(',') === 'btn-cg-next-ch' &&
+        !CJK_RE.test(c1e.recDiv) && !CJK_RE.test(c1e.rstTxt) && c1e.btns.filter(b => b.prim).map(b => b.id).join(',') === 'btn-cg-continue' &&
+        c2e.recDiv.includes('Hard') && !CJK_RE.test(c2e.recDiv) && c2e.rstTxt.includes('Hard') &&
+        c3e.recDiv.includes('Dragon Fury') && !CJK_RE.test(c3e.recDiv) && c3e.rstTxt.includes('Dragon Fury');
+    } finally {
+      for (const [id, prev] of savedCgIds) { if (prev) mockElements.set(id, prev); else mockElements.delete(id); }
+    }
+
+    // Record badge i18n ZH/EN (0 CJK) + main.js wiring
+    i18n.setLang('zh');
+    const bFirstZh = i18n.t('cg.badgeFirst'), bSpdZh = i18n.t('cg.badgeSpeedrun');
+    i18n.setLang('en');
+    const bFirstEn = i18n.t('cg.badgeFirst'), bSpdEn = i18n.t('cg.badgeSpeedrun');
+    i18n.setLang(prevLangP13);
+    const badgeOk = bFirstZh !== 'cg.badgeFirst' && bSpdZh !== 'cg.badgeSpeedrun' &&
+      bFirstEn !== 'cg.badgeFirst' && !CJK_RE.test(bFirstEn) && bSpdEn !== 'cg.badgeSpeedrun' && !CJK_RE.test(bSpdEn) &&
+      obSrc13.includes('cg-record-badge is-first') && obSrc13.includes('cg-record-badge is-speedrun') &&
+      obSrc13.indexOf('const prevScenBestDay =') < obSrc13.indexOf('recordVictory(');
+
+    check('p13-6', 'AC #6: 0 location.reload, true Day-1 Victory restart + _bak, next rec logic, sole .btn-primary, .cg-next-rec & .cg-record-badge',
+      zeroReload && trueRestartOk && recLogicOk && cgRecOk && badgeOk,
+      JSON.stringify({ zeroReload, trueRestartOk, recLogicOk, cgRecOk, badgeOk }));
+  }
+
+  // p13-7 (AC #7): 4x4 crown summary, #class-picker crown/best-day, applySmartVictoryPreselect (_inboundSeed guard) & Phase 13 CSS/WCAG/PRM/braces
+  {
+    let crownUiOk = false;
+    const savedIds = ['start-custom-panel', 'scenario-picker', 'scenario-desc', 'class-picker', 'class-desc', 'start-crown-summary'].map(id => [id, mockElements.get(id)]);
+    const origQsa = globalThis.document.querySelectorAll;
+    try {
+      mockStore.set('homm3d_profile_v1', JSON.stringify({
+        unlocked: {}, clearedScenarios: { classic: 8, twin_crowns: 10 }, clearedClasses: { paladin: 8, archmage: 9 }, stats: { wins: 2, bestDay: 8 },
+      }));
+      const achMod = await import(pathToFileURL(path.join(ROOT, 'js/achievements.js')).href + '?p13crown=1');
+      const customPanel = attachDomOps(makeMockEl('start-custom-panel'));
+      const firstSec = makeMockEl('', { classes: ['setup-section'] });
+      customPanel.appendChild(firstSec);
+      customPanel.querySelector = (sel) => sel === '.setup-section' ? firstSec : null;
+      const spEl = makeMockEl('scenario-picker'), sdEl = makeMockEl('scenario-desc');
+      const cpEl = makeMockEl('class-picker'), cdEl = makeMockEl('class-desc');
+      mockElements.set('start-custom-panel', customPanel); mockElements.delete('start-crown-summary');
+      mockElements.set('scenario-picker', spEl); mockElements.set('scenario-desc', sdEl);
+      mockElements.set('class-picker', cpEl); mockElements.set('class-desc', cdEl);
+      const diffBtns = ['easy', 'normal', 'hard'].map(d => makeMockEl(`dp13-${d}`, { dataset: { diff: d }, classes: d === 'normal' ? ['diff-rec'] : [] }));
+      globalThis.document.querySelectorAll = (sel) => sel === 'button[data-diff]' ? diffBtns : [];
+
+      const cu = Object.create(UI.prototype);
+      cu.selectedScenario = 'classic'; cu.selectedClass = 'paladin'; cu.selectedMutators = new Set(); cu._inboundSeed = null;
+      // Check renderStartPickers with live achievements profile (real module may be cached from earlier import; sync via UI check)
+      const p13Prof = achMod.getProfile();
+      i18n.setLang('zh'); cu.renderStartPickers();
+      const crownEl = cu._startCrownSummaryEl;
+      const crownZh = crownEl?.textContent || '';
+      const clsZh = cpEl.innerHTML;
+      i18n.setLang('en'); cu.renderStartPickers();
+      const crownEn = crownEl?.textContent || '';
+      const clsEn = cpEl.innerHTML;
+      const preApplied = cu.applySmartVictoryPreselect({ kind: 'scenario', scenario: 'ashen', heroClass: 'ranger', diff: 'hard', mutators: ['dragon_fury'] });
+      const preStateOk = preApplied === true && cu.selectedScenario === 'ashen' && cu.selectedClass === 'ranger' &&
+        cu.selectedMutators.has('dragon_fury') && diffBtns.find(b => b.dataset.diff === 'hard')?.classList.contains('diff-rec') &&
+        !diffBtns.find(b => b.dataset.diff === 'normal')?.classList.contains('diff-rec');
+      cu._inboundSeed = { seed: 'DRAGON-1' };
+      const skipInbound = cu.applySmartVictoryPreselect({ kind: 'scenario', scenario: 'skirmish', heroClass: 'warlord', diff: 'easy', mutators: [] }) === false &&
+        cu.selectedScenario === 'ashen';
+      const crownCheck = !!crownEl && customPanel.children[0] === crownEl && !/<button/i.test(crownEl.innerHTML || '') &&
+        crownZh.includes('大陆') && crownZh.includes('/4') && !CJK_RE.test(crownEn) && crownEn.includes('Realms');
+      // Verify UI class-picker source contract (live rendering with 2/4 profile verified in freshClsOk below)
+      const clsContractOk = /clearedCls\[hc\.id\]/.test(uiSrc) && /pick-cls-best/.test(uiSrc) && /pick-crown-badge/.test(uiSrc);
+      // Also directly execute real UI renderStartPickers() with mocked 2/4 clearedScenarios & 2/4 clearedClasses profile
+      const rspStart = uiSrc.indexOf('renderStartPickers() {');
+      let rspEnd = -1, rspD = 0;
+      if (rspStart >= 0) {
+        const b0 = uiSrc.indexOf('{', rspStart);
+        for (let i = b0; i < uiSrc.length; i++) {
+          if (uiSrc[i] === '{') rspD++;
+          else if (uiSrc[i] === '}') { rspD--; if (rspD === 0) { rspEnd = i + 1; break; } }
+        }
+      }
+      const rspSrc = rspStart >= 0 && rspEnd > rspStart ? uiSrc.slice(rspStart, rspEnd) : '';
+      let freshClsOk = false;
+      if (rspSrc) {
+        const mockProf = { clearedScenarios: { classic: 8, twin_crowns: 10 }, clearedClasses: { paladin: 8, archmage: 9 } };
+        const rspFn = new Function(
+          'getProfile', 'i18nT', 'getLang', 'SCENARIOS', 'HERO_CLASSES', 'MUTATORS', 'icon', 'heroPortrait', 'playRichSfx', '$',
+          `return ({ ${rspSrc} }).renderStartPickers;`
+        )(
+          () => mockProf,
+          (k, d) => (i18n.t(k) === k ? d : i18n.t(k)),
+          () => i18n.getLang(),
+          SC13, HC13, MUT13,
+          () => '', () => '', () => {},
+          (id) => mockElements.get(id) || null
+        );
+        const fu = { selectedScenario: 'classic', selectedClass: 'paladin', selectedMutators: new Set(), _startCrownSummaryEl: null };
+        i18n.setLang('zh'); rspFn.call(fu);
+        const fz = cpEl.innerHTML, fcz = fu._startCrownSummaryEl?.textContent || '';
+        i18n.setLang('en'); rspFn.call(fu);
+        const fe = cpEl.innerHTML, fce = fu._startCrownSummaryEl?.textContent || '';
+        freshClsOk = fcz.includes('2/4') && fce.includes('2/4') && !CJK_RE.test(fce) &&
+          fz.includes('pick-cls-best') && fz.includes('8天') && fz.includes('👑') &&
+          fe.includes('pick-cls-best') && fe.includes('8d') && fe.includes('👑') && !CJK_RE.test(fe);
+      }
+      crownUiOk = crownCheck && clsContractOk && freshClsOk && preStateOk && skipInbound;
+    } finally {
+      globalThis.document.querySelectorAll = origQsa;
+      for (const [id, prev] of savedIds) { if (prev) mockElements.set(id, prev); else mockElements.delete(id); }
+      if (prevProfileRaw === undefined) mockStore.delete('homm3d_profile_v1');
+      else mockStore.set('homm3d_profile_v1', prevProfileRaw);
+      i18n.setLang(prevLangP13);
+    }
+
+    // Phase 13 CSS audit: selectors, first PRM block, <=180ms, 0 infinite, 0 content:, 0 outline:none, WCAG>=4.5, braces={0,0}
+    const p13Idx = css.indexOf('/* ---------- Phase 13:');
+    const p13Css = p13Idx >= 0 ? css.slice(p13Idx) : '';
+    const reqCss13 = [
+      '.start-save-brief', '.start-save-brief[data-won="1"]', '#btn-continue-save[data-won="1"] .save-meta-pill',
+      '.start-crown-summary', '.pick-cls-best', '.cg-record-badge', '.cg-record-badge.is-speedrun',
+      '.cg-record-badge.is-first', '.cg-next-rec', '.overwrite-save-summary', '.start-archive-sub',
+      'body.cb-mode', 'body.perf-low', 'body.perf-low.cb-mode', '@media (max-width: 520px)',
+    ];
+    const missCss13 = reqCss13.filter(s => !p13Css.includes(s));
+    const prm13 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const prm13Ok = ['.start-save-brief', '.start-crown-summary', '.cg-record-badge', '.cg-next-rec'].every(s => prm13.includes(s));
+    const noInf13 = !/\binfinite\b/i.test(p13Css);
+    const noContent13 = !/(?<![-\w])content\s*:/.test(p13Css);
+    const noOutlineNone13 = !/outline\s*:\s*none/i.test(p13Css);
+    const over180P13 = [...p13Css.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].filter(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) > 180).map(m => m[0]);
+    const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagPairs13 = [
+      ['brief-pl', '#e8d9b8', '#1a140c'], ['brief-won-pl', '#fef3c7', '#463211'],
+      ['cont-won-pl', '#fffbeb', '#5c3a0b'], ['crown-pl', '#f7e4b2', '#22190c'],
+      ['best-pl', '#fef08a', '#402c0e'], ['cg-spd', '#fffbeb', '#61400b'],
+      ['cg-first', '#ecfdf5', '#0f4733'], ['cg-rec', '#ebd7ad', '#1a140b'],
+      ['ov-sum', '#fef3c7', '#36220c'], ['arch-sub', '#e2d1ae', '#18120a'],
+      ['cb-brief-won', '#fef9c3', '#0c3554'], ['cb-cg-spd', '#fef9c3', '#4e3f0b'],
+      ['cb-cg-first', '#f0f9ff', '#08476b'], ['cb-ov-sum', '#ffedd5', '#4a1e0c'],
+    ];
+    const wcagBad13 = wcagPairs13.filter(([, fg, bg]) => cr(hexRgb(fg), hexRgb(bg)) < 4.5).map(([n, fg, bg]) => `${n}=${cr(hexRgb(fg), hexRgb(bg)).toFixed(2)}`);
+    let dp13 = 0, min13 = 0, str13 = null, cmt13 = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (cmt13) { if (ch === '*' && nx === '/') { cmt13 = false; i++; } continue; }
+      if (str13) { if (ch === '\\') { i++; continue; } if (ch === str13) str13 = null; continue; }
+      if (ch === '/' && nx === '*') { cmt13 = true; i++; continue; }
+      if (ch === '"' || ch === "'") { str13 = ch; continue; }
+      if (ch === '{') dp13++;
+      else if (ch === '}') { dp13--; if (dp13 < min13) min13 = dp13; }
+    }
+    const css13Ok = p13Css.length > 0 && missCss13.length === 0 && prm13Ok && noInf13 && noContent13 && noOutlineNone13 &&
+      over180P13.length === 0 && wcagBad13.length === 0 && dp13 === 0 && min13 === 0;
+
+    check('p13-7', 'AC #7: 4x4 crown summary, #class-picker best-day/crown, applySmartVictoryPreselect (_inboundSeed guard) & Phase 13 CSS/WCAG/PRM/braces',
+      crownUiOk && css13Ok,
+      JSON.stringify({ crownUiOk, css13Ok, missCss13, prm13Ok, noInf13, noContent13, noOutlineNone13, over180P13, wcagBad13, dp13, min13 }));
+  }
+
+  // p13-w3 (Wave 3 fixes): saveNeedsRepair, readSaveWithRecovery main-repair no-clobber, repairSaveV2 active-hero sync/null, loadFromSlot title ironman, quota abort, import busy guard, continueGame fallback & CSS polish
+  {
+    const needsRepFn = new Function('UNITS', `${extractBraceFnP13(mainSrc, 'saveNeedsRepair')}\nreturn saveNeedsRepair;`)(UNITS13);
+    const cleanSv = mkValidSaveP13({ day: 3 });
+    const v1Sv = mkValidSaveP13({ day: 3 }); v1Sv.v = 1;
+    const nullBqSv = mkValidSaveP13({ day: 3 }); nullBqSv.state.buildQueue = null;
+    const zeroHeroStack = mkValidSaveP13({ day: 3 }); zeroHeroStack.state.hero.army.push({ type: 'pikeman', count: 0 });
+    const badHeroesStack = mkValidSaveP13({ day: 3 }); badHeroesStack.state.heroes[0].army.push({ type: 'bogus', count: 2 });
+    const oobIdxSv = mkValidSaveP13({ day: 3 }); oobIdxSv.state.activeHeroIdx = 5;
+    const needsRepOk =
+      needsRepFn(cleanSv) === false &&
+      needsRepFn(v1Sv) === true &&
+      needsRepFn(nullBqSv) === true &&
+      needsRepFn(zeroHeroStack) === true &&
+      needsRepFn(badHeroesStack) === true &&
+      needsRepFn(oobIdxSv) === true;
+
+    // readSaveWithRecovery repairs v:1 + count<=0 main save, writes back to SAVE_KEY WITHOUT clobbering _bak, returns source:'main', repaired:true
+    const rsrSrcW3 = extractBraceFnP13(mainSrc, 'readSaveWithRecovery');
+    const rsrLs = new Map();
+    const bakSv = mkValidSaveP13({ day: 2 });
+    const bakStr = JSON.stringify(bakSv);
+    const mainDirty = mkValidSaveP13({ day: 5 }); mainDirty.v = 1; mainDirty.state.hero.army.unshift({ type: 'pikeman', count: 0 });
+    rsrLs.set('homm3d_save', JSON.stringify(mainDirty));
+    rsrLs.set('homm3d_save_bak', bakStr);
+    const rsrW3 = new Function(
+      'SAVE_KEY', 'localStorage', 'saveGame', 'validateSave', 'saveNeedsRepair', 'repairSaveV2', 'safeWriteStorage',
+      `let _autoSaveTimer = null;\n${rsrSrcW3}\nreturn readSaveWithRecovery;`
+    )(
+      'homm3d_save',
+      { getItem: k => rsrLs.has(k) ? rsrLs.get(k) : null, setItem: (k, v) => rsrLs.set(k, String(v)), removeItem: k => rsrLs.delete(k) },
+      () => {}, valFnP13, needsRepFn, repairFnP13, (k, v) => { rsrLs.set(k, String(v)); return true; }
+    )({ writeBack: true });
+    const persistedMain = JSON.parse(rsrLs.get('homm3d_save') || 'null');
+    const rsrRepOk = rsrW3.source === 'main' && rsrW3.repaired === true && rsrW3.corrupted === false &&
+      persistedMain?.v === 2 && persistedMain?.state?.hero?.army?.every(a => a.count > 0) &&
+      rsrLs.get('homm3d_save_bak') === bakStr;
+
+    // repairSaveV2 syncs heroes[0].army from hero.army when active slot 0 became empty, and returns null when active slot 1 is empty
+    const h0Empty = mkValidSaveP13({ day: 4 });
+    h0Empty.state.heroes = [{ ...h0Empty.state.heroes[0], army: [{ type: 'pikeman', count: 0 }] }];
+    h0Empty.state.activeHeroIdx = 0;
+    const h0Rep = repairFnP13(h0Empty);
+    const repH0Synced = !!h0Rep && h0Rep.state.heroes[0].army.length === h0Rep.state.hero.army.length && h0Rep.state.heroes[0].army[0].count > 0;
+    const h1Empty = mkValidSaveP13({ day: 4 });
+    h1Empty.state.heroes = [
+      { ...h1Empty.state.heroes[0], id: 'h0', army: [{ type: 'pikeman', count: 10 }] },
+      { ...h1Empty.state.heroes[0], id: 'h1', army: [{ type: 'archer', count: 0 }] },
+    ];
+    h1Empty.state.activeHeroIdx = 1;
+    const repH1Null = repairFnP13(h1Empty) === null;
+
+    // loadFromSlot allows manual slot load on title screen even if preloaded state has ironman
+    const lfsSrc = extractBraceFnP13(mainSrc, 'loadFromSlot');
+    const loadFromSlotGuard = /if \(state\.mode !== 'start' && state\.mutators\?\.includes\('ironman'\)\)/.test(lfsSrc);
+
+    // launchWithOverwriteGuard aborts overwrite (does NOT call launchFn) on quota failure
+    const lwgSrcW3 = extractBraceFnP13(mainSrc, 'launchWithOverwriteGuard');
+    const lwgEvents = [];
+    let lwgCb = null;
+    new Function(
+      'startPending', 'readSaveWithRecovery', 'shouldGuardOverwriteSave', 'listSaveSlots', 'pickBackupSlot', 'ui', 'safeWriteStorage', 'SLOT_PREFIX', 'getLang',
+      `${lwgSrcW3}\nreturn launchWithOverwriteGuard;`
+    )(
+      false, () => ({ save: mkValidSaveP13({ day: 4, battlesWon: 2 }) }), guardFnP13,
+      () => [{ slot: 1, meta: null }, { slot: 2, meta: null }, { slot: 3, meta: null }], pickSlotFnP13,
+      { confirmOverwriteSave: o => { lwgCb = o; }, toast: (_m, c) => lwgEvents.push(`toast:${c}`), syncStartSaveArchiveBtn: () => lwgEvents.push('sync') },
+      () => false, 'homm3d_slot_', () => 'en'
+    )(() => lwgEvents.push('launch'));
+    lwgCb?.onBackupAndStart?.();
+    const quotaAbortOk = !lwgEvents.includes('launch') && lwgEvents.some(e => e === 'toast:warn');
+
+    // importSaveJson returns false before mutating storage when hotLoad && state.mode === 'start' && startPending
+    const impSrcW3 = extractBraceFnP13(mainSrc, 'importSaveJson');
+    const impLs = new Map([['homm3d_save', JSON.stringify(cleanSv)]]);
+    const impCalls = [];
+    const impBusyRes = new Function(
+      'state', 'getLang', 'ui', 'validateSave', 'saveNeedsRepair', 'repairSaveV2', 'SAVE_KEY', 'localStorage', 'safeWriteStorage', 'beginGame', 'initAudio', 'continueGame', 'startPending',
+      `let _importedSavePending = false;\n${impSrcW3}\nreturn importSaveJson;`
+    )(
+      { mode: 'start', mutators: [] }, () => 'en',
+      { toast: (_m, c) => impCalls.push(`toast:${c}`) },
+      valFnP13, needsRepFn, repairFnP13, 'homm3d_save',
+      { getItem: k => impLs.has(k) ? impLs.get(k) : null, setItem: (k, v) => impLs.set(k, String(v)) },
+      (k, v) => { impLs.set(k, String(v)); return true; },
+      () => impCalls.push('beginGame'), () => {}, () => impCalls.push('cont'), true
+    )(JSON.stringify(mkValidSaveP13({ day: 7 })));
+    const impBusyOk = impBusyRes === false && !impCalls.includes('beginGame') && !impCalls.includes('cont') &&
+      JSON.parse(impLs.get('homm3d_save') || 'null')?.state?.day === 3 && !impLs.has('homm3d_save_bak');
+
+    // continueGame candidates try/catch fallback + boot=6/total=9 world.build + 0 location.reload
+    const contSrcW3 = extractBraceFnP13(mainSrc, 'continueGame');
+    const bootStart13 = mainSrc.indexOf('async function boot()');
+    const bootBody13 = mainSrc.slice(bootStart13);
+    const bootBuildCount = (bootBody13.slice(0, bootBody13.indexOf("if (bootSave && state.mode === 'start'")).match(/world\.build\(/g) || []).length;
+    const totalBuildCount = (mainSrc.match(/world\.build\(/g) || []).length;
+    const contFallbackOk = /for \(const cand of candidates\)/.test(contSrcW3) &&
+      /world\.build\(cand\.save\.world\)/.test(contSrcW3) &&
+      /catch \(e\)/.test(contSrcW3) &&
+      bootBuildCount === 6 && totalBuildCount === 9 &&
+      (mainSrc.match(/location\.reload\(/g) || []).length === 0;
+
+    // Wave 3 Phase 13 CSS polish checks
+    const p13CssW3 = css.slice(css.indexOf('/* ---------- Phase 13:'));
+    const getRuleBody = (sel) => {
+      const idx = p13CssW3.indexOf(`${sel} {`);
+      if (idx < 0) return '';
+      const end = p13CssW3.indexOf('}', idx);
+      return end > idx ? p13CssW3.slice(idx, end + 1) : '';
+    };
+    const cgBadgeRule = getRuleBody('.cg-record-badge');
+    const clsBestRule = getRuleBody('.pick-cls-best');
+    const crownBadgeRule = getRuleBody('.pick-crown-badge');
+    const plBaseIdx = p13CssW3.indexOf('body.perf-low #btn-continue-save[data-won="1"] .save-meta-pill {');
+    const plHovIdx = p13CssW3.indexOf('body.perf-low #btn-continue-save[data-won="1"]:hover .save-meta-pill {');
+    const plcbBaseIdx = p13CssW3.indexOf('body.perf-low.cb-mode #btn-continue-save[data-won="1"] .save-meta-pill {');
+    const plcbHovIdx = p13CssW3.indexOf('body.perf-low.cb-mode #btn-continue-save[data-won="1"]:hover .save-meta-pill {');
+    const cssW3Ok =
+      cgBadgeRule.includes('display: block;') && !cgBadgeRule.includes('display: flex') &&
+      clsBestRule.includes('display: inline-block;') && !clsBestRule.includes('margin-top: 3px') &&
+      crownBadgeRule.includes('font-size: 11px;') &&
+      plBaseIdx >= 0 && plHovIdx > plBaseIdx &&
+      plcbBaseIdx >= 0 && plcbHovIdx > plcbBaseIdx &&
+      p13CssW3.includes('body.perf-low .btn-danger') &&
+      p13CssW3.includes('body.perf-low.cb-mode .btn-danger');
+
+    check('p13-w3', 'Wave 3: saveNeedsRepair, main-repair no-clobber, active-hero sync/null, title ironman load, quota abort, import busy, continueGame fallback & CSS polish',
+      needsRepOk && rsrRepOk && repH0Synced && repH1Null && loadFromSlotGuard && quotaAbortOk && impBusyOk && contFallbackOk && cssW3Ok,
+      JSON.stringify({ needsRepOk, rsrRepOk, repH0Synced, repH1Null, loadFromSlotGuard, quotaAbortOk, impBusyOk, contFallbackOk, bootBuildCount, totalBuildCount, cssW3Ok }));
+  }
+}
+
+// ---------- (ab) Phase 14 "英雄成长技能选择" (Astra AC 1-8) ----------
+console.log('\n=== (ab) Phase 14 "英雄成长技能选择" (Astra AC 1-8) ===');
+{
+  const { SKILLS: SK14, SPELLS: SP14 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { DIFFICULTIES: DIFFS14 } = await import(pathToFileURL(path.join(ROOT, 'js/difficulty.js')).href);
+  const {
+    UI: UI14,
+    CLASS_CORE_SKILLS: CORES14,
+    pickLevelUpSkills: pickLv14,
+    getWisdomMasteryNewSpells,
+    getSkillGainPreview,
+    recommendLevelUpSkill,
+    formatSkillGrowthSummaryToast,
+  } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+  const battleSrc14 = read('js/battle.js');
+  const extractBraceFnP14 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  // Minimal faithful DOM mock for continuous openSkillChoice testing
+  const makeSkMockNode = (tag = 'div', attrs = {}) => {
+    const cls = new Set(String(attrs.class || '').split(/\s+/).filter(Boolean));
+    const attrMap = new Map(Object.entries(attrs).filter(([k]) => k !== 'class').map(([k, v]) => [k, String(v)]));
+    let focusedCount = 0;
+    const node = {
+      tagName: tag.toUpperCase(),
+      dataset: Object.fromEntries(
+        Object.entries(attrs)
+          .filter(([k]) => k.startsWith('data-'))
+          .map(([k, v]) => [k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase()), String(v)])
+      ),
+      classList: {
+        add: (...xs) => xs.forEach(x => x && cls.add(x)),
+        remove: (...xs) => xs.forEach(x => cls.delete(x)),
+        contains: (x) => cls.has(x),
+      },
+      get className() { return [...cls].join(' '); },
+      setAttribute: (k, v) => {
+        const sv = String(v);
+        attrMap.set(k, sv);
+        if (k === 'class') { cls.clear(); sv.split(/\s+/).filter(Boolean).forEach(x => cls.add(x)); }
+        if (k.startsWith('data-')) node.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = sv;
+      },
+      getAttribute: (k) => (k === 'class' ? node.className : (attrMap.has(k) ? attrMap.get(k) : null)),
+      removeAttribute: (k) => { attrMap.delete(k); },
+      focus: (opts) => { focusedCount++; node._lastFocusOpts = opts; node._focusCount = focusedCount; node._onFocus?.(node); },
+      click: () => { if (typeof node.onclick === 'function') node.onclick(); },
+      get _focusCount() { return focusedCount; },
+      set _focusCount(v) { focusedCount = v; },
+      onclick: null,
+      _attrs: attrMap,
+    };
+    return node;
+  };
+  const makeSkillModalBox = (onFocusNode) => {
+    let html = '';
+    let gridEl = null;
+    let cards = [];
+    const parseHtml = (s) => {
+      html = String(s ?? '');
+      const gm = html.match(/<div\s+class="([^"]*skill-cards[^"]*)"([^>]*)>/);
+      gridEl = null;
+      if (gm) {
+        const attrs = { class: gm[1] };
+        for (const am of gm[2].matchAll(/([a-z-]+)="([^"]*)"/g)) attrs[am[1]] = am[2];
+        gridEl = makeSkMockNode('div', attrs);
+      }
+      cards = [];
+      for (const cm of html.matchAll(/<div\s+class="([^"]*)"([^>]*)>/g)) {
+        const clsTokens = cm[1].split(/\s+/).filter(Boolean);
+        if (!clsTokens.includes('skill-card')) continue;
+        const attrs = { class: cm[1] };
+        for (const am of cm[2].matchAll(/([a-z-]+)="([^"]*)"/g)) attrs[am[1]] = am[2];
+        const nd = makeSkMockNode('div', attrs);
+        nd._onFocus = onFocusNode;
+        cards.push(nd);
+      }
+    };
+    return {
+      get innerHTML() { return html; },
+      set innerHTML(v) { parseHtml(v); },
+      get _grid() { return gridEl; },
+      get _cards() { return cards; },
+      querySelectorAll(sel) {
+        if (sel === '.skill-card' || sel === '.skill-card[data-skill]') return cards;
+        return [];
+      },
+      querySelector(sel) {
+        if (sel === '.skill-cards') return gridEl;
+        const m = sel.match(/^\.skill-card\[data-skill="([^"]+)"\]$/);
+        if (m) return cards.find(c => c.dataset.skill === m[1]) || null;
+        if (sel === '.skill-card[data-skill]' || sel === '.skill-card') return cards[0] || null;
+        return null;
+      },
+    };
+  };
+
+  // p14-1 (AC #1/#2): Pure getSkillGainPreview + getWisdomMasteryNewSpells + real battle.js/computeDailyIncome/DIFFICULTIES parity
+  {
+    const prevLang14 = i18n.getLang();
+    // 8 regular skills ZH + EN at every progression step & maxed guard
+    const skillsOk = [];
+    for (const k of Object.keys(SK14)) {
+      const mx = SK14[k].max || 3;
+      for (let cur = 0; cur <= mx; cur++) {
+        const hero = { classId: 'paladin', level: 2, atk: 3, def: 2, mpMax: 12, skills: { [k]: cur } };
+        const pz = getSkillGainPreview(hero, k, { lang: 'zh', mageTier: 1, unlockedSpells: [], diff: 'normal' });
+        const pe = getSkillGainPreview(hero, k, { lang: 'en', mageTier: 1, unlockedSpells: [], diff: 'normal' });
+        const capped = cur === mx;
+        const expNext = Math.min(mx, cur + 1);
+        const expWillMax = cur < mx && expNext >= mx;
+        const baseOk = !!pz && !!pe &&
+          pz.curLv === cur && pz.nextLv === expNext && pz.maxLv === mx &&
+          pz.willMax === expWillMax && pe.willMax === expWillMax &&
+          pz.isMythic === false && pe.isMythic === false &&
+          !CJK_RE.test(pe.coreText) && !CJK_RE.test(pe.masteryText) &&
+          (capped ? pz.deltaVal === 0 && pz.masteryText === '' && pe.masteryText === '' : pz.deltaVal > 0 || k === 'armorer') &&
+          (k === 'armorer' && !capped ? pz.deltaVal === -7 : true);
+        skillsOk.push({ k, cur, baseOk, zhCore: pz?.coreText, enCore: pe?.coreText, zhM: pz?.masteryText, enM: pe?.masteryText });
+      }
+    }
+    const allStepsOk = skillsOk.every(x => x.baseOk);
+    // Specific numeric / U+2212 / offense non-folding / mpMax=0 assertions
+    const offLv2 = getSkillGainPreview({ skills: { offense: 2 } }, 'offense', { lang: 'zh' });
+    const offLv2En = getSkillGainPreview({ skills: { offense: 2 } }, 'offense', { lang: 'en' });
+    const offOk = offLv2.coreText.includes('+20% → +30%') && !offLv2.coreText.includes('38') &&
+      offLv2.masteryText.includes('×1.08') && offLv2En.coreText.includes('+20% → +30%') && offLv2En.masteryText.includes('×1.08');
+    const armLv1 = getSkillGainPreview({ skills: { armorer: 1 } }, 'armorer', { lang: 'en' });
+    const sorcLv2 = getSkillGainPreview({ skills: { sorcery: 2 } }, 'sorcery', { lang: 'en' });
+    const minusOk = armLv1.coreText.includes('\u22127% → \u221214%') && !armLv1.coreText.includes('-7%') &&
+      sorcLv2.masteryText.includes('\u22121 MP') && !sorcLv2.masteryText.includes('-1 MP');
+    const logLv1 = getSkillGainPreview({ skills: { logistics: 1 } }, 'logistics', { lang: 'zh' });
+    const logOk = logLv1.coreText.includes('+2 → +4') && logLv1.masteryText.includes('1.3');
+    const wisMp0 = getSkillGainPreview({ mpMax: 0, skills: { wisdom: 2 } }, 'wisdom', { lang: 'en', mageTier: 1, unlockedSpells: ['frost'] });
+    const wisFull = getSkillGainPreview({ mpMax: 10, skills: { wisdom: 2 } }, 'wisdom', { lang: 'zh', mageTier: 1, unlockedSpells: ['frost', 'blind'] });
+    const wisT2 = getSkillGainPreview({ mpMax: 10, skills: { wisdom: 2 } }, 'wisdom', { lang: 'zh', mageTier: 2, unlockedSpells: [] });
+    const wisSpellsOk =
+      getWisdomMasteryNewSpells({ mageTier: 1, unlockedSpells: [] }).join(',') === 'frost,blind' &&
+      getWisdomMasteryNewSpells({ mageTier: 1, unlockedSpells: ['frost'] }).join(',') === 'blind' &&
+      getWisdomMasteryNewSpells({ mageTier: 1, unlockedSpells: ['frost', 'blind'] }).length === 0 &&
+      getWisdomMasteryNewSpells({ mageTier: 2, unlockedSpells: [] }).length === 0 &&
+      getWisdomMasteryNewSpells({ buildings: { mage_guild_2: true }, unlockedSpells: [] }).length === 0 &&
+      getWisdomMasteryNewSpells({ mageTier: 3, unlockedSpells: [] }).length === 0 &&
+      wisMp0.fromVal === 0 && wisMp0.toVal === 4 && wisMp0.newSpells.join(',') === 'blind' &&
+      wisMp0.masteryText === 'Learn Blind' &&
+      wisFull.masteryText === '' && wisT2.masteryText === '';
+    // Difficulty-aware luck parity (string key AND object)
+    const luckEasy = getSkillGainPreview({ skills: { luck: 0 } }, 'luck', { lang: 'en', diff: 'easy' });
+    const luckNorm = getSkillGainPreview({ skills: { luck: 0 } }, 'luck', { lang: 'en', diff: DIFFS14.normal });
+    const luckHard = getSkillGainPreview({ skills: { luck: 1 } }, 'luck', { lang: 'en', diff: 'hard' });
+    const luckDiffOk =
+      luckEasy.toVal === Math.round(DIFFS14.easy.luckChance * 100) && luckEasy.coreText.includes('+7%') &&
+      luckNorm.toVal === Math.round(DIFFS14.normal.luckChance * 100) && luckNorm.coreText.includes('+5%') &&
+      luckHard.fromVal === Math.round(DIFFS14.hard.luckChance * 100) && luckHard.toVal === 8 && luckHard.coreText.includes('+4% → +8%');
+    // Real battle.js & ui.computeDailyIncome parity
+    const battleParityOk =
+      battleSrc14.includes("mult *= 1 + 0.1 * this.skill('offense')") &&
+      battleSrc14.includes("if (this.skill('offense') >= 3) { mult *= 1.08;") &&
+      battleSrc14.includes("mult *= 1 - 0.07 * this.skill('armorer')") &&
+      battleSrc14.includes("const startShield = (this.hero?.skills?.armorer || 0) >= 3 ? 2 : 0;") &&
+      battleSrc14.includes("1 + 0.15 * this.skill('sorcery')") &&
+      battleSrc14.includes("this.skill('sorcery') >= 3 ? 1 : 0") &&
+      battleSrc14.includes("DIFF.luckChance * this.skill('luck')") &&
+      battleSrc14.includes("0.05 * this.skill('leadership')") &&
+      battleSrc14.includes("battleSpd: ((h.skills?.leadership || 0) >= 2 ? 1 : 0)");
+    const incU = Object.create(UI14.prototype);
+    const inc0 = incU.computeDailyIncome({ hero: { skills: { estates: 0 } }, mines: {}, buildings: {} });
+    const inc1 = incU.computeDailyIncome({ hero: { skills: { estates: 1 } }, mines: {}, buildings: {} });
+    const inc2 = incU.computeDailyIncome({ hero: { skills: { estates: 2 } }, mines: {}, buildings: {} });
+    const estPreview1 = getSkillGainPreview({ skills: { estates: 1 } }, 'estates', { lang: 'en' });
+    const estatesParityOk = (inc1.gold - inc0.gold) === 250 && (inc2.gold - inc1.gold) === 250 &&
+      (inc2.wood - inc1.wood) === 1 && (inc2.ore - inc1.ore) === 1 &&
+      estPreview1.fromVal === 250 && estPreview1.toVal === 500 && estPreview1.masteryText.includes('+1 Wood & +1 Ore');
+    // Mythic & unknown key
+    const mAtk = getSkillGainPreview({ atk: 12 }, '__atk', { lang: 'en' });
+    const mDef = getSkillGainPreview({ def: 9 }, '__def', { lang: 'zh' });
+    const mMp = getSkillGainPreview({ mpMax: 20 }, '__mp', { lang: 'en' });
+    const mythicOk = mAtk.isMythic && mAtk.coreText === 'Hero ATK 12 → 13' && !CJK_RE.test(mAtk.masteryText) &&
+      mDef.isMythic && mDef.coreText === '英雄防御 9 → 10' &&
+      mMp.isMythic && mMp.coreText === 'Max MP 20 → 24 (+4 MP)' && !CJK_RE.test(mMp.masteryText) &&
+      getSkillGainPreview({ skills: {} }, 'nonexistent', { lang: 'en' }) === null;
+    i18n.setLang(prevLang14);
+    check('p14-1', 'AC #1/#2: getSkillGainPreview (8 skills + capped + 3 mythic, U+2212, diff luck, Wisdom spells) & battle.js/computeDailyIncome parity',
+      allStepsOk && offOk && minusOk && logOk && wisSpellsOk && luckDiffOk && battleParityOk && estatesParityOk && mythicOk,
+      JSON.stringify({ allStepsOk, offOk, minusOk, logOk, wisSpellsOk, luckDiffOk, battleParityOk, estatesParityOk, mythicOk }));
+  }
+
+  // p14-2 (AC #3): Pure recommendLevelUpSkill + immutability + 0 RNG + pickLevelUpSkills unchanged
+  {
+    const origRand = Math.random;
+    let recOk = false;
+    try {
+      Math.random = () => { throw new Error('RNG must not be called in recommendLevelUpSkill'); };
+      const emptyR = recommendLevelUpSkill({ classId: 'paladin', level: 5, skills: {} }, [], 'offense');
+      const lv2Class = recommendLevelUpSkill({ classId: 'paladin', level: 2, skills: {} }, ['offense', 'luck', 'sorcery'], 'offense');
+      const lv3Deep = recommendLevelUpSkill({ classId: 'paladin', level: 3, skills: { offense: 1 } }, ['luck', 'offense', 'sorcery'], 'offense');
+      const lv3Mast = recommendLevelUpSkill({ classId: 'paladin', level: 3, skills: { offense: 2 } }, ['luck', 'offense', 'sorcery'], 'offense');
+      const lv3Null = recommendLevelUpSkill({ classId: 'paladin', level: 3, skills: {} }, ['luck', 'sorcery'], 'offense');
+      const lv4Low = recommendLevelUpSkill({ classId: 'paladin', level: 4, skills: {} }, Object.freeze(['offense', 'luck', 'sorcery']), 'offense');
+      const lv4Deep = recommendLevelUpSkill({ classId: 'paladin', level: 4, skills: { sorcery: 1 } }, Object.freeze(['offense', 'sorcery', 'luck']), null);
+      const tieArr = Object.freeze(['sorcery', 'offense', 'luck']);
+      const lv4Tie = recommendLevelUpSkill({ classId: 'paladin', level: 4, skills: { sorcery: 2, offense: 1 } }, tieArr, null);
+      const lv4Best = recommendLevelUpSkill({ classId: 'paladin', level: 5, skills: { sorcery: 2, offense: 2 } }, ['sorcery', 'offense', 'luck'], null);
+      recOk =
+        emptyR.recKey === null && emptyR.reason === null &&
+        lv2Class.recKey === 'offense' && lv2Class.reason === 'class' &&
+        lv3Deep.recKey === 'offense' && lv3Deep.reason === 'deepen' &&
+        lv3Mast.recKey === 'offense' && lv3Mast.reason === 'mastery' &&
+        lv3Null.recKey === null && lv3Null.reason === null &&
+        lv4Low.recKey === null && lv4Low.score === 2 &&
+        lv4Deep.recKey === 'sorcery' && lv4Deep.reason === 'deepen' && lv4Deep.score === 3 &&
+        lv4Tie.recKey === 'sorcery' && lv4Tie.score === 5 && lv4Tie.reason === 'mastery' && tieArr.join(',') === 'sorcery,offense,luck' &&
+        lv4Best.recKey === 'offense' && lv4Best.score === 7 && lv4Best.reason === 'mastery';
+    } finally {
+      Math.random = origRand;
+    }
+    const coreExactOk =
+      CORES14.paladin.join(',') === 'offense,logistics,estates' &&
+      CORES14.ranger.join(',') === 'logistics,luck,offense' &&
+      CORES14.warlord.join(',') === 'offense,armorer,logistics' &&
+      CORES14.archmage.join(',') === 'wisdom,sorcery,logistics';
+    const allMax = Object.fromEntries(Object.entries(SK14).map(([k, s]) => [k, s.max]));
+    const pLv1 = pickLv14({ classId: 'archmage', level: 1, skills: {} }, () => 0.1);
+    const pMax = pickLv14({ classId: 'archmage', level: 10, skills: allMax }, () => 0.5);
+    const pickUnchangedOk = coreExactOk && pLv1.pickedKeys.length === 3 && pLv1.pickedKeys[0] === pLv1.recKey && pMax.pickedKeys.length === 0 && pMax.recKey === null;
+    check('p14-2', 'AC #3: recommendLevelUpSkill (Lv<=3/Lv>=4 scoring, tie->first, threshold>=3, immutable, 0 RNG) & pickLevelUpSkills unchanged',
+      recOk && pickUnchangedOk, JSON.stringify({ recOk, pickUnchangedOk }));
+  }
+
+  // p14-3 (AC #4): Continuous multi-point session, anti-double-click pick lock, external closeModal timer cleanup, e.repeat & ArrowUp/ArrowDown
+  {
+    const prevLang14 = i18n.getLang();
+    const mkContUi = () => {
+      const u = Object.create(UI14.prototype);
+      let openCalls = 0, closeCalls = 0, restoreCalls = 0, focusedEl = null;
+      const modalCls = new Set(['hidden']);
+      const modalBox = makeSkillModalBox((nd) => { focusedEl = nd; });
+      u.els = {
+        modal: { classList: { add: x => modalCls.add(x), remove: x => modalCls.delete(x), contains: x => modalCls.has(x) } },
+        modalBox,
+        townScreen: null,
+      };
+      u.hideTooltip = () => {};
+      u.setTownHoverInfo = () => {};
+      u.stopConfetti = () => {};
+      u.isTownOpen = () => false;
+      u._bindMandatoryChoiceEsc = () => {};
+      u._upgradeCustomTooltipsIn = () => {};
+      u._modalReturnFocusEl = { id: 'btn-hero-origin' };
+      u._restoreReturnFocus = () => { restoreCalls++; u._modalReturnFocusEl = null; };
+      u.openModal = (h) => { openCalls++; modalCls.delete('hidden'); modalBox.innerHTML = h; };
+      return { u, modalBox, getStats: () => ({ openCalls, closeCalls, restoreCalls, hidden: modalCls.has('hidden'), focusedEl }) };
+    };
+    let contOk = false, extCloseOk = false;
+    try {
+      i18n.setLang('zh');
+      const { u, modalBox, getStats } = mkContUi();
+      const origClose = UI14.prototype.closeModal;
+      let realCloseCalls = 0, onCloseHits = 0;
+      u.closeModal = function () { realCloseCalls++; return origClose.call(this); };
+      const hero = { classId: 'paladin', level: 4, skillPoints: 3, mpMax: 12, skills: {}, _lastLevelGain: { from: 1, to: 4, atk: 1, def: 0, mpMax: 2 } };
+      const picks = [];
+      u.openSkillChoice(hero, (k) => {
+        picks.push(k);
+        hero.skillPoints--;
+        return hero.skillPoints <= 0 ? { done: true } : { done: false, remaining: hero.skillPoints };
+      }, { continuous: true, pickLockMs: 40, onClose: () => { onCloseHits++; } });
+      const r0Html = modalBox.innerHTML;
+      const r0Ok = getStats().openCalls === 1 && !getStats().hidden &&
+        r0Html.includes('Lv.1') && r0Html.includes('Lv.4') &&
+        r0Html.includes('lv-stat-badges') && r0Html.includes('+1') && r0Html.includes('+2') && !r0Html.includes('+0') &&
+        r0Html.includes('剩余 3');
+      // Rapid double-click card[0] -> 2nd click blocked by pickLock
+      const c0 = modalBox._cards[0];
+      c0.click();
+      c0.click();
+      const r1LockedOk = picks.length === 1 && hero.skillPoints === 2 &&
+        modalBox._grid?.classList.contains('is-pick-locked') &&
+        modalBox._grid?.getAttribute('aria-busy') === 'true' &&
+        !modalBox.innerHTML.includes('lv-stat-badges') && modalBox.innerHTML.includes('剩余 2') &&
+        u._modalReturnFocusEl?.id === 'btn-hero-origin' &&
+        (getStats().focusedEl?._focusCount || 0) >= 1;
+      await new Promise(r => setTimeout(r, 70));
+      const r1UnlockedOk = !modalBox._grid?.classList.contains('is-pick-locked') &&
+        modalBox._grid?.getAttribute('aria-busy') === null;
+      // Pick 2nd point, unlock, pick 3rd point -> closes once, no onClose double-fire
+      modalBox._cards[0].click();
+      await new Promise(r => setTimeout(r, 70));
+      modalBox._cards[0].click();
+      contOk = r0Ok && r1LockedOk && r1UnlockedOk && picks.length === 3 && hero.skillPoints === 0 &&
+        getStats().openCalls === 1 && realCloseCalls === 1 && getStats().hidden &&
+        getStats().restoreCalls === 1 && onCloseHits === 0 && u._skillPickUnlockTimer === null;
+
+      // External closeModal clears unlock timer & fires onClose exactly once without recursion
+      const { u: u2, modalBox: mb2 } = mkContUi();
+      let extCloseHits = 0;
+      const hero2 = { classId: 'ranger', level: 2, skillPoints: 2, skills: {} };
+      u2.openSkillChoice(hero2, () => { hero2.skillPoints--; return { done: false }; }, {
+        continuous: true, pickLockMs: 5000, onClose: () => { extCloseHits++; u2.closeModal(); },
+      });
+      mb2._cards[0].click();
+      const timerArmed = !!u2._skillPickUnlockTimer;
+      u2.closeModal();
+      extCloseOk = timerArmed && u2._skillPickUnlockTimer === null && extCloseHits === 1 && u2._skillChoiceOnClose === null;
+    } finally {
+      i18n.setLang(prevLang14);
+    }
+
+    // Modal keydown: ArrowUp/ArrowDown in data-kbd-mode="focus" + e.repeat guards on Digit & Enter
+    const kdStart = mainSrc.indexOf('  if (ui.isModalOpen()) {\n    const actEl = document.activeElement;');
+    const kdEnd = mainSrc.indexOf('      if (e.code === \'Space\') {', kdStart);
+    const kdSlice = (kdStart > 0 && kdEnd > kdStart) ? mainSrc.slice(kdStart, kdEnd) + '\n    }\n  }\n' : '';
+    const mkKdEnv = (kbdMode) => {
+      const log = [];
+      const mkTab = (i) => ({
+        tagName: 'DIV',
+        dataset: { skillNum: String(i + 1) },
+        getAttribute: (k) => (k === 'role' ? 'tab' : null),
+        classList: { contains: () => false },
+        closest: (s) => (s.includes('role="tablist"') ? tablist : (s.includes('role="tab"') ? tabs[i] : null)),
+        focus: () => { doc.activeElement = tabs[i]; log.push(`focus:${i}`); },
+        click: () => { log.push(`click:${i}`); },
+      });
+      const tabs = [0, 1, 2].map(mkTab);
+      const tablist = {
+        dataset: { kbdMode },
+        contains: (el) => tabs.includes(el),
+        querySelectorAll: () => tabs,
+        querySelector: () => tabs[0],
+      };
+      const doc = {
+        activeElement: tabs[0],
+        querySelector: (s) => {
+          if (s.includes('role="tablist"')) return tablist;
+          const m = s.match(/data-skill-num="(\d+)"/);
+          if (m) return tabs[Number(m[1]) - 1] || null;
+          return null;
+        },
+        querySelectorAll: (s) => (s.includes('role="tablist"') ? [tablist] : []),
+      };
+      const run = new Function('e', 'ui', 'document', 'armEndTurnKeyGuard', 'sfx', 'i18nT', kdSlice);
+      const fire = (code, repeat = false) => {
+        let prev = 0;
+        run({ code, repeat, preventDefault: () => { prev++; } }, { isModalOpen: () => true, toast: () => {} }, doc, () => {}, () => {}, (_, d) => d);
+        return prev;
+      };
+      return { fire, log, doc };
+    };
+    const kdFocus = mkKdEnv('focus');
+    kdFocus.fire('ArrowDown');
+    kdFocus.fire('ArrowDown');
+    kdFocus.fire('ArrowDown');
+    kdFocus.fire('ArrowUp');
+    const prevDigRep = kdFocus.fire('Digit1', true);
+    const prevNumRep = kdFocus.fire('Numpad2', true);
+    const prevEntRep = kdFocus.fire('Enter', true);
+    const prevDigOk = kdFocus.fire('Digit1', false);
+    const kdNonFocus = mkKdEnv('select');
+    const prevNonFocusArrow = kdNonFocus.fire('ArrowDown');
+    const keydownOk = !!kdSlice &&
+      kdFocus.log.join(',') === 'focus:1,focus:2,focus:0,focus:2,click:0' &&
+      prevDigRep === 1 && prevNumRep === 1 && prevEntRep === 1 && prevDigOk === 1 &&
+      prevNonFocusArrow === 0 && kdNonFocus.log.length === 0;
+    check('p14-3', 'AC #4: continuous openSkillChoice (1 openModal/closeModal, lock, focus, external close timer cleanup) & e.repeat + ArrowUp/Down',
+      contOk && extCloseOk && keydownOk, JSON.stringify({ contOk, extCloseOk, keydownOk }));
+  }
+
+  // p14-4 (AC #5): settleHeroSkillPick, witch_hut parity & offerSkillChoices single consolidated summary toast
+  {
+    const prevLang14 = i18n.getLang();
+    const settleSrc = extractBraceFnP14(mainSrc, 'settleHeroSkillPick');
+    const offerSrc = extractBraceFnP14(mainSrc, 'offerSkillChoices');
+    const makeHarness = (langVal = 'zh', mageTier = 1, preSpells = []) => {
+      const h = { classId: 'paladin', level: 5, atk: 5, def: 4, mpMax: 10, mp: 6, skillPoints: 0, skills: {} };
+      const st = { unlockedSpells: [...preSpells], buildings: mageTier === 3 ? { mage_guild_3: true } : (mageTier === 2 ? { mage_guild_2: true } : {}), hero: h };
+      const w = { hero: { moveMax: 15, movePoints: 10 }, forestCost: 2 };
+      const toasts = [], sfxLog = [];
+      let openOpts = null, onPickCb = null, refreshes = 0, saves = 0;
+      const api = new Function(
+        'SKILLS', 'DIFF', 'world', 'state', 'getWisdomMasteryNewSpells', 'formatSkillGrowthSummaryToast',
+        'getLang', 'playUiSfx', 'refreshUI', 'saveGame', 'ui',
+        `let _skillChoiceSessionActive = false;\n${settleSrc}\n${offerSrc}\nreturn { settleHeroSkillPick, offerSkillChoices, isActive: () => _skillChoiceSessionActive };`
+      )(
+        SK14, DIFFS14.normal, w, st, getWisdomMasteryNewSpells, formatSkillGrowthSummaryToast,
+        () => langVal, (k) => sfxLog.push(k), () => { refreshes++; }, () => { saves++; },
+        {
+          openSkillChoice: (_h, cb, opts) => { onPickCb = cb; openOpts = opts; },
+          toast: (msg, cls) => toasts.push({ msg, cls }),
+        }
+      );
+      return { api, h, st, w, toasts, sfxLog, getCb: () => onPickCb, getOpts: () => openOpts, getCounts: () => ({ refreshes, saves }) };
+    };
+    // Direct settleHeroSkillPick coverage (invalid, mythic, logistics, wisdom)
+    const hz = makeHarness('zh', 1, ['frost']);
+    const badRes = hz.api.settleHeroSkillPick(hz.h, 'bogus');
+    const atkRes = hz.api.settleHeroSkillPick(hz.h, '__atk');
+    const defRes = hz.api.settleHeroSkillPick(hz.h, '__def');
+    const mpRes = hz.api.settleHeroSkillPick(hz.h, '__mp');
+    const mpAfterMythicMax = hz.h.mpMax;
+    const mpAfterMythicCur = hz.h.mp;
+    const log1 = hz.api.settleHeroSkillPick(hz.h, 'logistics');
+    const log1Cost = hz.w.forestCost;
+    const log1Move = hz.w.hero.moveMax;
+    const log2 = hz.api.settleHeroSkillPick(hz.h, 'logistics');
+    hz.h.skills.wisdom = 2;
+    const wis3 = hz.api.settleHeroSkillPick(hz.h, 'wisdom');
+    const hT2 = makeHarness('en', 2, []);
+    hT2.h.skills.wisdom = 2;
+    const wis3T2 = hT2.api.settleHeroSkillPick(hT2.h, 'wisdom');
+    const settleOk =
+      badRes.ok === false &&
+      atkRes.ok && atkRes.isMythic && hz.h.atk === 6 &&
+      defRes.ok && defRes.isMythic && hz.h.def === 5 &&
+      mpRes.ok && mpRes.isMythic && mpAfterMythicMax === 14 && mpAfterMythicCur === 10 &&
+      log1.forestMastered === false && log1Cost === 2 && log1Move === 17 &&
+      log2.forestMastered === true && log2.masteryUnlocked === true && hz.w.forestCost === 1.3 && hz.w.hero.moveMax === 19 &&
+      wis3.masteryUnlocked === true && hz.h.mpMax === 18 && hz.h.mp === 14 && wis3.newSpells.join(',') === 'blind' && hz.st.unlockedSpells.includes('blind') &&
+      wis3T2.newSpells.length === 0 && hT2.st.unlockedSpells.includes('frost') && hT2.st.unlockedSpells.includes('blind');
+
+    // offerSkillChoices 4-pick session (ZH + EN) -> single toast, dup guard, choice_pick x4, 0 sfx('level')
+    const hs = makeHarness('en', 1, ['frost']);
+    hs.h.skillPoints = 4;
+    hs.h.skills = { logistics: 1, wisdom: 2 };
+    const started = hs.api.offerSkillChoices({ pickLockMs: 0 });
+    const dupBlocked = hs.api.offerSkillChoices();
+    const activeMid = hs.api.isActive();
+    hs.getCb()('offense');
+    hs.getCb()('offense');
+    hs.getCb()('logistics');
+    const fin = hs.getCb()('wisdom');
+    const sessionOk = started === true && dupBlocked === false && activeMid === true && hs.api.isActive() === false &&
+      fin?.done === true && hs.getOpts()?.continuous === true && hs.sfxLog.join(',') === 'choice_pick,choice_pick,choice_pick,choice_pick' &&
+      hs.getCounts().refreshes === 4 && hs.getCounts().saves === 4 && hs.toasts.length === 1 &&
+      hs.toasts[0].msg.includes('Growth complete') && hs.toasts[0].msg.includes('Offense II') &&
+      hs.toasts[0].msg.includes('Forest Cost 2→1.3') && hs.toasts[0].msg.includes('Learn Blind') &&
+      !hs.toasts[0].msg.includes('Frost Ring') && !CJK_RE.test(hs.toasts[0].msg);
+
+    // formatSkillGrowthSummaryToast explicit lang='en' while global lang is 'zh' + mythic merge + ok:false skip
+    i18n.setLang('zh');
+    const sumEn = formatSkillGrowthSummaryToast([
+      { ok: false, key: 'bogus', level: 1 },
+      { ok: true, key: 'offense', level: 1 },
+      { ok: true, key: 'offense', level: 2 },
+      { ok: true, key: '__atk', isMythic: true },
+      { ok: true, key: '__atk', isMythic: true },
+      { ok: true, key: '__def', isMythic: true },
+      { ok: true, key: '__mp', isMythic: true },
+      { ok: true, key: '__mp', isMythic: true },
+      { ok: true, key: 'wisdom', level: 3, newSpells: ['frost', 'blind'] },
+    ], 'en');
+    const sumEmpty = formatSkillGrowthSummaryToast([], 'zh');
+    const summaryOk = !CJK_RE.test(sumEn) && sumEn.includes('Offense II') &&
+      sumEn.includes('Warlord Temper +2 ATK') && sumEn.includes('Aegis Bastion +1 DEF') &&
+      sumEn.includes('Astral Wellspring +8 Max MP') && sumEn.includes('Learn Frost Ring & Blind') &&
+      sumEmpty === '成长完成';
+
+    // Real witch_hut branch parity (logistics >= 2 forestCost=1.3 & wisdom >= 3 mageTier/unlocked spells)
+    const whHdr = "  } else if (lk === 'witch_hut') {";
+    const whStart = mainSrc.indexOf(whHdr);
+    const whEnd = mainSrc.indexOf("  } else if (lk === 'obelisk') {", whStart);
+    const whBody = (whStart > 0 && whEnd > whStart) ? mainSrc.slice(whStart + whHdr.length, whEnd) : '';
+    const runWitch = (sk, prevLv, mageTier, unlocked, langVal) => {
+      const h = { id: 'h1', skills: { [sk]: prevLv }, mpMax: 10, mp: 6 };
+      const st = { unlockedSpells: [...unlocked], buildings: mageTier >= 2 ? { mage_guild_2: true } : {} };
+      const w = { hero: { moveMax: 15, movePoints: 10 }, forestCost: 2 };
+      const toasts = [];
+      const availKeys = Object.keys(SK14).filter(k => (h.skills[k] || 0) < SK14[k].max);
+      const idx = availKeys.indexOf(sk);
+      const origRand = Math.random;
+      try {
+        Math.random = () => (idx + 0.01) / availKeys.length;
+        new Function(
+          'obj', 'h', 'state', 'world', 'SKILLS', 'en', 'getWisdomMasteryNewSpells', 'spellName', 'skillName', 'sfx', 'worldFloater', 'ui',
+          whBody
+        )(
+          { data: {} }, h, st, w, SK14, langVal === 'en', getWisdomMasteryNewSpells,
+          (sp, fb) => (langVal === 'en' ? ({ frost: 'Frost Ring', blind: 'Blind' }[sp] || fb) : fb),
+          (k, fb) => (langVal === 'en' ? ({ logistics: 'Logistics', wisdom: 'Wisdom' }[k] || fb) : fb), () => {}, () => {}, { toast: (m) => toasts.push(m) }
+        );
+      } finally {
+        Math.random = origRand;
+      }
+      return { h, st, w, toast: toasts[0] || '' };
+    };
+    const whLog = runWitch('logistics', 1, 1, [], 'en');
+    const whWis1 = runWitch('wisdom', 2, 1, ['frost'], 'en');
+    const whWis2 = runWitch('wisdom', 2, 2, [], 'en');
+    const whOk = !!whBody &&
+      whLog.w.forestCost === 1.3 && whLog.toast.includes('Forest Cost 2 → 1.3') && !CJK_RE.test(whLog.toast) &&
+      whWis1.st.unlockedSpells.includes('blind') && whWis1.toast.includes('Blind') && !whWis1.toast.includes('Frost') && !CJK_RE.test(whWis1.toast) &&
+      !whWis2.toast.includes('Learned') && whWis2.st.unlockedSpells.includes('frost') && whWis2.st.unlockedSpells.includes('blind');
+    i18n.setLang(prevLang14);
+    check('p14-4', 'AC #5: settleHeroSkillPick, witch_hut parity, offerSkillChoices single toast/dup guard/choice_pick & formatSkillGrowthSummaryToast',
+      settleOk && sessionOk && summaryOk && whOk,
+      JSON.stringify({ settleOk, sessionOk, summaryOk, whOk, whLogToast: whLog.toast, whWis1Toast: whWis1.toast, whWis2Toast: whWis2.toast }));
+  }
+
+  // p14-5 (AC #6): Streamlined DOM, round-0 gain badges, ZH<->EN mid-session rerender, mythic & legacy 2-arg path
+  {
+    const prevLang14 = i18n.getLang();
+    const mkDomUi = () => {
+      const u = Object.create(UI14.prototype);
+      let openCalls = 0, closeCalls = 0;
+      const modalBox = makeSkillModalBox();
+      u.els = { modalBox };
+      u.openModal = (h) => { openCalls++; modalBox.innerHTML = h; };
+      u.closeModal = () => { closeCalls++; };
+      u._bindMandatoryChoiceEsc = () => {};
+      u._upgradeCustomTooltipsIn = () => {};
+      return { u, modalBox, getCalls: () => ({ openCalls, closeCalls }) };
+    };
+    let domOk = false, domDetail = {};
+    try {
+      const noBloat = (h) => !['sk-prog-preview', 'lv-learned-strip', 'sk-gm-ribbon', 'sk-gm-perk-box', 'skill-card-gm'].some(t => h.includes(t));
+      // 1) Normal hero + zero-delta gain hides .lv-stat-badges + ZH<->EN keeps same data-skill order in place
+      i18n.setLang('zh');
+      const d1 = mkDomUi();
+      d1.u.openSkillChoice({ classId: 'paladin', level: 2, skillPoints: 2, skills: {}, _lastLevelGain: { from: 1, to: 2, atk: 0, def: 0, mpMax: 0 } }, () => {}, {
+        continuous: true, getContext: () => ({ mageTier: 1, unlockedSpells: [] }),
+      });
+      const hZh = d1.modalBox.innerHTML;
+      const keysZh = [...hZh.matchAll(/data-skill="([^"]+)"/g)].map(m => m[1]);
+      i18n.setLang('en');
+      d1.u._modalRerender();
+      const hEn = d1.modalBox.innerHTML;
+      const keysEn = [...hEn.matchAll(/data-skill="([^"]+)"/g)].map(m => m[1]);
+      const normalOk = hZh.includes('lv-crest-banner is-lv-compact') && hZh.includes('lv-pts-pill') &&
+        !hZh.includes('lv-stat-badges') && noBloat(hZh) && noBloat(hEn) &&
+        (hZh.match(/is-class-rec/g) || []).length === 1 && (hZh.match(/data-rec-reason="/g) || []).length === 1 &&
+        keysZh.length === 3 && keysZh.join(',') === keysEn.join(',') &&
+        d1.getCalls().openCalls === 1 && !CJK_RE.test(hEn) && hEn.includes('Spend Points · 2 left');
+
+      // 2) Wisdom Lv2->3 at mageTier=2 omits .skill-mastery when no new spells
+      const dWis = mkDomUi();
+      const wisOnlySkills = Object.fromEntries(Object.entries(SK14).map(([k, s]) => [k, k === 'wisdom' ? 2 : s.max]));
+      dWis.u.openSkillChoice({ classId: 'archmage', level: 6, skills: wisOnlySkills }, () => {}, {
+        ctx: { mageTier: 2, unlockedSpells: [] },
+      });
+      const wisDomOk = dWis.modalBox._cards.length === 1 && !dWis.modalBox.innerHTML.includes('skill-mastery') && noBloat(dWis.modalBox.innerHTML);
+
+      // 3) Mythic ascension renders all 3 cards in EN with 0 CJK & ZH titles
+      const allMax = Object.fromEntries(Object.entries(SK14).map(([k, s]) => [k, s.max]));
+      const dMy = mkDomUi();
+      i18n.setLang('zh');
+      dMy.u.openSkillChoice({ classId: 'paladin', level: 20, atk: 10, def: 10, mpMax: 20, skills: allMax }, () => {});
+      const myZh = dMy.modalBox.innerHTML;
+      i18n.setLang('en');
+      dMy.u._modalRerender();
+      const myEn = dMy.modalBox.innerHTML;
+      const mythicDomOk = dMy.modalBox._cards.length === 3 && noBloat(myZh) && noBloat(myEn) &&
+        myZh.includes('战神淬炼') && myZh.includes('圣盾铁壁') && myZh.includes('星泉启迪') &&
+        myEn.includes('Warlord Temper') && myEn.includes('Aegis Bastion') && myEn.includes('Astral Wellspring') &&
+        !CJK_RE.test(myEn);
+
+      // 4) Legacy 2-arg non-continuous call closes modal & fires onPick
+      const dLeg = mkDomUi();
+      let legPicked = null;
+      dLeg.u.openSkillChoice({ classId: 'paladin', level: 2, skills: {} }, (k) => { legPicked = k; });
+      dLeg.modalBox._cards[0].click();
+      const legacyOk = !!legPicked && dLeg.getCalls().closeCalls === 1;
+      domOk = normalOk && wisDomOk && mythicDomOk && legacyOk;
+      domDetail = { normalOk, wisDomOk, mythicDomOk, legacyOk, wisCards: dWis.modalBox._cards.length, wisHasMastery: dWis.modalBox.innerHTML.includes('skill-mastery'), hEnCjk: hEn.match(/[\u4e00-\u9fff]+/g), myEnCjk: myEn.match(/[\u4e00-\u9fff]+/g) };
+    } finally {
+      i18n.setLang(prevLang14);
+    }
+    check('p14-5', 'AC #6: streamlined DOM (0 bloat, round-0 positive badges, conditional .skill-mastery, ZH<->EN in-place, mythic, legacy 2-arg)',
+      domOk, JSON.stringify(domDetail));
+  }
+
+  // p14-6 (AC #7): 9 lv.* i18n keys, localizeRuntimeText, Phase 14 CSS/WCAG/cb-mode/perf-low/640px/PRM/tail/braces
+  {
+    const prevLang14 = i18n.getLang();
+    const lvKeys = [
+      'lv.spendTitle', 'lv.ptsLeft', 'lv.rec.mastery', 'lv.rec.deepen', 'lv.rec.class',
+      'lv.summaryPrefix', 'lv.mythicTag', 'lv.forestMastery', 'lv.learnSpells',
+    ];
+    const keyErrs = [];
+    for (const k of lvKeys) {
+      i18n.setLang('zh'); const zv = i18n.t(k);
+      i18n.setLang('en'); const ev = i18n.t(k);
+      if (!zv || zv === k || !ev || ev === k) keyErrs.push(`${k}:missing`);
+      if (CJK_RE.test(ev)) keyErrs.push(`${k}:cjk`);
+    }
+    i18n.setLang('en');
+    const rtOut = i18n.localizeRuntimeText('成长完成 · 进攻术Ⅱ、后勤学Ⅱ（森林消耗 2→1.3）、智慧Ⅲ（领悟寒冰之环、失明术）、战神淬炼 +2攻、圣盾铁壁 +1防、星泉启迪 +8魔力');
+    const rtOk = !CJK_RE.test(rtOut) &&
+      ['Growth complete', 'Offense II', 'Logistics II', 'Forest Cost 2→1.3', 'Wisdom III', 'Learn Frost Ring & Blind', 'Warlord Temper +2 ATK', 'Aegis Bastion +1 DEF', 'Astral Wellspring +8 Max MP'].every(t => rtOut.includes(t));
+    i18n.setLang(prevLang14);
+
+    const p14Idx = css.indexOf('/* ---------- Phase 14:');
+    const p14Css = p14Idx >= 0 ? css.slice(p14Idx) : '';
+    const reqCss14 = [
+      '.lv-crest-banner.is-lv-compact', '.lv-pts-pill', '.skill-cards.is-lv-grid',
+      '.skill-card[data-skill]', '.is-mastery-ready:not(.is-class-rec)', '.is-mastery-ready.is-class-rec',
+      '.sk-rec-badge', '.sk-lv-step', '.skill-desc.skill-gain', '.skill-mastery',
+      '.is-pick-locked', ':focus-visible', 'body.cb-mode', 'body.perf-low', 'body.perf-low.cb-mode',
+      '@media (max-width: 640px)',
+    ];
+    const missCss14 = reqCss14.filter(s => !p14Css.includes(s));
+    const prm14 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const prm14Ok = ['.skill-cards.is-lv-grid', '.skill-card[data-skill]', '.lv-pts-pill'].every(s => prm14.includes(s));
+    const noInf14 = !/\binfinite\b/i.test(p14Css);
+    const noContent14 = !/(?<![-\w])content\s*:/.test(p14Css);
+    const noOutlineNone14 = !/outline\s*:\s*none/i.test(p14Css);
+    const over180P14 = [...p14Css.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].filter(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) > 180).map(m => m[0]);
+    const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagPairs14 = [
+      ['pts-std', '#fff8de', '#4a3410'], ['adv-std', '#1c1306', '#eab308'],
+      ['rec-std-1', '#1c1306', '#eab308'], ['rec-std-2', '#1c1306', '#fde047'],
+      ['title-std', '#f6e7c4', '#2c2214'], ['step-std', '#dfd0ad', '#2c2214'],
+      ['gain-std', '#fff3d1', '#2c2214'], ['mastery-std', '#d8b4fe', '#2c2214'],
+      ['stat-gain-std', '#dcfce7', '#143622'], ['gain-delta-std', '#86efac', '#143622'],
+      ['cb-adv', '#082f49', '#56B4E9'], ['cb-pts', '#e0f2fe', '#0c3554'],
+      ['cb-rec-1', '#082f49', '#56B4E9'], ['cb-rec-2', '#082f49', '#7dd3fc'],
+      ['cb-title', '#f0f9ff', '#121c2a'], ['cb-step', '#cbd5e1', '#121c2a'],
+      ['cb-gain', '#e0f2fe', '#121c2a'], ['cb-mastery', '#e9d5ff', '#121c2a'],
+      ['pl-pts', '#fff8de', '#3d2b0e'], ['pl-mastery', '#d8b4fe', '#1b140c'],
+      ['plcb-pts', '#e0f2fe', '#0c3554'], ['plcb-mastery', '#e9d5ff', '#121c2a'],
+    ];
+    const wcagBad14 = wcagPairs14.filter(([, fg, bg]) => cr(hexRgb(fg), hexRgb(bg)) < 4.5).map(([n, fg, bg]) => `${n}=${cr(hexRgb(fg), hexRgb(bg)).toFixed(2)}`);
+    let dp14 = 0, min14 = 0, str14 = null, cmt14 = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (cmt14) { if (ch === '*' && nx === '/') { cmt14 = false; i++; } continue; }
+      if (str14) { if (ch === '\\') { i++; continue; } if (ch === str14) str14 = null; continue; }
+      if (ch === '/' && nx === '*') { cmt14 = true; i++; continue; }
+      if (ch === '"' || ch === "'") { str14 = ch; continue; }
+      if (ch === '{') dp14++;
+      else if (ch === '}') { dp14--; if (dp14 < min14) min14 = dp14; }
+    }
+    const css14Ok = p14Css.length > 0 && missCss14.length === 0 && prm14Ok && noInf14 && noContent14 &&
+      noOutlineNone14 && over180P14.length === 0 && wcagBad14.length === 0 && dp14 === 0 && min14 === 0;
+    check('p14-6', 'AC #7: 9 lv.* i18n keys, localizeRuntimeText, Phase 14 CSS/WCAG>=4.5/cb-mode/perf-low/640px/PRM/tail-audit/braces',
+      keyErrs.length === 0 && rtOk && css14Ok,
+      JSON.stringify({ keyErrs, rtOk, css14Ok, missCss14, prm14Ok, noInf14, noContent14, noOutlineNone14, over180P14, wcagBad14, dp14, min14 }));
+  }
+
+  // p14-7 (AC #8): Save v2 exact 35 keys, frozen files zero-diff (incl. index.html), README Phase 14 bullet & window.__game exports
+  {
+    const bspSrc14 = extractBraceFnP14(mainSrc, 'buildSavePayload');
+    const stObj = {
+      scenario: 'classic', heroClass: 'paladin', day: 1, res: {}, mines: {},
+      hero: { army: [], skills: {} }, heroes: [{ army: [], skills: {} }], activeHeroIdx: 0,
+      buildings: {}, warMachines: {}, weekEvent: null, obelisksVisited: 0, obeliskTotal: 3,
+      grailFound: false, landmarksVisited: {}, unlockedSpells: [], chronicle: [],
+      discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+      battlesWon: 0, totalKills: 0, barracksUpgraded: false, won: false,
+    };
+    const sv14 = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc14}\nreturn buildSavePayload;`)(
+      { playerHeroes: [], serialize: () => ({}) }, stObj, () => 'normal', () => []
+    )();
+    const saveKeyCount = Object.keys(sv14.state || {}).length;
+    const saveOk = sv14.v === 2 && saveKeyCount === 35;
+    const frozen14 = [
+      'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js',
+      'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/',
+      'js/minimap.js', 'js/utils.js', 'js/audio_ex.js', 'index.html',
+    ];
+    const frozenOk = runCmd('git', ['diff', '--exit-code', '--', ...frozen14]).status === 0;
+    const rm14 = read('README.md');
+    const readme14Ok = /英雄成长技能选择/.test(rm14) && /单会话/.test(rm14) && /成长完成/.test(rm14);
+    const exportsOk = mainSrc.includes('settleHeroSkillPick, isSkillChoiceSessionActive: () => _skillChoiceSessionActive');
+    const resetSites = (mainSrc.match(/_skillChoiceSessionActive = false;/g) || []).length;
+    check('p14-7', 'AC #8: save v2 exact 35 keys, frozen zero-diff (incl. index.html), README Phase 14 bullet, window.__game exports & reset guards',
+      saveOk && frozenOk && readme14Ok && exportsOk && resetSites === 9,
+      JSON.stringify({ saveOk, saveKeyCount, frozenOk, readme14Ok, exportsOk, resetSites }));
+  }
+
+  // p14-w3 (Wave 3 fixes): Logistics Lv.2->3 no false mastery, witch_hut prevSkLv, invalid key no-burn, hero-owner guard, openModal/re-entrant cleanup, _modalRerender focus restore, recommendLevelUpSkill maxed guard
+  {
+    const prevLangW3 = i18n.getLang();
+    const settleSrcW3 = extractBraceFnP14(mainSrc, 'settleHeroSkillPick');
+    const offerSrcW3 = extractBraceFnP14(mainSrc, 'offerSkillChoices');
+    const mkW3Harness = ({ skillsObj = SK14, stObj = null, wObj = null } = {}) => {
+      const h = { id: 'hA', classId: 'paladin', level: 5, atk: 3, def: 3, mpMax: 10, mp: 10, skillPoints: 2, skills: { logistics: 2 } };
+      const st = stObj || { unlockedSpells: [], buildings: {}, hero: h, activeHeroIdx: 0 };
+      const w = wObj || { hero: { moveMax: 15, movePoints: 10 }, forestCost: 2 };
+      const sfxLog = [], toasts = [];
+      let cb = null;
+      const api = new Function(
+        'SKILLS', 'DIFF', 'world', 'state', 'getWisdomMasteryNewSpells', 'formatSkillGrowthSummaryToast',
+        'getLang', 'playUiSfx', 'refreshUI', 'saveGame', 'ui',
+        `let _skillChoiceSessionActive = false;\n${settleSrcW3}\n${offerSrcW3}\nreturn { settleHeroSkillPick, offerSkillChoices, isActive: () => _skillChoiceSessionActive };`
+      )(
+        skillsObj, DIFFS14.normal, w, st, getWisdomMasteryNewSpells, formatSkillGrowthSummaryToast,
+        () => 'en', (k) => sfxLog.push(k), () => {}, () => {},
+        { openSkillChoice: (_h, fn) => { cb = fn; }, toast: (m) => toasts.push(m) }
+      );
+      return { api, h, st, w, sfxLog, toasts, getCb: () => cb };
+    };
+
+    // 1) Logistics 2->3 (custom max=3) & 2->2 (real max=2) => forestMastered:false, while 1->2 => true
+    const skLog3 = { ...SK14, logistics: { ...SK14.logistics, max: 3 } };
+    const wLog23 = mkW3Harness({ skillsObj: skLog3 });
+    const rLog23 = wLog23.api.settleHeroSkillPick(wLog23.h, 'logistics');
+    const wLog22 = mkW3Harness();
+    const rLog22 = wLog22.api.settleHeroSkillPick(wLog22.h, 'logistics');
+    const wLog12 = mkW3Harness();
+    wLog12.h.skills.logistics = 1;
+    const rLog12 = wLog12.api.settleHeroSkillPick(wLog12.h, 'logistics');
+    const whHdrW3 = "  } else if (lk === 'witch_hut') {";
+    const whStartW3 = mainSrc.indexOf(whHdrW3);
+    const whEndW3 = mainSrc.indexOf("  } else if (lk === 'obelisk') {", whStartW3);
+    const whBodyW3 = (whStartW3 > 0 && whEndW3 > whStartW3) ? mainSrc.slice(whStartW3 + whHdrW3.length, whEndW3) : '';
+    const wh23Toasts = [];
+    const wh23H = { id: 'h1', skills: { logistics: 2 }, mpMax: 10, mp: 6 };
+    const wh23W = { hero: { moveMax: 15, movePoints: 10 }, forestCost: 2 };
+    const whAvail = Object.keys(skLog3).filter(k => (wh23H.skills[k] || 0) < skLog3[k].max);
+    const origRandW3 = Math.random;
+    try {
+      Math.random = () => (whAvail.indexOf('logistics') + 0.01) / whAvail.length;
+      new Function(
+        'obj', 'h', 'state', 'world', 'SKILLS', 'en', 'getWisdomMasteryNewSpells', 'spellName', 'skillName', 'sfx', 'worldFloater', 'ui',
+        whBodyW3
+      )(
+        { data: {} }, wh23H, { unlockedSpells: [], buildings: {} }, wh23W, skLog3, true,
+        getWisdomMasteryNewSpells, (_, fb) => fb, (k, fb) => (k === 'logistics' ? 'Logistics' : fb),
+        () => {}, () => {}, { toast: (m) => wh23Toasts.push(m) }
+      );
+    } finally {
+      Math.random = origRandW3;
+    }
+    const logNoDupOk =
+      rLog23.forestMastered === false && rLog23.masteryUnlocked === true && wLog23.w.forestCost === 1.3 &&
+      rLog22.forestMastered === false && rLog22.masteryUnlocked === false && wLog22.w.forestCost === 1.3 &&
+      rLog12.forestMastered === true && rLog12.masteryUnlocked === true && wLog12.w.forestCost === 1.3 &&
+      whBodyW3.includes('const prevSkLv = Number(h.skills[sk]) || 0;') &&
+      wh23W.forestCost === 1.3 && !wh23Toasts[0]?.includes('Forest Cost');
+
+    // 2) offerSkillChoices bogus key does NOT decrement skillPoints or play choice_pick
+    const wBad = mkW3Harness();
+    wBad.api.offerSkillChoices();
+    const badCbRes = wBad.getCb()('nonexistent_skill');
+    const badNoBurnOk = badCbRes?.done === false && badCbRes?.settled?.ok === false &&
+      wBad.h.skillPoints === 2 && wBad.sfxLog.length === 0 && wBad.api.isActive() === true;
+
+    // 3) Hero-owner guard in settleHeroSkillPick (wrong stateRef.hero & wrong playerHeroes[activeHeroIdx]) + mock pass
+    const hOther = { id: 'hB', skills: {} };
+    const wh0 = { moveMax: 15, movePoints: 10 }, wh1 = { moveMax: 12, movePoints: 8 };
+    const wWrongOwner = { hero: wh1, playerHeroes: [wh0, wh1], forestCost: 2 };
+    const wStateMismatch = mkW3Harness({ stObj: { hero: hOther, activeHeroIdx: 1, unlockedSpells: [], buildings: {} }, wObj: wWrongOwner });
+    wStateMismatch.h.skills.logistics = 1;
+    const rMismatch = wStateMismatch.api.settleHeroSkillPick(wStateMismatch.h, 'logistics');
+    const wIdxMismatch = { hero: wh1, playerHeroes: [wh0, wh1], forestCost: 2 };
+    const wActiveMismatch = mkW3Harness({ wObj: wIdxMismatch });
+    wActiveMismatch.st.activeHeroIdx = 0; // playerHeroes[0] is wh0 !== wIdxMismatch.hero (wh1)
+    wActiveMismatch.h.skills.logistics = 1;
+    const rIdxMismatch = wActiveMismatch.api.settleHeroSkillPick(wActiveMismatch.h, 'logistics');
+    const ownerGuardOk =
+      rMismatch.ok === true && rMismatch.forestMastered === true && wh1.moveMax === 12 && wWrongOwner.forestCost === 2 &&
+      rIdxMismatch.ok === true && wh1.moveMax === 12 && wIdxMismatch.forestCost === 2 &&
+      wLog12.w.hero.moveMax === 17 && wLog12.w.forestCost === 1.3;
+
+    // 4) openModal() superseding openSkillChoice & re-entrant openSkillChoice cleanup + _modalRerender focus restore
+    const origDoc = globalThis.document;
+    let openSupersedeOk = false, reentrantOk = false, rerenderFocusOk = false;
+    try {
+      const mkBoxW3 = () => {
+        const inner = makeSkillModalBox();
+        const attrs = new Map();
+        inner.contains = (el) => !!el && inner._cards.includes(el);
+        inner.setAttribute = (k, v) => attrs.set(k, String(v));
+        inner.hasAttribute = (k) => attrs.has(k);
+        inner.getAttribute = (k) => attrs.get(k) ?? null;
+        inner.removeAttribute = (k) => attrs.delete(k);
+        inner.focus = () => {};
+        return inner;
+      };
+      const mkModalUi = () => {
+        const u = Object.create(UI14.prototype);
+        const modalCls = new Set(['hidden']);
+        const modalBox = mkBoxW3();
+        u.els = {
+          modal: {
+            classList: { add: x => modalCls.add(x), remove: x => modalCls.delete(x), contains: x => modalCls.has(x) },
+            contains: (el) => modalBox.contains(el),
+          },
+          modalBox,
+          townScreen: null,
+        };
+        u.isTownOpen = () => false;
+        u.isModalOpen = () => !modalCls.has('hidden');
+        u.hideTooltip = () => {};
+        u.setTownHoverInfo = () => {};
+        u.stopConfetti = () => {};
+        u.clearStackHoverPreview = () => {};
+        u.hideRegionDiscovery = () => {};
+        u.hideWeekBanner = () => {};
+        u._bindMandatoryChoiceEsc = () => {};
+        u._upgradeCustomTooltipsIn = () => {};
+        u._restoreReturnFocus = () => {};
+        return { u, modalBox };
+      };
+      const { u: uSup, modalBox: mbSup } = mkModalUi();
+      const docStub = {
+        activeElement: null,
+        body: { classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false } },
+        documentElement: { lang: 'zh', setAttribute: () => {} },
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+      };
+      globalThis.document = docStub;
+      let staleHits1 = 0;
+      const hSup = { classId: 'paladin', level: 2, skillPoints: 2, skills: {} };
+      uSup.openSkillChoice(hSup, () => { hSup.skillPoints--; return { done: false }; }, {
+        continuous: true, pickLockMs: 5000, onClose: () => { staleHits1++; },
+      });
+      mbSup._cards[0].click();
+      const hadTimer1 = !!uSup._skillPickUnlockTimer;
+      // Direct openModal() supersedes the skill choice modal
+      uSup.openModal('<div class="other-modal">Other</div>');
+      openSupersedeOk = hadTimer1 && uSup._skillPickUnlockTimer === null && uSup._skillChoiceOnClose === null && staleHits1 === 1;
+
+      // Re-entrant openSkillChoice clears prior timer & calls prior onClose once
+      let priorHits = 0, newHits = 0;
+      const hRe = { classId: 'ranger', level: 2, skillPoints: 2, skills: {} };
+      uSup.openSkillChoice(hRe, () => { hRe.skillPoints--; return { done: false }; }, {
+        continuous: true, pickLockMs: 5000, onClose: () => { priorHits++; },
+      });
+      mbSup._cards[0].click();
+      const hadTimer2 = !!uSup._skillPickUnlockTimer;
+      uSup.openSkillChoice({ classId: 'warlord', level: 2, skillPoints: 1, skills: {} }, () => ({ done: true }), {
+        continuous: true, onClose: () => { newHits++; },
+      });
+      reentrantOk = hadTimer2 && uSup._skillPickUnlockTimer === null && priorHits === 1 && newHits === 0;
+
+      // Continuous _modalRerender (ZH->EN) preserves focus on the exact same card with { preventScroll: true }
+      const { u: uFoc, modalBox: mbFoc } = mkModalUi();
+      i18n.setLang('zh');
+      uFoc.openSkillChoice({ classId: 'paladin', level: 2, skillPoints: 2, skills: {} }, () => ({ done: false }), { continuous: true });
+      const targetCard = mbFoc._cards[1];
+      const targetKey = targetCard.dataset.skill;
+      docStub.activeElement = targetCard;
+      i18n.setLang('en');
+      uFoc.refreshOpenModalI18n();
+      const refocused = mbFoc._cards.find(c => c.dataset.skill === targetKey);
+      rerenderFocusOk = !!refocused && refocused !== targetCard && refocused._focusCount === 1 &&
+        refocused._lastFocusOpts?.preventScroll === true && !CJK_RE.test(mbFoc.innerHTML);
+    } finally {
+      globalThis.document = origDoc;
+      i18n.setLang(prevLangW3);
+    }
+
+    // 5) recommendLevelUpSkill ignores already-maxed skill keys (no +2 mastery bonus or 'mastery' reason)
+    const recMaxOnly = recommendLevelUpSkill({ classId: 'paladin', level: 5, skills: { offense: 3, sorcery: 1 } }, ['offense', 'luck'], null);
+    const recMaxTie = recommendLevelUpSkill({ classId: 'paladin', level: 5, skills: { offense: 3, sorcery: 2 } }, ['offense', 'sorcery', 'luck'], null);
+    const recMaxBeaten = recommendLevelUpSkill({ classId: 'paladin', level: 5, skills: { offense: 3, logistics: 1 } }, ['offense', 'logistics', 'luck'], null);
+    const recMaxOk = recMaxOnly.recKey === 'offense' && recMaxOnly.reason === 'deepen' && recMaxOnly.score === 5 &&
+      recMaxTie.recKey === 'offense' && recMaxTie.reason === 'deepen' && recMaxTie.score === 5 &&
+      recMaxBeaten.recKey === 'logistics' && recMaxBeaten.reason === 'mastery' && recMaxBeaten.score === 7;
+    const recLv3Max = recommendLevelUpSkill({ classId: 'paladin', level: 2, skills: { offense: 3 } }, ['offense', 'luck', 'sorcery'], 'offense');
+    const recMaxGuardOk = recMaxOk && recLv3Max.recKey === 'offense' && recLv3Max.reason === 'deepen';
+
+    check('p14-w3', 'Wave 3: Logistics 2->3 no false mastery, witch_hut prevSkLv, invalid key no-burn, hero-owner guard, openModal/re-entrant cleanup, rerender focus & maxed rec guard',
+      logNoDupOk && badNoBurnOk && ownerGuardOk && openSupersedeOk && reentrantOk && rerenderFocusOk && recMaxGuardOk,
+      JSON.stringify({ logNoDupOk, badNoBurnOk, ownerGuardOk, openSupersedeOk, reentrantOk, rerenderFocusOk, recMaxGuardOk }));
+  }
+}
+
+// ---------- (ac) Phase 15 "宝物套装装备" (Carbon AC 1-6) ----------
+console.log('\n=== (ac) Phase 15 "宝物套装装备" (Carbon AC 1-6) ===');
+{
+  const { MAP: MAP15, UNITS: U15, MINES: M15, ARTIFACTS: A15 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const {
+    ARTIFACTS_FULL: AF15,
+    ARTIFACT_SETS: AS15,
+    LANDMARKS: LM15,
+    TOWN_BUILDINGS: TB15,
+  } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const {
+    UI: UI15,
+    getKingdomOwnedArtifacts,
+    getHeroSetSummary,
+    getArtifactSetStatus,
+    findStashResonanceMatches,
+    rollRestockArtifacts,
+    wouldSellingEquippedBreakSet,
+  } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+
+  const extractBraceFnP15 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+  const extractMethodP15 = (src, sig) => {
+    const start = src.indexOf(`${sig} {`);
+    if (start < 0) return '';
+    const open = src.indexOf('{', start);
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+  const extractPropHandlerP15 = (src, key) => {
+    const idx = src.indexOf(`${key}: (`);
+    if (idx < 0) return '';
+    const arrow = src.indexOf('=> {', idx);
+    if (arrow < 0) return '';
+    const open = arrow + 3;
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(idx, i + 1); }
+    }
+    return '';
+  };
+  const prevLangP15 = i18n.getLang();
+  const armyPowP15 = extractBraceFnP15(mainSrc, 'armyPower');
+  const gpSrcP15 = extractBraceFnP15(mainSrc, 'getMonsterGrowthPreview');
+  const hoverSrcP15 = mainSrc.match(/function buildMapHoverHtml\(obj\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const stripSrcP15 = extractBraceFnP15(mainSrc, 'stripSetDescPrefix');
+  const applySrcP15 = extractBraceFnP15(mainSrc, 'applyArtifactEffect');
+  const revertSrcP15 = extractBraceFnP15(mainSrc, 'revertArtifact');
+  const fmtFbSrcP15 = extractBraceFnP15(mainSrc, 'formatArtifactPickupFeedback');
+  const rollMktSrcP15 = extractBraceFnP15(mainSrc, 'rollMarketArtifactsForState');
+  const onArtSrcP15 = extractMethodP15(mainSrc, 'onArtifact(obj)');
+  const onUndoSrcP15 = extractMethodP15(mainSrc, 'onUndoPickup(kind, data)');
+  const ledgerSrcP15 = mainSrc.slice(mainSrc.indexOf('const GRANT_LOG_MAX = 32;'), mainSrc.indexOf('function rollMarketArtifacts()'));
+
+  // p15-1 (AC #2): Hover 3-state (full + legacy sandbox), inspect pills, applyArtifactEffect opts, single merged onArtifact toast+floater & undoMove rollback
+  try {
+    setDifficulty('normal');
+    const normD15 = getLiveDiff();
+    const runHoverFull = (stObj, obj, lang) => {
+      i18n.setLang(lang);
+      const fn = new Function(
+        'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel',
+        'mineName', 'resName', 'artifactName', 'artifactDesc', 'artifactSetName', 'artifactSetDesc', 'landmarkName', 'landmarkDesc',
+        'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+        `${armyPowP15}\n${gpSrcP15}\n${hoverSrcP15}\nreturn buildMapHoverHtml;`
+      )(
+        U15, M15, normD15, stObj, () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+        i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel,
+        i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName, i18n.artifactSetDesc,
+        i18n.landmarkName, i18n.landmarkDesc, AF15, A15, AS15, LM15
+      );
+      return fn(obj);
+    };
+    const runHoverLegacy = (stObj, obj, lang) => {
+      i18n.setLang(lang);
+      const fn = new Function(
+        'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel',
+        'mineName', 'resName', 'artifactName', 'artifactDesc', 'landmarkName', 'landmarkDesc',
+        'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+        `${armyPowP15}\n${gpSrcP15}\n${hoverSrcP15}\nreturn buildMapHoverHtml;`
+      )(
+        U15, M15, normD15, stObj, () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+        i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel,
+        i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc,
+        i18n.landmarkName, i18n.landmarkDesc, AF15, A15, AS15, LM15
+      );
+      return fn(obj);
+    };
+    const dragonScaleObj = { kind: 'artifact', x: 5, y: 5, data: { art: 'dragon_scale' } };
+    const stEq1 = { day: 2, mutators: [], hero: { id: 'h0', artifacts: ['dragon_blade'], army: [] }, heroes: [{ id: 'h0', artifacts: ['dragon_blade'] }], relicStash: [] };
+    const stStash1 = { day: 2, mutators: [], hero: { id: 'h0', artifacts: [], army: [] }, heroes: [{ id: 'h0', artifacts: [] }], relicStash: ['dragon_blade'] };
+    const allyH = { id: 'elena', name: '艾琳娜 · 圣光祭司', artifacts: ['dragon_blade'] };
+    const stAlly1 = { day: 2, mutators: [], hero: { id: 'h0', artifacts: [], army: [] }, heroes: [{ id: 'h0', artifacts: [] }, allyH], relicStash: [] };
+    const stZero = { day: 2, mutators: [], hero: { id: 'h0', artifacts: [], army: [] }, relicStash: [] };
+    const stAct = { day: 2, mutators: [], hero: { id: 'h0', artifacts: ['dragon_blade', 'dragon_scale'], army: [] }, relicStash: [] };
+    const stDup = { day: 2, mutators: [], hero: { id: 'h0', artifacts: ['dragon_scale'], army: [] }, relicStash: [] };
+    const hvCompZh = runHoverFull(stEq1, dragonScaleObj, 'zh');
+    const hvCompEn = runHoverFull(stEq1, dragonScaleObj, 'en');
+    const hvStashZh = runHoverFull(stStash1, dragonScaleObj, 'zh');
+    const hvStashEn = runHoverFull(stStash1, dragonScaleObj, 'en');
+    const hvAllyEn = runHoverFull(stAlly1, dragonScaleObj, 'en');
+    const hvZeroEn = runHoverFull(stZero, dragonScaleObj, 'en');
+    const hvActEn = runHoverFull(stAct, dragonScaleObj, 'en');
+    const hvDupEn = runHoverFull(stDup, dragonScaleObj, 'en');
+    const hvLegCompEn = runHoverLegacy({ day: 2, mutators: [], hero: { artifacts: ['dragon_blade'], army: [] }, relicStash: [] }, dragonScaleObj, 'en');
+    const hvLegStashEn = runHoverLegacy({ day: 2, mutators: [], hero: { artifacts: [], army: [] }, relicStash: ['dragon_blade'] }, dragonScaleObj, 'en');
+    const hoverOk =
+      hvCompZh.includes('拾取即激活') && hvCompZh.includes('(2/2)') && hvCompZh.includes('全军伤害') &&
+      hvCompEn.includes('Completes [Dragonslayer Set] (2/2):') && !CJK_RE.test(hvCompEn) &&
+      hvStashZh.includes('在行囊/副将') && hvStashEn.includes('in Stash/Ally') && !CJK_RE.test(hvStashEn) &&
+      hvAllyEn.includes('in Stash/Ally') && !CJK_RE.test(hvAllyEn) &&
+      hvZeroEn.includes('(0/2)') && !CJK_RE.test(hvZeroEn) &&
+      hvActEn.includes('Active') && !CJK_RE.test(hvActEn) &&
+      hvDupEn.includes('Equipped') && !CJK_RE.test(hvDupEn) &&
+      hvLegCompEn.includes('Completes [dragon] (2/2)') && !hvLegCompEn.includes('(2/2):') && !CJK_RE.test(hvLegCompEn) &&
+      hvLegStashEn.includes('in Stash/Ally') && !CJK_RE.test(hvLegStashEn);
+
+    // openMapObjectInspect 3-state + pill tags (ZH & EN 0 CJK)
+    let inspBuf = '';
+    const inspUi15 = Object.create(UI15.prototype);
+    inspUi15._isRerenderingModal = true;
+    inspUi15.openModal = (h) => { inspBuf = String(h || ''); };
+    inspUi15.attachTooltips = () => {};
+    const runInspArt = (st, lang) => { i18n.setLang(lang); inspUi15.openMapObjectInspect(dragonScaleObj, st, 0, 0); return inspBuf; };
+    const iCompZh = runInspArt(stEq1, 'zh');
+    const iCompEn = runInspArt(stEq1, 'en');
+    const iStashEn = runInspArt(stStash1, 'en');
+    const iAllyEn = runInspArt(stAlly1, 'en');
+    const iZeroEn = runInspArt(stZero, 'en');
+    const iActEn = runInspArt(stAct, 'en');
+    const inspOk =
+      iCompZh.includes('拾取即激活') && iCompZh.includes('is-incoming') && iCompZh.includes('is-owned') &&
+      iCompEn.includes('Completes [Dragonslayer Set] (2/2)') && !CJK_RE.test(iCompEn) &&
+      iStashEn.includes('in Stash/Ally') && iStashEn.includes('is-stash') && !CJK_RE.test(iStashEn) &&
+      iAllyEn.includes('in Stash/Ally') && iAllyEn.includes('is-ally') && !CJK_RE.test(iAllyEn) &&
+      iZeroEn.includes('(0/2)') && iZeroEn.includes('is-missing') && !CJK_RE.test(iZeroEn) &&
+      iActEn.includes('Active') && !CJK_RE.test(iActEn);
+
+    // applyArtifactEffect / revertArtifact / onArtifact / onUndoPickup + WorldMap.undoMove exact rollback
+    const mkArtRuntime = (lang, artFull = AF15, artSets = AS15) => {
+      i18n.setLang(lang);
+      const st = {
+        res: { gold: 500, wood: 5, ore: 5 },
+        mines: { gold: 0, sawmill: 0, ore: 0 },
+        chronicle: [],
+        hero: { id: 'h0', atk: 4, def: 4, mpMax: 16, mp: 10, artifacts: [] },
+        heroes: [],
+        relicStash: [],
+      };
+      st.heroes = [st.hero];
+      const wh = { x: 8, y: 10, moveMax: 15, movePoints: 10 };
+      const logs = { toasts: [], floaters: [], sfx: [], richSfx: [], bursts: 0, ach: [], refresh: 0 };
+      const uiMock = {
+        toast: (msg, tone) => logs.toasts.push({ msg, tone }),
+        setUndoAvailable: () => {},
+      };
+      const worldMock = {
+        hero: wh,
+        playerHeroes: [wh],
+        spawnHeroBurst: () => logs.bursts++,
+        spawnPickupSparkle: () => {},
+        clearUndo: () => {},
+      };
+      const rt = new Function(
+        'state', 'world', 'ui', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS',
+        'getLang', 'artifactName', 'artifactDesc', 'artifactSetName', 'artifactSetDesc',
+        'unlockAchievement', 'playRichSfx', 'playUiSfx', 'worldFloater', 'refreshUI', 'getDay1TargetObjects', 'addChronicle',
+        `let _day1DoubleHaulFired = false;
+        ${ledgerSrcP15}
+        ${stripSrcP15}
+        ${applySrcP15}
+        ${revertSrcP15}
+        ${fmtFbSrcP15}
+        const ev = { ${onArtSrcP15}, ${onUndoSrcP15} };
+        return { applyArtifactEffect, revertArtifact, formatArtifactPickupFeedback, onArtifact: ev.onArtifact, onUndoPickup: ev.onUndoPickup, logGrant };`
+      )(
+        st, worldMock, uiMock, artFull, A15, artSets,
+        () => i18n.getLang(), i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName, i18n.artifactSetDesc,
+        (a) => logs.ach.push(a), (s) => logs.richSfx.push(s), (s) => logs.sfx.push(s),
+        (msg, kind) => logs.floaters.push({ msg, kind }), () => logs.refresh++, () => ({ mine: null }), (t) => st.chronicle.push(t)
+      );
+      return { st, wh, logs, ...rt };
+    };
+
+    // Object shorthand + silent flags + invalid key
+    const rOpt = mkArtRuntime('en');
+    const badRes = rOpt.applyArtifactEffect(rOpt.st.hero, rOpt.wh, 'no_such_relic', false);
+    const badNull = rOpt.applyArtifactEffect(null, rOpt.wh, 'boots', false);
+    const shRes1 = rOpt.applyArtifactEffect(rOpt.st.hero, rOpt.wh, 'dragon_blade', { fromStash: true, silentSetToast: true, silentSfx: true });
+    const shRes2 = rOpt.applyArtifactEffect(rOpt.st.hero, rOpt.wh, 'dragon_scale', { fromStash: true, silentSetToast: true, silentSfx: true });
+    const revBad = rOpt.revertArtifact('no_such_relic', rOpt.st.hero, rOpt.wh);
+    const optOk = badRes === false && badNull === false && shRes1 === true && shRes2 === 'dragon' &&
+      rOpt.logs.toasts.length === 0 && rOpt.logs.richSfx.length === 0 && rOpt.logs.bursts === 0 &&
+      rOpt.st.hero.atk === 4 + (AF15.dragon_blade.eff.atk || 0) + (AF15.dragon_scale.eff.atk || 0) + (AS15.dragon.bonus.atk || 0) &&
+      rOpt.st.hero.def === 4 + (AF15.dragon_blade.eff.def || 0) + (AF15.dragon_scale.eff.def || 0) + (AS15.dragon.bonus.def || 0) &&
+      revBad === false;
+
+    // onArtifact: 1/2, 2/2 (single toast + before->after), standalone boots, 3rd piece active
+    const rArtEn = mkArtRuntime('en');
+    rArtEn.onArtifact({ x: 3, y: 3, data: { art: 'boots' } });
+    const bootsToast = rArtEn.logs.toasts[0]?.msg || '';
+    const bootsFloat = rArtEn.logs.floaters[0]?.msg || '';
+    rArtEn.onArtifact({ x: 4, y: 4, data: { art: 'dragon_blade' } });
+    const t12 = rArtEn.logs.toasts[1]?.msg || '';
+    rArtEn.onArtifact({ x: 5, y: 5, data: { art: 'dragon_scale' } });
+    const t22 = rArtEn.logs.toasts[2]?.msg || '';
+    const f22 = rArtEn.logs.floaters[2]?.msg || '';
+    const onArtCountOk = rArtEn.logs.toasts.length === 3 && rArtEn.logs.sfx.filter(x => x === 'equip').length === 3;
+    const onArtMsgOk =
+      bootsFloat.includes('Move +3') && bootsToast.includes('Move 15→18') && !CJK_RE.test(bootsToast) &&
+      t12.includes('ATK 4→7') && t12.includes('(Dragonslayer Set 1/2)') && !CJK_RE.test(t12) &&
+      t22.includes('ATK 7→10') && t22.includes('DEF 4→7') && t22.includes('[Dragonslayer Set] (2/2) Active:') && !CJK_RE.test(t22) && !CJK_RE.test(f22);
+
+    // 3-piece synthetic set: 3rd piece active toast & revert 3rd keeps bonus while revert 2nd drops bonus
+    const synAF = { ...AF15, _s1: { name: '印1', slot: 'helm', rarity: 'rare', set: '_syn3', desc: '+1攻', eff: { atk: 1 } }, _s2: { name: '印2', slot: 'armor', rarity: 'rare', set: '_syn3', desc: '+1攻', eff: { atk: 1 } }, _s3: { name: '印3', slot: 'boots', rarity: 'rare', set: '_syn3', desc: '+1攻', eff: { atk: 1 } } };
+    const synAS = { ...AS15, _syn3: { name: 'Triad', need: 2, desc: '2 pcs: +5 ATK', bonus: { atk: 5 } } };
+    const rSyn = mkArtRuntime('en', synAF, synAS);
+    rSyn.onArtifact({ x: 1, y: 1, data: { art: '_s1' } });
+    rSyn.onArtifact({ x: 1, y: 2, data: { art: '_s2' } }); // activates +5
+    rSyn.onArtifact({ x: 1, y: 3, data: { art: '_s3' } }); // already active
+    const synAtk3 = rSyn.st.hero.atk; // 4 + 3 + 5 = 12
+    const synRev3 = rSyn.revertArtifact('_s3', rSyn.st.hero, rSyn.wh);
+    const synAtk2 = rSyn.st.hero.atk; // 11 (bonus kept)
+    const synRev2 = rSyn.revertArtifact('_s2', rSyn.st.hero, rSyn.wh);
+    const synAtk1 = rSyn.st.hero.atk; // 5 (bonus removed)
+    const syn3Ok = synAtk3 === 12 && rSyn.logs.toasts.length === 3 && rSyn.logs.toasts[2].msg.includes('Active') &&
+      synRev3 === true && synAtk2 === 11 && synRev2 === '_syn3' && synAtk1 === 5;
+
+    // undoMove rollback after completing 2/2 set + boots
+    const rUndo = mkArtRuntime('zh');
+    rUndo.st.hero.atk = 4; rUndo.st.hero.def = 4; rUndo.st.hero.mpMax = 16; rUndo.st.hero.mp = 10;
+    rUndo.wh.moveMax = 15; rUndo.wh.movePoints = 10;
+    const d1 = { art: 'dragon_blade' }, d2 = { art: 'dragon_scale' }, d3 = { art: 'boots' };
+    rUndo.onArtifact({ x: 9, y: 10, data: d1 });
+    rUndo.onArtifact({ x: 10, y: 10, data: d2 });
+    rUndo.onArtifact({ x: 11, y: 10, data: d3 });
+    const uw15 = Object.create(WorldMap.prototype);
+    uw15.events = { onUndoPickup: rUndo.onUndoPickup };
+    uw15.moving = false;
+    uw15.objects = new Map();
+    uw15.hero = rUndo.wh;
+    uw15.heroMesh = { position: { set() {} }, userData: {} };
+    uw15._lastGroundOnBridge = false;
+    uw15.tileWorld = () => ({ x: 0, z: 0 });
+    uw15.getTileGroundY = () => 0;
+    uw15._syncHeroGroundContact = () => {};
+    uw15.addObject = function (k, x, y, data) { this.objects.set(`${x},${y}`, { kind: k, x, y, data }); };
+    uw15.setMineOwner = () => {};
+    uw15._restoreExplored = () => {};
+    uw15.updateFog = () => {};
+    uw15.hidePath = () => {};
+    uw15._undoState = { x: 8, y: 10, movePoints: 10, explored: [], pending: [{ kind: 'artifact', x: 9, y: 10, data: d1 }, { kind: 'artifact', x: 10, y: 10, data: d2 }, { kind: 'artifact', x: 11, y: 10, data: d3 }] };
+    const undone = uw15.undoMove();
+    const undoOk = undone === true && rUndo.st.hero.artifacts.length === 0 &&
+      rUndo.st.hero.atk === 4 && rUndo.st.hero.def === 4 && rUndo.st.hero.mpMax === 16 && rUndo.st.hero.mp === 10 &&
+      rUndo.wh.moveMax === 15 && rUndo.wh.movePoints === 10 && uw15.objects.size === 3;
+
+    check('p15-1', 'AC #2: hover 3-state (full+legacy), inspect pills, applyArtifactEffect opts, single merged onArtifact toast & undo rollback',
+      hoverOk && inspOk && optOk && onArtCountOk && onArtMsgOk && syn3Ok && undoOk,
+      JSON.stringify({ hoverOk, inspOk, optOk, onArtCountOk, onArtMsgOk, syn3Ok, undoOk }));
+  } finally {
+    i18n.setLang(prevLangP15);
+  }
+
+  // p15-2 (AC #3): updateHeroBar transitions & deduped hasSet, heroSig invalidation, openHeroSheet 2-layer slimming & kingdom chips
+  try {
+    const heroInfoEl = makeMockEl('hero-info');
+    const armyBarEl = makeMockEl('army-bar');
+    armyBarEl.querySelectorAll = () => [];
+    const hbUi = Object.create(UI15.prototype);
+    hbUi.els = { heroInfo: heroInfoEl, army: armyBarEl, mpFill: makeMockEl('mp-fill'), mpText: makeMockEl('mp-text') };
+    hbUi._hudMemo = {};
+    hbUi._lastHtml = {};
+    hbUi._setTextIfChanged = () => {};
+    hbUi._setHtmlIfChanged = (k, el, html) => { if (el) el.innerHTML = html; return true; };
+    hbUi._attachOverworldTip = () => {};
+    hbUi.hideTooltip = () => {};
+    hbUi.h = {};
+    const mkBarHero = (artifacts) => ({ id: 'h0', name: '罗兰德 · 圣殿骑士', classId: 'paladin', level: 2, xp: 10, atk: 3, def: 3, mp: 10, mpMax: 10, skills: {}, artifacts, army: [] });
+    i18n.setLang('zh');
+    hbUi.updateHeroBar(mkBarHero(['sword']));
+    const barZhPlain = heroInfoEl.innerHTML;
+    hbUi.updateHeroBar(mkBarHero(['dragon_blade', 'dragon_blade']));
+    const barZhDup = heroInfoEl.innerHTML;
+    hbUi.updateHeroBar(mkBarHero(['dragon_blade', 'dragon_scale']));
+    const barZh1Set = heroInfoEl.innerHTML;
+    hbUi.updateHeroBar(mkBarHero(['dragon_blade', 'dragon_scale', 'halo_angel', 'chalice_dawn']));
+    const barZh2Set = heroInfoEl.innerHTML;
+    i18n.setLang('en');
+    hbUi.updateHeroBar(mkBarHero(['dragon_blade', 'dragon_scale']));
+    const barEn1Set = heroInfoEl.innerHTML;
+    hbUi.updateHeroBar(mkBarHero(['dragon_blade', 'dragon_scale', 'halo_angel', 'chalice_dawn']));
+    const barEn2Set = heroInfoEl.innerHTML;
+    const barOk =
+      barZhPlain.includes('宝物 <b>1</b>') && !barZhPlain.includes('hb-set-badge') &&
+      barZhDup.includes('(1/2)') && !barZhDup.includes('is-active') && !barZhDup.includes('rank-mythic') &&
+      barZh1Set.includes('★1套') && barZh1Set.includes('is-active') && barZh1Set.includes('rank-mythic') &&
+      barZh2Set.includes('★2套') &&
+      barEn1Set.includes('★1 Set') && !CJK_RE.test(barEn1Set) &&
+      barEn2Set.includes('★2 Sets') && !CJK_RE.test(barEn2Set);
+
+    const heroSigLineOk = /const heroSig =[\s\S]{0,420}\(h\?\.artifacts \|\| \[\]\)\.join\(','\)/.test(mainSrc) &&
+      /const heroSig =[\s\S]{0,420}state\.relicStash\?\.length \|\| 0/.test(mainSrc);
+
+    let sheetHtml = '';
+    const hsUi = Object.create(UI15.prototype);
+    const fakeBox = makeMockEl('modal-box');
+    fakeBox.querySelectorAll = () => [];
+    hsUi.els = { modalBox: fakeBox };
+    hsUi.openModal = (h) => { sheetHtml = String(h || ''); };
+    hsUi.attachTooltips = () => {};
+    hsUi.renderBattleFormMini = () => '';
+    const stSheet = {
+      res: { gold: 1000 },
+      buildings: {},
+      garrison: [],
+      hero: {
+        id: 'h0', name: '罗兰德 · 圣殿骑士', classId: 'paladin', level: 4, atk: 6, def: 6, mp: 12, mpMax: 16,
+        movePoints: 10, moveMax: 15, skills: {}, formation: 'spread',
+        artifacts: ['dragon_blade', 'dragon_scale', 'halo_angel', 'wind_cloak', 'elven_bow', 'sword', 'boots'],
+        army: [{ type: 'pikeman', count: 10 }],
+      },
+      heroes: [],
+      relicStash: ['chalice_dawn'],
+    };
+    stSheet.heroes = [
+      stSheet.hero,
+      { id: 'elena', name: '艾琳娜 · 圣光祭司', classId: 'archmage', level: 2, artifacts: ['quiver_eternal'], army: [] },
+    ];
+    const hsHelpers = { onUnequipArtifact: () => true, onEquipFromStash: () => true, onEquipResonances: () => true, onPullAllyArtifact: () => true };
+    i18n.setLang('zh');
+    hsUi.openHeroSheet(stSheet, () => {}, hsHelpers);
+    const shZh = sheetHtml;
+    i18n.setLang('en');
+    hsUi.openHeroSheet(stSheet, () => {}, hsHelpers);
+    const shEn = sheetHtml;
+    const sheetOk =
+      !shZh.includes('hero-relic-summary') && !shZh.includes('hero-sets-grid') && !shZh.includes('data-courier-art') &&
+      shZh.includes('id="hero-relic-total-strip"') && shZh.includes('id="hero-set-progress-strip"') &&
+      (shZh.match(/class="pd-slot(?:\s|")/g) || []).length === 6 &&
+      shZh.includes('pd-set-active') && shZh.includes('pd-set-partial') &&
+      shZh.includes('pd-set-pill active') && shZh.includes('pd-set-pill partial') &&
+      shZh.includes('[随身生效') && shEn.includes('[Active') &&
+      shZh.includes('is-owned') && shZh.includes('is-stash') && shZh.includes('is-ally') && shZh.includes('is-missing') &&
+      shZh.includes('✔') && shZh.includes('🎒') && shZh.includes('🧭') && shZh.includes('◇') &&
+      !CJK_RE.test(shEn);
+
+    check('p15-2', 'AC #3: updateHeroBar transitions/dedup, heroSig artifacts+stash, openHeroSheet 2-layer slimming & kingdom chips',
+      barOk && heroSigLineOk && sheetOk,
+      JSON.stringify({ barOk, heroSigLineOk, sheetOk }));
+  } finally {
+    i18n.setLang(prevLangP15);
+  }
+
+  // p15-3 (AC #4): #btn-equip-resonances (single/multi), ally pull ⇄ (0g, 0 mp/move exploit), stash sort + orig index, unequip warn, dbl-click lock, no courier
+  try {
+    const noCourierOk = !/onCourierArtifact|data-courier-art/.test(mainSrc) && !/onCourierArtifact|data-courier-art/.test(uiSrc);
+    const onUnequipSrcP15 = extractPropHandlerP15(mainSrc, 'onUnequipArtifact');
+    const onEquipResSrcP15 = extractPropHandlerP15(mainSrc, 'onEquipResonances');
+    const onPullAllySrcP15 = extractPropHandlerP15(mainSrc, 'onPullAllyArtifact');
+    const mkSwapHarness = (st, playerHeroes, lang = 'zh') => {
+      i18n.setLang(lang);
+      const logs = { toasts: [], sfx: [], richSfx: [], bursts: 0 };
+      const worldMock = { hero: playerHeroes[0], playerHeroes, spawnHeroBurst: () => logs.bursts++ };
+      const uiMock = { toast: (msg, tone) => logs.toasts.push({ msg, tone }) };
+      const api = new Function(
+        'state', 'world', 'ui', 'ARTIFACTS_FULL', 'ARTIFACT_SETS',
+        'getLang', 'artifactName', 'artifactSetName', 'artifactSetDesc', 'heroShortName',
+        'findStashResonanceMatches', 'playRichSfx', 'playUiSfx', 'unlockAchievement', 'addChronicle',
+        `${stripSrcP15}\n${applySrcP15}\n${revertSrcP15}\nconst h = { ${onUnequipSrcP15}, ${onEquipResSrcP15}, ${onPullAllySrcP15} };\nreturn h;`
+      )(
+        st, worldMock, uiMock, AF15, AS15,
+        () => i18n.getLang(), i18n.artifactName, i18n.artifactSetName, i18n.artifactSetDesc, i18n.heroShortName,
+        findStashResonanceMatches, (k) => logs.richSfx.push(k), (k) => logs.sfx.push(k), () => {}, () => {},
+      );
+      return { api, logs };
+    };
+
+    // Single-set & Multi-set one-click resonance (with boots + book + amulet_mana -> 0 mp / 0 move exploit!)
+    const hSingle = { id: 'h0', name: '罗兰德 · 圣殿骑士', atk: 5, def: 5, mp: 8, mpMax: 16, artifacts: ['dragon_blade', 'wind_cloak', 'staff_archmage'] };
+    const whSingle = { moveMax: 15, movePoints: 6 };
+    const stMulti = { res: { gold: 1000 }, hero: hSingle, heroes: [hSingle], relicStash: ['sword', 'boots', 'dragon_scale', 'amulet_mana'] };
+    const swM = mkSwapHarness(stMulti, [whSingle], 'zh');
+    const mp0 = hSingle.mp, mv0 = whSingle.movePoints, g0 = stMulti.res.gold;
+    const eqResOk = swM.api.onEquipResonances() === true &&
+      stMulti.res.gold === g0 &&
+      hSingle.mp === mp0 && whSingle.movePoints === mv0 && // zero mp/move exploit!
+      whSingle.moveMax === 15 + 3 && hSingle.mpMax === 16 + 6 &&
+      stMulti.relicStash.length === 1 && stMulti.relicStash[0] === 'sword' &&
+      swM.logs.richSfx.filter(k => k === 'grail').length === 1 &&
+      swM.logs.toasts.length === 1 && swM.logs.toasts[0].msg.includes('3 套');
+
+    // Single-set case
+    const hOne = { id: 'h0', name: 'Roland', atk: 4, def: 4, mp: 10, mpMax: 16, artifacts: ['wind_cloak'] };
+    const whOne = { moveMax: 15, movePoints: 5 };
+    const stOne = { res: { gold: 500 }, hero: hOne, heroes: [hOne], relicStash: ['sword', 'boots'] };
+    const sw1 = mkSwapHarness(stOne, [whOne], 'en');
+    const oneResOk = sw1.api.onEquipResonances() === true &&
+      stOne.res.gold === 500 && hOne.mp === 10 && whOne.movePoints === 5 &&
+      stOne.relicStash.length === 1 && stOne.relicStash[0] === 'sword' &&
+      sw1.logs.toasts[0]?.msg.includes('Resonance Complete') && !CJK_RE.test(sw1.logs.toasts[0]?.msg || '');
+
+    // Ally pull ⇄ atomic transfer (ally loses active 2/2, dst gains active 2/2, 0 gold, 0 mp/move exploit)
+    const dstH = { id: 'h0', name: '罗兰德 · 圣殿骑士', atk: 4, def: 4, mp: 6, mpMax: 14, artifacts: ['wind_cloak', 'staff_archmage'] };
+    const srcH = { id: 'elena', name: '艾琳娜 · 圣光祭司', atk: 5, def: 5, mp: 20, mpMax: 24, artifacts: ['dragon_blade', 'dragon_scale', 'boots', 'amulet_mana'] };
+    const dstW = { moveMax: 15, movePoints: 4 }, srcW = { moveMax: 18, movePoints: 7 };
+    const stPull = { res: { gold: 900 }, hero: dstH, heroes: [dstH, srcH], relicStash: [] };
+    const swP = mkSwapHarness(stPull, [dstW, srcW], 'zh');
+    const badSelfPull = swP.api.onPullAllyArtifact('h0', 'wind_cloak');
+    const badArtPull = swP.api.onPullAllyArtifact('elena', 'crown_kings');
+    const pBootsOk = swP.api.onPullAllyArtifact('elena', 'boots') === true &&
+      dstH.artifacts.includes('boots') && !srcH.artifacts.includes('boots') &&
+      dstW.movePoints === 4 && dstW.moveMax === 18 && srcW.moveMax === 15 && srcW.movePoints <= 15 &&
+      stPull.res.gold === 900;
+    const pAmuOk = swP.api.onPullAllyArtifact('elena', 'amulet_mana') === true &&
+      dstH.mp === 6 && dstH.mpMax === 20 && srcH.mpMax === 18 && srcH.mp <= 18;
+    // Also test breaking ally's active 2/2 set
+    dstH.artifacts.push('dragon_blade');
+    const srcAtkBefore = srcH.atk;
+    const srcDefBefore = srcH.def;
+    const pBreakAllyOk = swP.api.onPullAllyArtifact('elena', 'dragon_scale') === true &&
+      srcH.atk === srcAtkBefore - (AS15.dragon.bonus.atk || 0) &&
+      srcH.def === srcDefBefore - (AF15.dragon_scale.eff.def || 0) &&
+      swP.logs.toasts[swP.logs.toasts.length - 1].msg.includes('解除');
+    const pullOk = badSelfPull === false && badArtPull === false && pBootsOk && pAmuOk && pBreakAllyOk;
+
+    // Unequipping 2/2 piece emits warn resonance-lost toast
+    const hUn = { id: 'h0', name: 'Roland', atk: 10, def: 8, mp: 10, mpMax: 16, artifacts: ['dragon_blade', 'dragon_scale'] };
+    const stUn = { res: { gold: 0 }, hero: hUn, heroes: [hUn], relicStash: [] };
+    const swU = mkSwapHarness(stUn, [{ moveMax: 15, movePoints: 10 }], 'zh');
+    const unOk = swU.api.onUnequipArtifact('dragon_scale') === true &&
+      stUn.relicStash.includes('dragon_scale') && swU.logs.toasts[0]?.tone === 'warn' && swU.logs.toasts[0]?.msg.includes('共鸣已解除');
+
+    // #relic-stash-box sort order preserves original data-equip-stash indices + double-click locks
+    const mkBtn = (attrs = {}) => ({
+      disabled: false, dataset: { ...attrs }, onclick: null,
+      getAttribute(k) { return this.dataset[k] ?? null; },
+    });
+    const resBtnStub = mkBtn({ equipResonances: '1' });
+    const pullBtnStub = mkBtn({ pullAlly: 'h1', pullArt: 'dragon_scale' });
+    let resCalls = 0, pullCalls = 0;
+    const hsUiSort = Object.create(UI15.prototype);
+    let sortHtml = '';
+    hsUiSort.els = {
+      modalBox: {
+        querySelectorAll(sel) {
+          if (sel === '[data-equip-resonances]') return [resBtnStub];
+          if (sel === '[data-pull-ally]') return [pullBtnStub];
+          return [];
+        },
+      },
+    };
+    hsUiSort.openModal = (h) => { sortHtml = String(h || ''); };
+    hsUiSort.attachTooltips = () => {};
+    hsUiSort.renderBattleFormMini = () => '';
+    const stSort = {
+      res: { gold: 500 }, buildings: {}, garrison: [],
+      hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 2, atk: 4, def: 4, mp: 10, mpMax: 10, movePoints: 10, moveMax: 15, skills: {}, formation: 'spread', artifacts: ['dragon_blade'], army: [{ type: 'pikeman', count: 10 }] },
+      heroes: [],
+      relicStash: ['sword', 'dragon_scale'], // index 0 non-completing, index 1 completing!
+    };
+    stSort.heroes = [stSort.hero, { id: 'h1', name: 'Elena', classId: 'archmage', level: 1, artifacts: ['dragon_scale'], army: [] }];
+    i18n.setLang('zh');
+    hsUiSort.openHeroSheet(stSort, () => {}, {
+      onEquipResonances: () => { resCalls++; return false; },
+      onPullAllyArtifact: () => { pullCalls++; return false; },
+    });
+    resBtnStub.onclick(); const resUnlockedOnFalse = resBtnStub.disabled === false;
+    resBtnStub.disabled = true; resBtnStub.onclick();
+    pullBtnStub.onclick(); const pullUnlockedOnFalse = pullBtnStub.disabled === false;
+    pullBtnStub.disabled = true; pullBtnStub.onclick();
+    const idx1Pos = sortHtml.indexOf('data-equip-stash="1"');
+    const idx0Pos = sortHtml.indexOf('data-equip-stash="0"');
+    const sortOk = idx1Pos > 0 && idx0Pos > idx1Pos && sortHtml.includes('hs-stash-set-badge') && sortHtml.includes('★凑套') &&
+      resCalls === 1 && pullCalls === 1 && resUnlockedOnFalse && pullUnlockedOnFalse;
+
+    check('p15-3', 'AC #4: one-click resonances (1/multi), ally pull ⇄ (0g, 0 mp/move exploit), stash sort + orig index, unequip warn, dbl-click lock & no courier',
+      noCourierOk && eqResOk && oneResOk && pullOk && unOk && sortOk,
+      JSON.stringify({ noCourierOk, eqResOk, oneResOk, pullOk, unOk, sortOk }));
+  } finally {
+    i18n.setLang(prevLangP15);
+  }
+
+  // p15-4 (AC #5): Kingdom dedup (forge/market/restock/vault/utopia/seer/event), 100/100 restock pity, direct stash sell & 3-piece break boundary
+  try {
+    const ownedSetTest = getKingdomOwnedArtifacts({
+      hero: { artifacts: ['sword'] },
+      heroes: [{ artifacts: ['sword'] }, { artifacts: ['dragon_blade'] }],
+      relicStash: ['boots'],
+    });
+    const ownedFallbackTest = getKingdomOwnedArtifacts({ hero: { artifacts: ['crown_kings'] }, relicStash: ['book'] });
+    const ownedOk = ownedSetTest.size === 3 && ownedSetTest.has('sword') && ownedSetTest.has('dragon_blade') && ownedSetTest.has('boots') &&
+      ownedFallbackTest.size === 2 && ownedFallbackTest.has('crown_kings') && ownedFallbackTest.has('book');
+
+    // Market weekly dedup + exhaustion fallback
+    const rollMktFn = new Function('ARTIFACTS_FULL', 'getKingdomOwnedArtifacts', `${rollMktSrcP15}\nreturn rollMarketArtifactsForState;`)(AF15, getKingdomOwnedArtifacts);
+    const rareKeys = Object.keys(AF15).filter(k => AF15[k].rarity === 'rare');
+    const epicKeys = Object.keys(AF15).filter(k => AF15[k].rarity === 'epic');
+    const legKeys = Object.keys(AF15).filter(k => AF15[k].rarity === 'legendary');
+    const stMktDedup = {
+      hero: { artifacts: rareKeys.slice(0, -1) },
+      heroes: [{ artifacts: rareKeys.slice(0, -1) }, { artifacts: epicKeys.slice(0, -1) }],
+      relicStash: legKeys.slice(0, -1),
+    };
+    const mktPick = rollMktFn(stMktDedup, () => 0.42);
+    const mktDedupOk = mktPick[0] === rareKeys[rareKeys.length - 1] && mktPick[1] === epicKeys[epicKeys.length - 1] && mktPick[2] === legKeys[legKeys.length - 1];
+    const stMktFull = { hero: { artifacts: Object.keys(AF15) }, relicStash: [] };
+    const mktFallbackOk = rollMktFn(stMktFull, () => 0).length === 3;
+
+    // Restock pity 100/100 + active hero priority over ally + ally fallback + 0/1/2 left
+    let pityActiveOk = true;
+    for (let i = 0; i < 100; i++) {
+      let s = i * 17 + 3;
+      const rng = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 0x100000000; };
+      const activeH = { id: 'h0', artifacts: ['dragon_blade'] };
+      const allyH = { id: 'h1', artifacts: ['halo_angel'] };
+      const picks = rollRestockArtifacts({ hero: activeH, heroes: [activeH, allyH], relicStash: ['sword'] }, rng);
+      if (picks.length !== 3 || new Set(picks).size !== 3 || !picks.includes('dragon_scale') || picks.includes('sword')) {
+        pityActiveOk = false; break;
+      }
+    }
+    const activeDone = { id: 'h0', artifacts: ['dragon_blade', 'dragon_scale'] };
+    const allyPart = { id: 'h1', artifacts: ['halo_angel'] };
+    const allyPityPicks = rollRestockArtifacts({ hero: activeDone, heroes: [activeDone, allyPart], relicStash: [] }, () => 0.1);
+    const allyPityOk = allyPityPicks.includes('chalice_dawn') && new Set(allyPityPicks).size === 3;
+    const allKeys15 = Object.keys(AF15);
+    const left0 = rollRestockArtifacts({ hero: { artifacts: allKeys15 }, relicStash: [] }, () => 0.2);
+    const left1 = rollRestockArtifacts({ hero: { artifacts: allKeys15.slice(1) }, relicStash: [] }, () => 0.2);
+    const left2 = rollRestockArtifacts({ hero: { artifacts: allKeys15.slice(2) }, relicStash: [] }, () => 0.2);
+    const edgePoolOk = left0.length === 3 && new Set(left0).size === 3 &&
+      left1.length === 3 && left1.includes(allKeys15[0]) &&
+      left2.length === 3 && left2.includes(allKeys15[0]) && left2.includes(allKeys15[1]);
+
+    // Source wiring checks for Forge, Vault, Dragon Utopia (per-pick recompute!), Seer Hut, Random Events
+    const dedupWiringOk =
+      (mainSrc.includes('const owned = getKingdomOwnedArtifacts(state);\n        const cand = Object.keys(ARTIFACTS_FULL)') ||
+        (mainSrc.includes('const cand = getRandomEventArtifactPool(state);') &&
+          /export function getRandomEventArtifactPool\(state\)\s*\{[\s\S]{0,220}getKingdomOwnedArtifacts\(state\)[\s\S]{0,160}ARTIFACTS_FULL\[k\]\.rarity !== 'common'/.test(uiSrc))) &&
+      mainSrc.includes('const owned = getKingdomOwnedArtifacts(state);\n        const pool = Object.keys(ARTIFACTS_FULL)') &&
+      /for \(let ri = 0; ri < 2; ri\+\+\) \{\s*const owned = getKingdomOwnedArtifacts\(state\);/.test(mainSrc) &&
+      mainSrc.includes('encounterObj.data.isVault && encounterObj.data.vaultObj') &&
+      /encounterObj\.data\.isVault[\s\S]{0,220}getKingdomOwnedArtifacts\(state\)/.test(mainSrc) &&
+      /const forgeBtn = \$\('btn-forge-relic'\);[\s\S]{0,260}getKingdomOwnedArtifacts\(state\)/.test(uiSrc);
+
+    // Direct stash sell (splices ONLY relicStash, +50% gold, guards stale/bad/negative/NaN, dbl-click lock)
+    const onSellStashSrcP15 = extractPropHandlerP15(mainSrc, 'onSellStashArtifact');
+    const stSell = { mode: 'map', res: { gold: 1000 }, relicStash: ['sword', 'dragon_blade'], hero: { atk: 12, artifacts: ['dragon_scale'] } };
+    const sellFn = new Function('state', 'ts', 'markTownSyncedExplicitly', 'markShadowDirty', 'scheduleAutoSave', `const h = { ${onSellStashSrcP15} }; return h.onSellStashArtifact;`)(
+      stSell, null, () => {}, () => {}, () => {}
+    );
+    const sellBadKey = sellFn(0, 'wrong_key', 450) === false;
+    const sellBadIdx = sellFn(9, 'sword', 450) === false;
+    const sellNegVal = sellFn(0, 'sword', -10) === false;
+    const sellNanVal = sellFn(0, 'sword', NaN) === false;
+    const sellGood = sellFn(0, 'sword', 450) === true &&
+      stSell.res.gold === 1450 && stSell.relicStash.length === 1 && stSell.relicStash[0] === 'dragon_blade' &&
+      stSell.hero.atk === 12 && stSell.hero.artifacts.length === 1;
+    const sellDbl = sellFn(0, 'sword', 450) === false && stSell.res.gold === 1450;
+    const sellStashOk = sellBadKey && sellBadIdx && sellNegVal && sellNanVal && sellGood && sellDbl;
+
+    // UI merchant sell bar renders [行囊]/[Stash] & ⚠拆套/⚠Breaks Set + double-click lock
+    const marketUiOk =
+      uiSrc.includes('data-sell-stash="${si}"') && uiSrc.includes('data-sell-key="${escHtmlUi(ak)}"') &&
+      uiSrc.includes('sell-stash-tag') && uiSrc.includes('is-breaks-set') && uiSrc.includes('sell-break-warn') &&
+      /button\[data-sell-stash\][\s\S]{0,120}btn\.disabled = true;/.test(uiSrc) &&
+      /button\[data-sell-art\][\s\S]{0,120}btn\.disabled = true;/.test(uiSrc);
+
+    // wouldSellingEquippedBreakSet: 2-pc set + 3-pc-pool boundary
+    const brk2 = wouldSellingEquippedBreakSet({ artifacts: ['dragon_blade', 'dragon_scale'] }, 'dragon_blade') === true;
+    const brkDup = wouldSellingEquippedBreakSet({ artifacts: ['dragon_blade', 'dragon_blade', 'dragon_scale'] }, 'dragon_blade') === false;
+    const brk3Pool = new Function('ARTIFACTS_FULL', 'ARTIFACT_SETS', `${wouldSellingEquippedBreakSet.toString().replace(/^export\s+/, '')}\nreturn wouldSellingEquippedBreakSet;`)(
+      { a: { set: 's3' }, b: { set: 's3' }, c: { set: 's3' } },
+      { s3: { need: 2 } }
+    );
+    const brk3Ok =
+      brk3Pool({ artifacts: ['a', 'b', 'c'] }, 'a') === false &&
+      brk3Pool({ artifacts: ['a', 'b'] }, 'a') === true &&
+      brk3Pool({ artifacts: ['a', 'a', 'b'] }, 'a') === false;
+
+    check('p15-4', 'AC #5: kingdom dedup across 6 sources, 100/100 restock pity, safe direct stash sell & 3-piece break boundary',
+      ownedOk && mktDedupOk && mktFallbackOk && pityActiveOk && allyPityOk && edgePoolOk && dedupWiringOk && sellStashOk && marketUiOk && brk2 && brkDup && brk3Ok,
+      JSON.stringify({ ownedOk, mktDedupOk, mktFallbackOk, pityActiveOk, allyPityOk, edgePoolOk, dedupWiringOk, sellStashOk, marketUiOk, brk2, brkDup, brk3Ok }));
+  } finally {
+    i18n.setLang(prevLangP15);
+  }
+
+  // p15-5 (AC #6): 12 i18n keys, localizeRuntimeText (incl. exact main.js toast templates), Phase 15 CSS/WCAG/PRM/responsive/44px/tail/braces
+  {
+    const prevLang15 = i18n.getLang();
+    const p15Keys = [
+      'hero.set.inKingdom', 'hero.set.completes', 'hero.set.pull', 'hero.set.equipOne',
+      'hero.set.equipMany', 'hero.set.activeBadge', 'hero.set.activeBadgeOne', 'hero.set.stashTag',
+      'hero.bagActive', 'hero.stashSetBadge', 'market.sellStashTag', 'market.breaksSet',
+    ];
+    const keyErrs15 = [];
+    for (const k of p15Keys) {
+      i18n.setLang('zh'); const zv = i18n.t(k);
+      i18n.setLang('en'); const ev = i18n.t(k);
+      if (!zv || zv === k || !ev || ev === k) keyErrs15.push(`${k}:missing`);
+      if (CJK_RE.test(ev)) keyErrs15.push(`${k}:cjk`);
+    }
+    i18n.setLang('en');
+    const rtSamples15 = [
+      ['拾取宝物【速度之靴】：每日移动力 +3', ['Boots of Speed', '+3']], // legacy p2-i18n preserved
+      ['★ 拾取【龙鳞宝盾】(攻 8→13 · 防 4→6) · 激活【屠龙尊者套装】(2/2)：全军伤害 +15%，无视部分护甲！', ['Dragonscale Shield', 'ATK 8→13', 'Dragonslayer Set', '(2/2) Active']],
+      ['✦ 拾取【屠龙圣剑】：攻 4→8（屠龙尊者套装 1/2）', ['Dragonslayer Blade', 'ATK 4→8', '1/2']],
+      ['✦ 拾取【速度之靴】：移动 15→18', ['Boots of Speed', 'Move 15→18']],
+      ['🎒 已卸下【龙鳞宝盾】入行囊（【屠龙尊者套装】共鸣已解除）', ['Stored [Dragonscale Shield]', 'resonance lost']],
+      ['🎒 已将【速度之靴】卸下收入王国宝物行囊', ['Stored [Boots of Speed]', 'Stash']],
+      ['★ 已从行囊穿戴【龙鳞宝盾】· 激活【屠龙尊者套装】(2/2)：全军伤害 +15%，无视部分护甲！', ['Equipped [Dragonscale Shield]', 'from Stash', '(2/2) Active']],
+      ['★ 一键凑套达成！激活【屠龙尊者套装】(2/2)：全军伤害 +15%，无视部分护甲！', ['Dragonslayer Set', '(2/2)']],
+      ['★ 一键激活 2 套共鸣：【屠龙尊者套装】【疾风远征套装】！', ['Activated 2 Sets', 'Dragonslayer Set', 'Gale Expedition Set']],
+      ['⇄ 已从 艾琳娜 调来【龙鳞宝盾】 · 激活【屠龙尊者套装】(2/2)：全军伤害 +15% · 艾琳娜解除【屠龙尊者套装】', ['Pulled [Dragonscale Shield]', 'Elena', 'Active', 'lost']],
+      ['出售行囊【攻击之剑】换得金币 +450', ['Sold [Sword of Might]', 'from Stash', '+450 Gold']],
+      ['🔄 皇家商队送来 3 件全新传奇货品！', ['Royal Caravan', '3 fresh']],
+      ['🔥 神器出炉！铁匠宗师为你锻造了【泰坦胸甲】并立即装备！', ['Relic Forged', "Titan's Cuirass"]],
+      ['在宝物商行购得【王者金冠】并立即装备！', ['Purchased & equipped', 'Crown of Kings']],
+    ];
+    const rtBad15 = rtSamples15
+      .map(([s, expects]) => [s, expects, i18n.localizeRuntimeText(s)])
+      .filter(([, expects, out]) => CJK_RE.test(out) || out.includes('Imperial milestone') || !expects.every(tok => out.includes(tok)))
+      .map(([s, , out]) => `${s} => ${out}`);
+    i18n.setLang(prevLang15);
+
+    const p15Idx = css.indexOf('/* ---------- Phase 15:');
+    const p15Css = p15Idx >= 0 ? css.slice(p15Idx) : '';
+    const reqCss15 = [
+      '.hb-set-badge.is-active', '.hb-set-badge.is-partial',
+      '#hero-set-progress-strip', '.hs-set-strip-head', '.hs-set-strip-title', '#btn-equip-resonances',
+      '.hs-piece-chip.is-stash', '.hs-piece-chip.is-ally', '.hs-pull-btn',
+      '#relic-stash-box', '.btn-gold.is-completes-set', '.hs-stash-set-badge',
+      '.sell-stash-tag', '.btn-gold.is-breaks-set', '.sell-break-warn',
+      'body.cb-mode', 'body.perf-low', 'body.perf-low.cb-mode',
+      '@media (max-width: 1400px)', '@media (max-width: 960px)', '@media (max-width: 640px)',
+      '@media (max-height: 460px)', '@media (pointer: coarse)', 'min-height: 44px',
+    ];
+    const missCss15 = reqCss15.filter(s => !p15Css.includes(s));
+    const prm15 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const prm15Ok = ['.hb-set-badge.is-active', '.hb-set-badge.is-partial', '#btn-equip-resonances', '.hs-pull-btn', '.btn-gold.is-completes-set', '.btn-gold.is-breaks-set'].every(s => prm15.includes(s));
+    const touch44Sels15 = ['#btn-equip-resonances', '.hs-pull-btn', '[data-equip-stash]', '[data-unequip-art]', '[data-sell-stash]', '[data-sell-art]'];
+    const land460Block = p15Css.match(/@media \(max-height: 460px\) \{[\s\S]*?\n\}/)?.[0] || '';
+    const touch44Ok15 = touch44Sels15.every(s => land460Block.includes(s)) && land460Block.includes('min-height: 44px;');
+    const noInf15 = !/\binfinite\b/i.test(p15Css);
+    const noContent15 = !/(?<![-\w])content\s*:/.test(p15Css);
+    const noOutlineNone15 = !/outline\s*:\s*none/i.test(p15Css);
+    const over180P15 = [...p15Css.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].filter(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) > 180).map(m => m[0]);
+    const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const wcagPairs15 = [
+      ['hb-act', '#fef08a', '#4a3209'], ['hb-part', '#dbeafe', '#1c2d4a'],
+      ['res-btn-1', '#fefce8', '#4c1d95'], ['res-btn-2', '#fefce8', '#6b21a8'], ['res-btn-hov', '#ffffff', '#7e22ce'],
+      ['chip-stash', '#fef3c7', '#3b2a0d'], ['chip-ally', '#dbeafe', '#142d4c'],
+      ['pull-btn', '#e0f2fe', '#143252'], ['pull-btn-hov', '#ffffff', '#1e4670'],
+      ['comp-btn-1', '#fefce8', '#4c1d95'], ['comp-btn-2', '#fefce8', '#2e1065'], ['comp-badge', '#fef08a', '#581c87'],
+      ['sell-tag', '#fef3c7', '#3b2a0d'], ['brk-btn', '#fee2e2', '#3d1414'], ['brk-warn', '#fef2f2', '#7f1d1d'],
+      ['cb-hb-act', '#0f172a', '#F0E442'], ['cb-hb-part', '#e0f2fe', '#0c3554'],
+      ['cb-res-btn', '#fefce8', '#0c3554'], ['cb-res-hov', '#ffffff', '#0e4a6f'],
+      ['cb-chip-stash', '#fef9c3', '#3a3208'], ['cb-chip-ally', '#e0f2fe', '#0c3554'],
+      ['cb-pull-btn', '#f0f9ff', '#0c3554'], ['cb-comp-btn', '#f0f9ff', '#082f49'], ['cb-comp-badge', '#0f172a', '#F0E442'],
+      ['cb-brk-btn', '#fff7ed', '#431c05'], ['cb-brk-warn', '#fff7ed', '#7a2e00'],
+      ['pl-res-btn', '#fefce8', '#4c1d95'], ['plcb-res-btn', '#fefce8', '#0c3554'], ['plcb-brk-warn', '#fff7ed', '#7a2e00'],
+    ];
+    const wcagBad15 = wcagPairs15.filter(([, fg, bg]) => cr(hexRgb(fg), hexRgb(bg)) < 4.5).map(([n, fg, bg]) => `${n}=${cr(hexRgb(fg), hexRgb(bg)).toFixed(2)}`);
+    let dp15 = 0, min15 = 0, str15 = null, cmt15 = false;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i], nx = css[i + 1];
+      if (cmt15) { if (ch === '*' && nx === '/') { cmt15 = false; i++; } continue; }
+      if (str15) { if (ch === '\\') { i++; continue; } if (ch === str15) str15 = null; continue; }
+      if (ch === '/' && nx === '*') { cmt15 = true; i++; continue; }
+      if (ch === '"' || ch === "'") { str15 = ch; continue; }
+      if (ch === '{') dp15++;
+      else if (ch === '}') { dp15--; if (dp15 < min15) min15 = dp15; }
+    }
+    const css15Ok = p15Css.length > 0 && missCss15.length === 0 && prm15Ok && touch44Ok15 &&
+      noInf15 && noContent15 && noOutlineNone15 && over180P15.length === 0 && wcagBad15.length === 0 && dp15 === 0 && min15 === 0;
+    check('p15-5', 'AC #6: 12 i18n keys, localizeRuntimeText (incl. main.js toasts), Phase 15 CSS/WCAG>=4.5/cb-mode/perf-low/responsive/44px/PRM/braces',
+      keyErrs15.length === 0 && rtBad15.length === 0 && css15Ok,
+      JSON.stringify({ keyErrs15, rtBad15, css15Ok, missCss15, prm15Ok, touch44Ok15, noInf15, noContent15, noOutlineNone15, over180P15, wcagBad15, dp15, min15 }));
+  }
+
+  // p15-6 (AC #1): Save v2 exact 35 keys, 15 frozen paths zero-diff (incl. index.html), README Phase 15 bullet & 9 window.__game exports
+  {
+    const bspSrc15 = extractBraceFnP15(mainSrc, 'buildSavePayload');
+    const stObj15 = {
+      scenario: 'classic', heroClass: 'paladin', day: 1, res: {}, mines: {},
+      hero: { army: [], skills: {}, artifacts: [] }, heroes: [{ army: [], skills: {}, artifacts: [] }], activeHeroIdx: 0,
+      buildings: {}, warMachines: {}, weekEvent: null, obelisksVisited: 0, obeliskTotal: 3,
+      grailFound: false, landmarksVisited: {}, unlockedSpells: [], chronicle: [],
+      discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+      battlesWon: 0, totalKills: 0, barracksUpgraded: false, won: false,
+    };
+    const sv15 = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc15}\nreturn buildSavePayload;`)(
+      { playerHeroes: [], serialize: () => ({}) }, stObj15, () => 'normal', () => []
+    )();
+    const saveKeyCount15 = Object.keys(sv15.state || {}).length;
+    const saveOk15 = sv15.v === 2 && saveKeyCount15 === 35;
+    const frozen15 = [
+      'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js',
+      'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/',
+      'js/minimap.js', 'js/utils.js', 'js/audio_ex.js', 'js/achievements.js', 'index.html',
+    ];
+    const frozenOk15 = runCmd('git', ['diff', '--exit-code', '--', ...frozen15]).status === 0;
+    const rm15 = read('README.md');
+    const readme15Ok = /宝物套装装备/.test(rm15) && /一键凑套/.test(rm15) && /全王国去重/.test(rm15);
+    const gameExp15 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+    const hooks15 = [
+      'rollMarketArtifacts', 'rollMarketArtifactsForState', 'formatArtifactPickupFeedback',
+      'getKingdomOwnedArtifacts', 'getArtifactSetStatus', 'getHeroSetSummary',
+      'findStashResonanceMatches', 'rollRestockArtifacts', 'wouldSellingEquippedBreakSet',
+    ];
+    const missHooks15 = hooks15.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp15));
+    check('p15-6', 'AC #1: save v2 exact 35 keys, frozen zero-diff (incl. index.html & achievements.js), README Phase 15 bullet & 9 window.__game exports',
+      saveOk15 && frozenOk15 && readme15Ok && missHooks15.length === 0,
+      JSON.stringify({ saveOk15, saveKeyCount15, frozenOk15, readme15Ok, missHooks15 }));
+  }
+
+  // p15-w3 (Wave 3 fixes): onSellArtifact val guard, onEquipResonances strict activatedSet (3-pc 1/3->2/3), localizeRuntimeText full templates + 7 secondary gains, [data-unequip-art] no inline padding & CSS Wave 3 fixes
+  {
+    const prevLangW3 = i18n.getLang();
+    // 1) onSellArtifact rejects NaN / 0 / -100 without reverting or crediting gold
+    const onSellArtSrc15 = extractPropHandlerP15(mainSrc, 'onSellArtifact');
+    let revCallsW3 = 0;
+    const stSellW3 = { mode: 'map', res: { gold: 1000 }, hero: { artifacts: ['sword'] } };
+    const sellArtFn = new Function(
+      'state', 'world', 'ts', 'revertArtifact', 'markTownSyncedExplicitly', 'markShadowDirty', 'scheduleAutoSave',
+      `const h = { ${onSellArtSrc15} }; return h.onSellArtifact;`
+    )(stSellW3, { hero: {} }, null, () => { revCallsW3++; return true; }, () => {}, () => {}, () => {});
+    const badSellNan = sellArtFn('sword', NaN) === false;
+    const badSellZero = sellArtFn('sword', 0) === false;
+    const badSellNeg = sellArtFn('sword', -100) === false;
+    const goodSellPos = sellArtFn('sword', 450) === true;
+    const sellArtGuardOk = badSellNan && badSellZero && badSellNeg && goodSellPos &&
+      revCallsW3 === 1 && stSellW3.res.gold === 1450;
+
+    // 2) onEquipResonances strictly uses it.activatedSet (synthetic 3-piece 1/3->2/3 emits equip fallback, NOT 0 Sets / activation)
+    const onEquipResSrcW3 = extractPropHandlerP15(mainSrc, 'onEquipResonances');
+    const synAFW3 = {
+      ...AF15,
+      _t1: { name: '三曜印1', slot: 'helm', rarity: 'rare', set: '_tri3', desc: '+1攻', eff: { atk: 1 } },
+      _t2: { name: '三曜印2', slot: 'armor', rarity: 'rare', set: '_tri3', desc: '+1攻', eff: { atk: 1 } },
+      _t3: { name: '三曜印3', slot: 'boots', rarity: 'rare', set: '_tri3', desc: '+1攻', eff: { atk: 1 } },
+    };
+    const synASW3 = { ...AS15, _tri3: { name: '三曜套装', need: 3, desc: '集齐 3 件：攻击 +5', bonus: { atk: 5 } } };
+    const stResW3 = {
+      res: { gold: 0 },
+      hero: { id: 'h0', name: 'Roland', atk: 4, def: 4, mp: 10, mpMax: 10, artifacts: ['_t1'] },
+      heroes: [],
+      relicStash: ['_t2'],
+    };
+    stResW3.heroes = [stResW3.hero];
+    const logsW3 = { toasts: [], sfx: [], richSfx: [], bursts: 0 };
+    const matchFnW3 = new Function('ARTIFACTS_FULL', 'ARTIFACT_SETS', 'getHeroSetSummary',
+      `${findStashResonanceMatches.toString().replace(/^export\s+/, '')}\nreturn findStashResonanceMatches;`
+    )(synAFW3, synASW3, new Function('ARTIFACTS_FULL', 'ARTIFACT_SETS',
+      `${getHeroSetSummary.toString().replace(/^export\s+/, '')}\nreturn getHeroSetSummary;`
+    )(synAFW3, synASW3));
+    const eqResW3 = new Function(
+      'state', 'world', 'ui', 'ARTIFACTS_FULL', 'ARTIFACT_SETS',
+      'getLang', 'artifactName', 'artifactSetName', 'artifactSetDesc',
+      'findStashResonanceMatches', 'playRichSfx', 'playUiSfx', 'unlockAchievement', 'addChronicle',
+      `${stripSrcP15}\n${applySrcP15}\nconst h = { ${onEquipResSrcW3} }; return h.onEquipResonances;`
+    )(
+      stResW3, { hero: { moveMax: 15, movePoints: 10 }, playerHeroes: [{ moveMax: 15, movePoints: 10 }], spawnHeroBurst: () => logsW3.bursts++ },
+      { toast: (msg, tone) => logsW3.toasts.push({ msg, tone }) },
+      synAFW3, synASW3, () => 'en', (_k, d) => d, (_k, d) => d, (_k, d) => d,
+      matchFnW3, (k) => logsW3.richSfx.push(k), (k) => logsW3.sfx.push(k), () => {}, () => {}
+    );
+    const tW3Res = eqResW3();
+    const resToastW3 = logsW3.toasts[0]?.msg || '';
+    const res3StepOk = tW3Res === true &&
+      stResW3.hero.artifacts.includes('_t2') &&
+      stResW3.hero.atk === 5 && // 4 + 1 (_t2 only; no +5 set bonus yet!)
+      logsW3.richSfx.length === 0 && logsW3.bursts === 0 && logsW3.sfx.includes('equip') &&
+      !resToastW3.includes('0 Set') && !resToastW3.includes('Activated') && resToastW3.includes('Equipped 1');
+
+    // 3) localizeRuntimeText: Wave 3 exact toast families + ally-pull both clauses + 7 secondary gains (0 CJK, no Imperial milestone, no LUCKY!)
+    i18n.setLang('en');
+    const w3RtCases = [
+      ['★ 传奇套装【疾风远征套装】激活！集齐 2 件：全军速度额外 +1，幸运一击 +10%', ['Gale Expedition Set', 'Active', 'Army SPD +1', 'Luck +10%']],
+      ['🎒 已将【速度之靴】卸下收入王国宝物行囊', ['Stored [Boots of Speed]', 'Royal Relic Stash']],
+      ['★ 已从行囊穿戴【疾风指环】· 激活【疾风远征套装】(2/2)：全军速度额外 +1，幸运一击 +10%！', ['Equipped [Ring of Haste]', 'from Stash', 'Gale Expedition Set', '(2/2) Active', 'Luck +10%']],
+      ['✦ 已从王国行囊穿戴【攻击之剑】！', ['Equipped [Sword of Might]', 'Stash']],
+      ['★ 一键凑套达成！激活【疾风远征套装】(2/2)：全军速度额外 +1，幸运一击 +10%！', ['Gale Expedition Set', '(2/2)', 'Luck +10%']],
+      ['★ 一键激活 2 套共鸣：【疾风远征套装】【星界秘法套装】！', ['Activated 2 Sets', 'Gale Expedition Set', 'Astral Arcana Set']],
+      ['⇄ 已从 艾琳娜 调来【龙鳞宝盾】 · 激活【屠龙尊者套装】(2/2)：全军伤害 +15%，无视部分护甲 · 艾琳娜解除【屠龙尊者套装】', ['Pulled [Dragonscale Shield]', 'Elena', 'Active', '15%', 'lost [Dragonslayer Set]']],
+      ['✦ 拾取【屠龙圣剑】：攻 4→7 · 对龙伤害+25%（屠龙尊者套装 1/2）', ['vs Dragons +25%']],
+      ['✦ 拾取【龙鳞宝盾】：防 4→7 · 减伤10%（屠龙尊者套装 1/2）', ['-10% DMG Taken']],
+      ['✦ 拾取【炽天使光环】：防 4→6 · 开战祝福2回合（圣光奇迹套装 1/2）', ['2 rds Bless']],
+      ['✦ 拾取【破晓圣杯】：魔上限 16→21 · 治疗/复活+25%（圣光奇迹套装 1/2）', ['+25% Heal/Revive']],
+      ['✦ 拾取【翡翠精灵长弓】：攻 4→6 · 远程伤害+18%（神射追风套装 1/2）', ['+18% Ranged DMG']],
+      ['✦ 拾取【永恒星羽箭袋】：无限弹药 · 幸运+6%（神射追风套装 1/2）', ['Infinite Ammo', '+6% Luck']],
+      ['★ 传奇套装【圣光奇迹套装】激活！集齐 2 件：全军开战披覆 2 回合【石肤护盾】且士气 +12%', ['Stone Shield', 'Morale +12%']],
+    ];
+    const w3RtBad = w3RtCases
+      .map(([s, expects]) => [s, expects, i18n.localizeRuntimeText(s)])
+      .filter(([, expects, out]) => CJK_RE.test(out) || out.includes('Imperial milestone') || out.includes('LUCKY!') || !expects.every(tok => out.includes(tok)))
+      .map(([s, , out]) => `${s} => ${out}`);
+    i18n.setLang(prevLangW3);
+
+    // 4) ui.js [data-unequip-art] buttons have NO inline padding:
+    const unequipTags = [...uiSrc.matchAll(/<button[^>]*data-unequip-art=[^>]*>/g)].map(m => m[0]);
+    const noInlinePadOk = unequipTags.length >= 2 && unequipTags.every(t => !/padding\s*:/i.test(t));
+
+    // 5) css/style.css Wave 3 fixes + Phase 15 EOF tail audit
+    const p15CssW3 = css.slice(css.indexOf('/* ---------- Phase 15:'));
+    const cbFocusOkW3 =
+      p15CssW3.includes('.scout-set-pill.is-stash') &&
+      p15CssW3.includes('.scout-set-pill.is-ally') &&
+      p15CssW3.includes('body.cb-mode .scout-set-pill.is-stash') &&
+      p15CssW3.includes('body.cb-mode .scout-set-pill.is-ally') &&
+      /body\.cb-mode #modal-box #btn-equip-resonances:focus-visible/.test(p15CssW3) &&
+      /body\.cb-mode #modal-box \.hs-pull-btn:focus-visible/.test(p15CssW3) &&
+      /body\.cb-mode #modal-box \.btn-gold\.is-completes-set:focus-visible/.test(p15CssW3) &&
+      /body\.cb-mode #modal-box \.btn-gold\.is-breaks-set:focus-visible/.test(p15CssW3) &&
+      /body\.cb-mode #modal-box \[data-sell-stash\]:focus-visible/.test(p15CssW3) &&
+      /#F0E442/i.test(p15CssW3) &&
+      /body\.perf-low\.cb-mode #modal-box[\s\S]*?box-shadow:\s*none\s*!important/.test(p15CssW3);
+    const padImpCount = (p15CssW3.match(/padding:\s*6px 10px !important;/g) || []).length;
+    const unequipPadOkW3 = /\[data-unequip-art\]\s*\{[^}]*padding:\s*1px 5px;/.test(p15CssW3) && padImpCount >= 3;
+    const tailOkW3 = !/\binfinite\b/i.test(p15CssW3) && !/(?<![-\w])content\s*:/.test(p15CssW3) && !/outline\s*:\s*none/i.test(p15CssW3) &&
+      [...p15CssW3.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 180);
+
+    check('p15-w3', 'Wave 3: onSellArtifact val guard, onEquipResonances strict activatedSet (3-pc), localizeRuntimeText 14 cases + 7 secondary gains, [data-unequip-art] padding & CSS Wave 3',
+      sellArtGuardOk && res3StepOk && w3RtBad.length === 0 && noInlinePadOk && cbFocusOkW3 && unequipPadOkW3 && tailOkW3,
+      JSON.stringify({ sellArtGuardOk, res3StepOk, resToastW3, w3RtBad, noInlinePadOk, cbFocusOkW3, unequipPadOkW3, padImpCount, tailOkW3 }));
+  }
+}
+
+// ---------- (ad) Phase 16 "事件外交选择" (Astra AC 1-8) ----------
+console.log('\n=== (ad) Phase 16 "事件外交选择" (Astra AC 1-8) ===');
+{
+  const { UNITS: U16 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { ARTIFACTS_FULL: AF16, ARTIFACT_SETS: AS16 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const { KINGDOM_EVENTS: KE16 } = await import(pathToFileURL(path.join(ROOT, 'js/events.js')).href);
+  const { CAMPAIGN_DISPATCHES: CD16 } = await import(pathToFileURL(path.join(ROOT, 'js/campaign.js')).href);
+  const {
+    UI: UI16,
+    getRandomEventArtifactPool,
+    hasPickableEventChoice,
+    getEventChoicePreview,
+    calcDiplomacyPreview,
+    formatChoiceKeyHint,
+  } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+
+  const extractBraceFnP16 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const findEv16 = (id) => KE16.find(e => e.id === id);
+  const findCh16 = (evId, chId) => findEv16(evId)?.choices?.find(c => c.id === chId);
+  const mkState16 = (overrides = {}) => {
+    const hero = {
+      atk: 4, def: 4, mp: 10, mpMax: 16,
+      army: [{ type: 'pikeman', count: 10 }],
+      skills: {}, artifacts: [],
+      ...(overrides.hero || {}),
+    };
+    const res = { gold: 5000, wood: 20, ore: 20, ...(overrides.res || {}) };
+    return {
+      mode: 'map', over: false, day: 4,
+      barracksUpgraded: false, unlockedSpells: [], warMachines: {},
+      garrison: [], relicStash: [], _seenEvents: [],
+      res, hero, heroes: overrides.heroes || [hero],
+      ...Object.fromEntries(Object.entries(overrides).filter(([k]) => !['hero', 'res', 'heroes'].includes(k))),
+    };
+  };
+  const sevenStacksNoArcherNoCrus = () => [
+    { type: 'pikeman', count: 10 },
+    { type: 'pikeman2', count: 5 },
+    { type: 'griffin', count: 4 },
+    { type: 'griffin2', count: 2 },
+    { type: 'swordsman', count: 5 },
+    { type: 'champion', count: 2 },
+    { type: 'angel', count: 1 },
+  ];
+  const allNonCommonArts16 = Object.keys(AF16).filter(k => AF16[k].rarity !== 'common');
+  const prevLangP16 = i18n.getLang();
+  try {
+    // p16-1 (AC #1): 25 events x 50 choices preview parity, dynamic branches, campaign fallback & EN outcome accuracy
+    {
+      const baseSt = mkState16();
+      let totalChoices = 0;
+      const mapBad = [];
+      for (const ev of KE16) {
+        for (const ch of ev.choices || []) {
+          totalChoices++;
+          for (const lg of ['zh', 'en']) {
+            const p = getEventChoicePreview(ev, ch, baseSt, lg);
+            if (!p.mapped || !p.action || !p.gain || !p.cost) mapBad.push(`${ev.id}:${ch.id}:${lg}:empty`);
+            if (/undefined|NaN/.test(`${p.action}|${p.gain}|${p.cost}|${p.disabledReason}`)) mapBad.push(`${ev.id}:${ch.id}:${lg}:undef`);
+            if (lg === 'en' && CJK_RE.test(`${p.action}|${p.gain}|${p.cost}|${p.disabledReason}`)) mapBad.push(`${ev.id}:${ch.id}:en:cjk`);
+          }
+        }
+      }
+      const noFalseMorale =
+        !/士气/.test(getEventChoicePreview(findEv16('dwarf_smith'), findCh16('dwarf_smith', 'forge_weapons'), baseSt, 'zh').gain) &&
+        !/morale/i.test(getEventChoicePreview(findEv16('dwarf_smith'), findCh16('dwarf_smith', 'forge_weapons'), baseSt, 'en').gain) &&
+        !/士气/.test(getEventChoicePreview(findEv16('mercenary_envoy'), findCh16('mercenary_envoy', 'reject_envoy'), baseSt, 'zh').gain) &&
+        !/morale/i.test(getEventChoicePreview(findEv16('mercenary_envoy'), findCh16('mercenary_envoy', 'reject_envoy'), baseSt, 'en').gain);
+
+      // Barracks dynamic parity
+      const upSt = mkState16({ barracksUpgraded: true });
+      const barracksOk =
+        getEventChoicePreview(findEv16('royal_tax'), findCh16('royal_tax', 'levy_troops'), baseSt, 'zh').gain.includes('枪兵 ×12') &&
+        getEventChoicePreview(findEv16('royal_tax'), findCh16('royal_tax', 'levy_troops'), upSt, 'zh').gain.includes('精锐枪兵 ×12') &&
+        getEventChoicePreview(findEv16('royal_tax'), findCh16('royal_tax', 'levy_troops'), baseSt, 'en').gain.includes('12 Pikemen') &&
+        getEventChoicePreview(findEv16('royal_tax'), findCh16('royal_tax', 'levy_troops'), upSt, 'en').gain.includes('12 Halberdiers') &&
+        getEventChoicePreview(findEv16('paladin_pilgrims'), findCh16('paladin_pilgrims', 'enlist_knights'), baseSt, 'en').gain.includes('5 Swordsmen') &&
+        getEventChoicePreview(findEv16('paladin_pilgrims'), findCh16('paladin_pilgrims', 'enlist_knights'), upSt, 'en').gain.includes('4 Crusaders') &&
+        getEventChoicePreview(findEv16('royal_festival'), findCh16('royal_festival', 'festival_levy'), baseSt, 'en').gain.includes('18 Pikemen') &&
+        getEventChoicePreview(findEv16('royal_festival'), findCh16('royal_festival', 'festival_levy'), upSt, 'en').gain.includes('18 Halberdiers');
+
+      // Artifact pool parity (hero + ally + stash dedup, excludes common, read-only)
+      const h0Pool = { artifacts: allNonCommonArts16.slice(0, 3) };
+      const h1Pool = { artifacts: allNonCommonArts16.slice(3, 6) };
+      const emptyPoolSt = mkState16({
+        hero: h0Pool,
+        heroes: [h0Pool, h1Pool],
+        relicStash: allNonCommonArts16.slice(6),
+      });
+      const beforeStashLen = emptyPoolSt.relicStash.length;
+      const poolEmpty = getRandomEventArtifactPool(emptyPoolSt);
+      const poolFull = getRandomEventArtifactPool(baseSt);
+      const poolParityOk =
+        poolEmpty.length === 0 &&
+        emptyPoolSt.relicStash.length === beforeStashLen &&
+        poolFull.length === allNonCommonArts16.length &&
+        poolFull.every(k => AF16[k].rarity !== 'common') &&
+        getEventChoicePreview(findEv16('wandering_merchant'), findCh16('wandering_merchant', 'buy_art'), baseSt, 'en').gain.includes('Random New Artifact') &&
+        getEventChoicePreview(findEv16('wandering_merchant'), findCh16('wandering_merchant', 'buy_art'), emptyPoolSt, 'en').gain.includes('500 XP') &&
+        getEventChoicePreview(findEv16('wandering_merchant'), findCh16('wandering_merchant', 'buy_art'), emptyPoolSt, 'zh').gain.includes('500 经验') &&
+        getEventChoicePreview(findEv16('wandering_merchant'), findCh16('wandering_merchant', 'buy_art'), emptyPoolSt, 'zh').cost.includes('1200') &&
+        getEventChoicePreview(findEv16('dragon_relic_smuggler'), findCh16('dragon_relic_smuggler', 'buy_relic'), baseSt, 'zh').gain.includes('随机未拥有宝物') &&
+        getEventChoicePreview(findEv16('dragon_relic_smuggler'), findCh16('dragon_relic_smuggler', 'buy_relic'), emptyPoolSt, 'en').gain.includes('500 XP') &&
+        getEventChoicePreview(findEv16('dragon_relic_smuggler'), findCh16('dragon_relic_smuggler', 'buy_relic'), emptyPoolSt, 'en').cost.includes('1600');
+
+      // War machine progression parity
+      const wmOk =
+        getEventChoicePreview(findEv16('deserted_armory'), findCh16('deserted_armory', 'salvage_siege_gear'), mkState16({ warMachines: {} }), 'en').gain.includes('Heavy Ballista') &&
+        getEventChoicePreview(findEv16('deserted_armory'), findCh16('deserted_armory', 'salvage_siege_gear'), mkState16({ warMachines: { ballista: true } }), 'en').gain.includes('First Aid Tent') &&
+        getEventChoicePreview(findEv16('deserted_armory'), findCh16('deserted_armory', 'salvage_siege_gear'), mkState16({ warMachines: { ballista: true, tent: true } }), 'en').gain.includes('Ammo Cart') &&
+        getEventChoicePreview(findEv16('deserted_armory'), findCh16('deserted_armory', 'salvage_siege_gear'), mkState16({ warMachines: { ballista: true, tent: true, ammo_cart: true } }), 'en').gain.includes('+1300 Gold, +6 Ore');
+
+      // Spell progression parity (T2 & T3)
+      const spOk =
+        getEventChoicePreview(findEv16('arcane_comet'), findCh16('arcane_comet', 'comet_ritual'), mkState16({ unlockedSpells: [] }), 'en').gain.includes('Frost Ring') &&
+        getEventChoicePreview(findEv16('arcane_comet'), findCh16('arcane_comet', 'comet_ritual'), mkState16({ unlockedSpells: ['frost'] }), 'en').gain.includes('Blind') &&
+        !/Unlock/i.test(getEventChoicePreview(findEv16('arcane_comet'), findCh16('arcane_comet', 'comet_ritual'), mkState16({ unlockedSpells: ['frost', 'blind'] }), 'en').gain) &&
+        getEventChoicePreview(findEv16('arcane_eclipse'), findCh16('arcane_eclipse', 'inscribe_t3_spell'), mkState16({ unlockedSpells: [] }), 'en').gain.includes('Prayer') &&
+        getEventChoicePreview(findEv16('arcane_eclipse'), findCh16('arcane_eclipse', 'inscribe_t3_spell'), mkState16({ unlockedSpells: ['prayer'] }), 'en').gain.includes('Resurrection') &&
+        getEventChoicePreview(findEv16('arcane_eclipse'), findCh16('arcane_eclipse', 'inscribe_t3_spell'), mkState16({ unlockedSpells: ['prayer', 'resurrect'] }), 'en').gain.includes('Inferno') &&
+        getEventChoicePreview(findEv16('arcane_eclipse'), findCh16('arcane_eclipse', 'inscribe_t3_spell'), mkState16({ unlockedSpells: ['prayer', 'resurrect', 'inferno'] }), 'en').gain.includes('Meteor Shower') &&
+        !/Unlock/i.test(getEventChoicePreview(findEv16('arcane_eclipse'), findCh16('arcane_eclipse', 'inscribe_t3_spell'), mkState16({ unlockedSpells: ['prayer', 'resurrect', 'inferno', 'meteor'] }), 'en').gain);
+
+      // Deterministic heirloom parity vs real events.js apply()
+      let appliedHeirloom = null;
+      const heirSt = mkState16({ hero: { artifacts: ['lion_banner'] } });
+      findCh16('fallen_paladin', 'claim_heirloom').apply(heirSt, { grantArtifact: (k) => { appliedHeirloom = k; } });
+      const heirPreviewZh = getEventChoicePreview(findEv16('fallen_paladin'), findCh16('fallen_paladin', 'claim_heirloom'), heirSt, 'zh').gain;
+      const heirAll7 = mkState16({ hero: { artifacts: ['lion_banner', 'clover_luck', 'ring_haste', 'boots', 'book', 'sword', 'shield'] } });
+      let appliedAll7 = null;
+      findCh16('fallen_paladin', 'claim_heirloom').apply(heirAll7, { grantArtifact: (k) => { appliedAll7 = k; } });
+      const heirOk = appliedHeirloom === 'clover_luck' && heirPreviewZh.includes(AF16.clover_luck.name) &&
+        appliedAll7 === 'sword' && getEventChoicePreview(findEv16('fallen_paladin'), findCh16('fallen_paladin', 'claim_heirloom'), heirAll7, 'en').gain.includes('Sword of Might');
+
+      // Coastal shipwreck +2 move today & wandering_paladins garrison note
+      const shipEn = getEventChoicePreview(findEv16('coastal_shipwreck'), findCh16('coastal_shipwreck', 'salvage_charts'), baseSt, 'en').gain;
+      const shipZh = getEventChoicePreview(findEv16('coastal_shipwreck'), findCh16('coastal_shipwreck', 'salvage_charts'), baseSt, 'zh').gain;
+      const shipOk = shipEn.includes('+1 Max Move') && shipEn.includes('+2 Move Today') && shipZh.includes('今日移动 +2');
+      const fullCrusSt = mkState16({ hero: { army: sevenStacksNoArcherNoCrus() } });
+      const garNoteOk =
+        getEventChoicePreview(findEv16('wandering_paladins'), findCh16('wandering_paladins', 'hire_crusaders'), fullCrusSt, 'en').gain.includes('Garrison') &&
+        getEventChoicePreview(findEv16('wandering_paladins'), findCh16('wandering_paladins', 'hire_crusaders'), fullCrusSt, 'zh').gain.includes('入驻守军') &&
+        !getEventChoicePreview(findEv16('wandering_paladins'), findCh16('wandering_paladins', 'hire_crusaders'), baseSt, 'en').gain.includes('Garrison');
+
+      // Campaign dispatch fallback -> mapped === false
+      const dispFallbackOk = CD16.length > 0 && CD16.every(d => d.choices.every(c => getEventChoicePreview(d, c, baseSt, 'en').mapped === false));
+
+      // kingdomEventOutcome EN accuracy
+      i18n.setLang('en');
+      const outCases = [
+        [findEv16('wandering_merchant'), 0, '宝库已满，行商赠予 500 经验作为回礼！', ['+500 XP'], ['Purchased', 'Acquired', 'Artifact']],
+        [findEv16('wandering_merchant'), 0, '向星界行商购得传奇宝物【屠龙圣剑】！', ['Dragonslayer Blade'], []],
+        [findEv16('wandering_merchant'), 0, '向星界行商购得传奇宝物【Dragonslayer Blade】！', ['Dragonslayer Blade'], []],
+        [findEv16('dragon_relic_smuggler'), 0, '藏品已尽数收集，转为领悟 +500 经验！', ['+500 XP'], ['Purchased', 'Acquired', 'Artifact']],
+        [findEv16('dragon_relic_smuggler'), 0, '重金收得失落古神器【泰坦胸甲】！', ["Titan's Cuirass"], []],
+        [findEv16('deserted_armory'), 0, '全军器械已齐备，拆解遗库折现：金币 +1300、矿石 +6！', ['+1300 Gold', '+6 Ore'], []],
+        [findEv16('deserted_armory'), 0, '巧匠修复军械：免费装备【重型攻城弩车】！', ['Heavy Ballista'], []],
+        [findEv16('deserted_armory'), 0, '巧匠修复军械：免费装备【战地急救帐篷】！', ['First Aid Tent'], []],
+        [findEv16('deserted_armory'), 0, '巧匠修复军械：免费装备【军需弹药车】！', ['Ammo Cart'], []],
+        [findEv16('arcane_comet'), 0, '星界仪式圆满！魔力上限 +4，并领悟【寒冰之环】！', ['Frost Ring'], []],
+        [findEv16('arcane_comet'), 0, '星界仪式圆满！魔力上限 +4！', ['Permanent Max MP +4 & full Mana!'], ['unlocked']],
+        [findEv16('arcane_eclipse'), 0, '月蚀汲魔成功：魔力上限 +4，并领悟 3 阶禁咒【神圣复活】！', ['Resurrection'], []],
+        [findEv16('arcane_eclipse'), 0, '月蚀汲魔成功：魔力上限 +4！', ['Permanent Max MP +4 & full Mana!'], ['unlocked']],
+        [findEv16('royal_tax'), 0, '民心归附！免费征召 精锐枪兵 x12！', ['12 Halberdiers'], []],
+        [findEv16('royal_tax'), 0, '民心归附！免费征召 枪兵 x12！', ['12 Pikemen'], []],
+        [findEv16('royal_festival'), 0, '丰收庆典应征入伍：精锐枪兵 x18 加入军团！', ['18 Halberdiers'], []],
+        [findEv16('paladin_pilgrims'), 0, '圣殿骑士团宣誓效忠：十字军 x4 加入军团！', ['4 Crusaders'], []],
+        [findEv16('paladin_pilgrims'), 0, '圣殿骑士团宣誓效忠：剑士 x5 加入军团！', ['5 Swordsmen'], []],
+        [findEv16('coastal_shipwreck'), 1, '破译黄金纪元星象海图：14 格迷雾驱散，当前英雄永久行军上限 +1！', ['+1 permanent Max Move', '+2 Move today!'], []],
+        [findEv16('fallen_paladin'), 0, '承接先烈遗志：免费装备传奇宝物一件！ · 激活【屠龙尊者套装】', ['heirloom', 'Activated [Dragonslayer Set]'], []],
+        [findEv16('elven_fletcher'), 0, '获得精灵神物【永恒星羽箭袋】（神射追风套装部件）！', ['Eternal Starlight Quiver'], []],
+      ];
+      const outBad = outCases.map(([ev, idx, raw, must, mustNot]) => {
+        const out = i18n.kingdomEventOutcome(ev, idx, raw);
+        const ok = !CJK_RE.test(out) && must.every(t => out.includes(t)) && mustNot.every(t => !out.includes(t));
+        return ok ? null : `${ev?.id}:${idx} => ${out}`;
+      }).filter(Boolean);
+
+      check('p16-1', 'AC #1: 25×50 event previews (ZH/EN), dynamic parity, campaign fallback & accurate EN kingdomEventOutcome',
+        KE16.length === 25 && totalChoices === 50 && mapBad.length === 0 && noFalseMorale &&
+        barracksOk && poolParityOk && wmOk && spOk && heirOk && shipOk && garNoteOk && dispFallbackOk && outBad.length === 0,
+        JSON.stringify({ evs: KE16.length, totalChoices, mapBad, noFalseMorale, barracksOk, poolParityOk, wmOk, spOk, heirOk, shipOk, garNoteOk, dispFallbackOk, outBad }));
+    }
+
+    // p16-2 (AC #2): Exact Gold / Wood / Ore deficits + real apply deduction at threshold
+    {
+      const elfEv = findEv16('elf_scouts'), elfCh = findCh16('elf_scouts', 'recruit_elves');
+      const p449Zh = getEventChoicePreview(elfEv, elfCh, mkState16({ res: { gold: 449 } }), 'zh');
+      const p449En = getEventChoicePreview(elfEv, elfCh, mkState16({ res: { gold: 449 } }), 'en');
+      const p300Zh = getEventChoicePreview(elfEv, elfCh, mkState16({ res: { gold: 300 } }), 'zh');
+      const p300En = getEventChoicePreview(elfEv, elfCh, mkState16({ res: { gold: 300 } }), 'en');
+      const st450 = mkState16({ res: { gold: 450 } });
+      const p450En = getEventChoicePreview(elfEv, elfCh, st450, 'en');
+      elfCh.apply(st450, {});
+      const archersAfter = st450.hero.army.find(a => a.type === 'archer')?.count || 0;
+
+      const angelAltar = findCh16('angel_shrine_pilgrim', 'build_wayside_altar');
+      const altarZh = getEventChoicePreview(findEv16('angel_shrine_pilgrim'), angelAltar, mkState16({ res: { wood: 2, ore: 1 } }), 'zh');
+      const altarEn = getEventChoicePreview(findEv16('angel_shrine_pilgrim'), angelAltar, mkState16({ res: { wood: 2, ore: 1 } }), 'en');
+      const grifCh = findCh16('emerald_ranger_pact', 'recruit_royal_griffins');
+      const grifWoodZh = getEventChoicePreview(findEv16('emerald_ranger_pact'), grifCh, mkState16({ res: { wood: 3, ore: 5 } }), 'zh');
+      const grifOreEn = getEventChoicePreview(findEv16('emerald_ranger_pact'), grifCh, mkState16({ res: { wood: 5, ore: 2 } }), 'en');
+
+      i18n.setLang('en');
+      const rtDeficitOk =
+        i18n.localizeRuntimeText('还差1金') === 'Need 1 more Gold' &&
+        i18n.localizeRuntimeText('还差150金 · 军团已满') === 'Need 150 more Gold · Army full' &&
+        i18n.localizeRuntimeText('还差2木材 · 还差3矿石') === 'Need 2 more Wood · Need 3 more Ore';
+
+      const ok2 =
+        !p449Zh.canPick && p449Zh.disabledReason === '还差1金' &&
+        !p449En.canPick && p449En.disabledReason === 'Need 1 more Gold' &&
+        !p300Zh.canPick && p300Zh.disabledReason === '还差150金' &&
+        !p300En.canPick && p300En.disabledReason === 'Need 150 more Gold' &&
+        p450En.canPick && st450.res.gold === 0 && archersAfter === 8 &&
+        !altarZh.canPick && altarZh.disabledReason === '还差2木材 · 还差3矿石' &&
+        !altarEn.canPick && altarEn.disabledReason === 'Need 2 more Wood · Need 3 more Ore' &&
+        !grifWoodZh.canPick && grifWoodZh.disabledReason === '还差2木材' &&
+        !grifOreEn.canPick && grifOreEn.disabledReason === 'Need 3 more Ore' &&
+        rtDeficitOk;
+      check('p16-2', 'AC #2: exact Gold (449/300/450), Wood & Ore deficits + real elf_scouts apply & EN runtime deficit translation',
+        ok2,
+        JSON.stringify({ p449Zh: p449Zh.disabledReason, p449En: p449En.disabledReason, goldAfter: st450.res.gold, archersAfter, altarZh: altarZh.disabledReason, grifWoodZh: grifWoodZh.disabledReason, grifOreEn: grifOreEn.disabledReason, rtDeficitOk }));
+    }
+
+    // p16-3 (AC #3): Full 7-stack merge vs block vs wandering_paladins garrison deposit
+    {
+      const elfEv = findEv16('elf_scouts'), elfCh = findCh16('elf_scouts', 'recruit_elves');
+      const fullMergeArmy = sevenStacksNoArcherNoCrus();
+      fullMergeArmy[6] = { type: 'archer', count: 3 };
+      const stMerge = mkState16({ res: { gold: 450 }, hero: { army: fullMergeArmy } });
+      const pMerge = getEventChoicePreview(elfEv, elfCh, stMerge, 'en');
+      elfCh.apply(stMerge, {});
+      const mergeOk = pMerge.canPick && stMerge.hero.army.length === 7 && stMerge.hero.army[6].count === 11 && stMerge.res.gold === 0;
+
+      const stFullBlock = mkState16({ res: { gold: 500 }, hero: { army: sevenStacksNoArcherNoCrus() } });
+      const pFullZh = getEventChoicePreview(elfEv, elfCh, stFullBlock, 'zh');
+      const pFullEn = getEventChoicePreview(elfEv, elfCh, stFullBlock, 'en');
+      const stFullCombo = mkState16({ res: { gold: 300 }, hero: { army: sevenStacksNoArcherNoCrus() } });
+      const pComboZh = getEventChoicePreview(elfEv, elfCh, stFullCombo, 'zh');
+      const pComboEn = getEventChoicePreview(elfEv, elfCh, stFullCombo, 'en');
+
+      const wpEv = findEv16('wandering_paladins'), wpCh = findCh16('wandering_paladins', 'hire_crusaders');
+      const stGar = mkState16({ res: { gold: 1200 }, hero: { army: sevenStacksNoArcherNoCrus() }, garrison: [] });
+      const pGarZh = getEventChoicePreview(wpEv, wpCh, stGar, 'zh');
+      const pGarEn = getEventChoicePreview(wpEv, wpCh, stGar, 'en');
+      wpCh.apply(stGar, {});
+      const garOk = pGarZh.canPick && pGarZh.gain.includes('入驻守军') && pGarEn.gain.includes('Garrison') &&
+        stGar.res.gold === 100 && stGar.hero.army.length === 7 &&
+        stGar.garrison.length === 1 && stGar.garrison[0].type === 'swordsman2' && stGar.garrison[0].count === 4;
+
+      check('p16-3', 'AC #3: 7-stack full merges matching archer, blocks distinct troop (军团已满/Army full), wandering_paladins deposits garrison',
+        mergeOk && !pFullZh.canPick && pFullZh.disabledReason === '军团已满' && !pFullEn.canPick && pFullEn.disabledReason === 'Army full' &&
+        pComboZh.disabledReason === '还差150金 · 军团已满' && pComboEn.disabledReason === 'Need 150 more Gold · Army full' && garOk,
+        JSON.stringify({ mergeOk, pFullZh: pFullZh.disabledReason, pComboZh: pComboZh.disabledReason, garOk, garrison: stGar.garrison }));
+    }
+
+    // p16-4 (AC #4): All-unpickable events skipped cleanly (real triggerRandomEvent + direct openKingdomEvent guard)
+    {
+      const treSrc = extractBraceFnP16(mainSrc, 'triggerRandomEvent');
+      const runTre = ({ evPool = KE16, dispatches = CD16, st, openReturns = true }) => {
+        const log = { opens: 0, sfx: [], toasts: [], chron: 0, refreshes: 0, saves: 0, skillOffers: 0, guards: [], setOpts: [] };
+        const fn = new Function(
+          'state', 'CAMPAIGN_DISPATCHES', 'KINGDOM_EVENTS', 'hasPickableEventChoice', 'ui', 'armEndTurnKeyGuard',
+          'grantHeroXp', 'world', 'ARTIFACTS_FULL', 'ARTIFACT_SETS', 'applyArtifactEffect',
+          'getRandomEventArtifactPool', 'getLang', 'artifactName', 'artifactSetName', 'playRichSfx',
+          'kingdomEventOutcome', 'kingdomEventInfo', 'addChronicle', 'refreshUI', 'saveGame', 'offerSkillChoices',
+          `${treSrc}\nreturn triggerRandomEvent;`
+        )(
+          st, dispatches, evPool, hasPickableEventChoice,
+          {
+            isModalOpen: () => false,
+            openKingdomEvent: (ev, _s, onPick) => {
+              log.opens++;
+              log.lastEv = ev;
+              log.lastOnPick = onPick;
+              return openReturns;
+            },
+            toast: (msg, tone) => log.toasts.push({ msg, tone }),
+          },
+          (ms) => log.guards.push(ms),
+          () => false,
+          { hero: { x: 0, y: 0, movePoints: 10 }, revealRadius: () => {}, objects: new Map() },
+          AF16, AS16,
+          (_h, _wh, _ak, _fs, opts) => { log.setOpts.push(opts); return true; },
+          getRandomEventArtifactPool, () => i18n.getLang(), (_k, d) => d, (_k, d) => d,
+          (k) => log.sfx.push(k),
+          i18n.kingdomEventOutcome, i18n.kingdomEventInfo,
+          () => log.chron++, () => log.refreshes++, () => log.saves++, () => log.skillOffers++
+        );
+        return { fn, log };
+      };
+
+      const stUnpick = mkState16({ res: { gold: 0, wood: 0, ore: 0 }, hero: { army: sevenStacksNoArcherNoCrus() } });
+      const angEv = findEv16('angel_shrine_pilgrim');
+      const emeEv = findEv16('emerald_ranger_pact');
+      const unpickCheck = !hasPickableEventChoice(angEv, stUnpick) && !hasPickableEventChoice(emeEv, stUnpick);
+
+      const rAng = runTre({ st: stUnpick });
+      const angRes = rAng.fn('angel_shrine_pilgrim');
+      const emeRes = rAng.fn('emerald_ranger_pact');
+      const specSkipOk = angRes === false && emeRes === false &&
+        rAng.log.opens === 0 && rAng.log.sfx.length === 0 &&
+        stUnpick._seenEvents.length === 0 && stUnpick.res.gold === 0 && stUnpick.res.wood === 0 && stUnpick.res.ore === 0;
+
+      // Random triggerRandomEvent filters out unpickable unseen events before writing _seenEvents
+      const stOnlyUnpickUnseen = mkState16({
+        res: { gold: 0, wood: 0, ore: 0 },
+        hero: { army: sevenStacksNoArcherNoCrus() },
+        _seenEvents: KE16.filter(e => !['angel_shrine_pilgrim', 'emerald_ranger_pact'].includes(e.id)).map(e => e.id),
+      });
+      const rRand = runTre({ st: stOnlyUnpickUnseen });
+      const randRes = rRand.fn();
+      const randFilteredOk = randRes === true &&
+        !['angel_shrine_pilgrim', 'emerald_ranger_pact'].includes(rRand.log.lastEv?.id) &&
+        !stOnlyUnpickUnseen._seenEvents.includes('angel_shrine_pilgrim') &&
+        !stOnlyUnpickUnseen._seenEvents.includes('emerald_ranger_pact') &&
+        stOnlyUnpickUnseen._seenEvents.length === KE16.length - 2; // no premature reset!
+
+      // Synthetic all-unpickable pool returns false cleanly
+      const stSyn = mkState16({ res: { gold: 0, wood: 0, ore: 0 }, hero: { army: sevenStacksNoArcherNoCrus() } });
+      const rSyn = runTre({ evPool: [angEv, emeEv], dispatches: [], st: stSyn });
+      const synRes = rSyn.fn();
+      const synOk = synRes === false && rSyn.log.opens === 0 && rSyn.log.sfx.length === 0 && stSyn._seenEvents.length === 0;
+
+      // openKingdomEvent returning false prevents _seenEvents & orphan SFX
+      const stRefused = mkState16();
+      const rRef = runTre({ st: stRefused, openReturns: false });
+      const refOk = rRef.fn('royal_tax') === false && stRefused._seenEvents.length === 0 && rRef.log.sfx.length === 0;
+
+      // Direct ui.openKingdomEvent returns false before openModal
+      const u16 = Object.create(UI16.prototype);
+      let modalOpens = 0;
+      u16.openModal = () => { modalOpens++; };
+      u16.hideTooltip = () => {};
+      const directBlockOk = u16.openKingdomEvent(angEv, stUnpick, () => {}) === false && modalOpens === 0;
+
+      check('p16-4', 'AC #4: unpickable angel/emerald skipped (real triggerRandomEvent + random filter + all-unpickable + direct openKingdomEvent guard)',
+        unpickCheck && specSkipOk && randFilteredOk && synOk && refOk && directBlockOk,
+        JSON.stringify({ unpickCheck, specSkipOk, randFilteredOk, synOk, refOk, directBlockOk, pickedEv: rRand.log.lastEv?.id }));
+    }
+
+    // p16-5 (AC #5 & #6): Diplomacy preview, lean render (no dip-stat-hp), risk pill & real onChoice settlement
+    {
+      const dipObj = {
+        x: 5, y: 5, kind: 'monster',
+        data: { reward: 601, stacks: [{ type: 'archer', count: 8 }, { type: 'wolf', count: 5 }] },
+      };
+      const dpJoinZh = calcDiplomacyPreview(dipObj, true, 'zh');
+      const dpJoinEn = calcDiplomacyPreview(dipObj, true, 'en');
+      const dpFleeEn = calcDiplomacyPreview(dipObj, false, 'en');
+      const dpPrevOk =
+        dpJoinZh.halfGold === 301 && dpJoinEn.halfGold === 301 && dpFleeEn.halfGold === 301 &&
+        dpJoinZh.xpGain === 20 && dpJoinEn.xpGain === 20 &&
+        dpJoinZh.leadCount === 8 && dpJoinZh.stackCount === 2 &&
+        dpJoinEn.subtitle.includes('8') && !dpJoinEn.subtitle.includes('13') &&
+        dpJoinEn.option1.gain.includes('8 Archers') && !dpJoinEn.option1.gain.includes('13') &&
+        !CJK_RE.test(JSON.stringify(dpJoinEn)) && !CJK_RE.test(JSON.stringify(dpFleeEn));
+
+      const dipEls = new Map();
+      const origGetId16 = globalThis.document.getElementById;
+      let lastDipHtml = '';
+      const mkDipUi = () => {
+        const u = Object.create(UI16.prototype);
+        u.els = { modalBox: makeMockEl('modal-box') };
+        u.openModal = (h) => {
+          lastDipHtml = String(h ?? '');
+          dipEls.clear();
+          for (const m of lastDipHtml.matchAll(/<div\b[^>]*id="(dip-[^"]+)"[^>]*>/g)) {
+            dipEls.set(m[1], makeMockEl(m[1]));
+          }
+        };
+        u.closeModal = () => {};
+        u._bindMandatoryChoiceEsc = () => {};
+        return u;
+      };
+      let dipRenderOk = false;
+      try {
+        globalThis.document.getElementById = (id) => dipEls.get(id) || origGetId16(id);
+        const du = mkDipUi();
+        i18n.setLang('zh');
+        du.openDiplomacyOffer(dipObj, true, () => {});
+        const zhJoinOk = !lastDipHtml.includes('dip-stat-hp') && !lastDipHtml.includes('choice-card-orb') &&
+          lastDipHtml.includes('ev-risk-line') && lastDipHtml.includes('可能战损') &&
+          lastDipHtml.includes('1–2 选择') && !/ESC\s*关闭|Esc to close/i.test(lastDipHtml) &&
+          lastDipHtml.includes('8') && !lastDipHtml.includes('13');
+        i18n.setLang('en');
+        du.openDiplomacyOffer(dipObj, true, () => {});
+        const enJoinOk = !lastDipHtml.includes('dip-stat-hp') && !lastDipHtml.includes('choice-card-orb') &&
+          lastDipHtml.includes('ev-risk-line') && lastDipHtml.includes('Casualty risk') &&
+          lastDipHtml.includes('1–2 Choose') && !/ESC\s*关闭|Esc to close/i.test(lastDipHtml) &&
+          !CJK_RE.test(lastDipHtml) && lastDipHtml.includes('8 Archers') && !lastDipHtml.includes('13');
+        du.openDiplomacyOffer(dipObj, false, () => {});
+        const enFleeOk = dipEls.has('dip-flee') && !dipEls.has('dip-join') && lastDipHtml.includes('Let Flee') && !CJK_RE.test(lastDipHtml);
+        dipRenderOk = zhJoinOk && enJoinOk && enFleeOk;
+      } finally {
+        globalThis.document.getElementById = origGetId16;
+      }
+
+      // Extract & run real onEncounter diplomacy onChoice callback
+      const dipStart = mainSrc.indexOf('ui.openDiplomacyOffer(obj, canJoin, choice => {');
+      const dipEnd = mainSrc.indexOf('\n        });\n        return;\n      }\n    }\n    startBattle(obj);', dipStart);
+      const dipCbSrc = dipStart > 0 && dipEnd > dipStart
+        ? mainSrc.slice(dipStart + 'ui.openDiplomacyOffer(obj, canJoin, '.length, dipEnd + 10)
+        : '';
+      const runDipChoice = (choice, lang = 'en') => {
+        const st = mkState16({ res: { gold: 100 }, hero: { army: [{ type: 'pikeman', count: 10 }] } });
+        const log = { battles: 0, removed: 0, refresh: 0, save: 0, toasts: [], chron: [], guards: [] };
+        const fn = new Function(
+          'state', 'obj', 'lead', 'UNITS', 'unitName', 'getLang', 'armEndTurnKeyGuard',
+          'startBattle', 'playRichSfx', 'ui', 'addChronicle', 'world', 'refreshUI', 'saveGame',
+          `let dipSettled = false;\nconst cb = ${dipCbSrc};\nreturn cb;`
+        )(
+          st, dipObj, dipObj.data.stacks[0], U16, (_k, d) => (lang === 'en' ? 'Archer' : d), () => lang,
+          (ms) => log.guards.push(ms),
+          () => log.battles++, () => {}, { toast: (m, t) => log.toasts.push({ m, t }) },
+          (c) => log.chron.push(c), { removeObject: () => log.removed++ },
+          () => log.refresh++, () => log.save++
+        );
+        fn(choice);
+        return { st, log, fn };
+      };
+      const rJoinEn = runDipChoice('join', 'en');
+      const rJoinZh = runDipChoice('join', 'zh');
+      const rFleeEn = runDipChoice('flee', 'en');
+      const rFleeZh = runDipChoice('flee', 'zh');
+      const rFight = runDipChoice('fight', 'en');
+      // Also check main.js battle win XP calculation matches 20 on this exact obj
+      const xpFormulaLine = mainSrc.match(/const xpGain = Math\.round\(encounterObj\.data\.stacks\.reduce[\s\S]*?;/)?.[0] || '';
+      const realWinXp = xpFormulaLine
+        ? new Function('encounterObj', 'UNITS', `${xpFormulaLine}\nreturn xpGain;`)(dipObj, U16)
+        : -1;
+      const dipSettleOk =
+        !!dipCbSrc &&
+        rJoinEn.st.res.gold === 401 && rJoinEn.st.hero.army.find(a => a.type === 'archer')?.count === 8 &&
+        !rJoinEn.st.hero.army.some(a => a.type === 'wolf') && rJoinEn.log.removed === 1 &&
+        rJoinEn.log.refresh === 1 && rJoinEn.log.save === 1 && !CJK_RE.test(rJoinEn.log.chron[0] || '') &&
+        rJoinZh.log.chron[0]?.includes('招安') &&
+        rFleeEn.st.res.gold === 401 && rFleeEn.st.hero.army.length === 1 && rFleeEn.log.removed === 1 &&
+        rFleeEn.log.chron[0]?.includes('Let flee') && !CJK_RE.test(rFleeEn.log.chron[0] || '') &&
+        rFleeZh.log.chron[0]?.includes('放行') &&
+        rFight.log.battles === 1 && rFight.st.res.gold === 100 && rFight.log.removed === 0 &&
+        realWinXp === 20;
+
+      check('p16-5', 'AC #5 & #6: diplomacy reward=601 (half=301, xp=20, lead=8 not 13), lean HTML (no dip-stat-hp), risk pill & real join/flee/fight settlement',
+        dpPrevOk && dipRenderOk && dipSettleOk,
+        JSON.stringify({ dpPrevOk, dipRenderOk, dipSettleOk, realWinXp, joinGold: rJoinEn.st.res.gold, fleeChron: rFleeEn.log.chron[0] }));
+    }
+
+    // p16-6 (AC #7): Single-shot locks, armEndTurnKeyGuard(420), deferred offerSkillChoices, merged set toast, disabled digit lock toast & range ESC toast
+    {
+      // 1) openKingdomEvent single-shot + data-ev-lock-reason + no inline opacity:.45
+      const evNodes = [makeMockEl('ev0'), makeMockEl('ev1')];
+      evNodes[0].dataset.evIdx = '0';
+      evNodes[1].dataset.evIdx = '1';
+      const eu = Object.create(UI16.prototype);
+      let evHtml = '';
+      const escCalls = [];
+      eu.hideTooltip = () => {};
+      eu.els = {
+        modalBox: {
+          ...makeMockEl('modal-box'),
+          querySelectorAll: (sel) => sel === '[data-ev-idx]' ? evNodes : [],
+        },
+      };
+      eu.openModal = (h) => { evHtml = String(h ?? ''); };
+      eu.closeModal = () => {};
+      eu._bindMandatoryChoiceEsc = (sel, max) => escCalls.push({ sel, max });
+      let evPickCount = 0;
+      i18n.setLang('zh');
+      eu.openKingdomEvent(findEv16('elf_scouts'), mkState16({ res: { gold: 300 } }), () => { evPickCount++; });
+      evNodes[0].onclick(); // disabled — must not fire
+      evNodes[1].onclick();
+      evNodes[1].onclick(); // double-click — must not fire twice
+      const evUiLockOk = evPickCount === 1 &&
+        escCalls[0]?.max === 2 &&
+        evHtml.includes('data-ev-lock-reason="还差150金"') &&
+        !/opacity\s*:\s*\.?45|pointer-events\s*:\s*none/i.test(evHtml);
+
+      // 2) openDiplomacyOffer single-shot lock (join, flee, fight)
+      const origGetIdL = globalThis.document.getElementById;
+      let dipLockOk = false;
+      try {
+        const testDipLock = (canJoin, btnId) => {
+          const m = new Map();
+          const u = Object.create(UI16.prototype);
+          u.els = { modalBox: makeMockEl('modal-box') };
+          u.openModal = (h) => {
+            m.clear();
+            for (const x of String(h).matchAll(/id="(dip-[^"]+)"/g)) m.set(x[1], makeMockEl(x[1]));
+          };
+          u.closeModal = () => {};
+          u._bindMandatoryChoiceEsc = () => {};
+          globalThis.document.getElementById = (id) => m.get(id) || origGetIdL(id);
+          let hits = 0;
+          u.openDiplomacyOffer({ data: { reward: 200, stacks: [{ type: 'orc', count: 3 }] } }, canJoin, () => hits++);
+          m.get(btnId).onclick();
+          m.get(btnId).onclick();
+          return hits === 1;
+        };
+        dipLockOk = testDipLock(true, 'dip-join') && testDipLock(false, 'dip-flee') && testDipLock(true, 'dip-fight');
+      } finally {
+        globalThis.document.getElementById = origGetIdL;
+      }
+
+      // 3) _bindMandatoryChoiceEsc uses choice.mustPickRange when maxChoices !== 3
+      const mu = Object.create(UI16.prototype);
+      const mToasts = [];
+      mu.els = { modalBox: { querySelector: () => ({ focus: () => {} }) } };
+      mu.toast = (m, t) => mToasts.push({ m, t });
+      i18n.setLang('en');
+      mu._bindMandatoryChoiceEsc('.skill-card:not(.disabled)', 2);
+      mu._modalOnEsc();
+      const rangeEscOk = mToasts.length === 1 && mToasts[0].m === 'Choose an option first (press 1–2)';
+
+      // 4) Real triggerRandomEvent onPick: single-shot settled lock, armEndTurnKeyGuard(420), deferred offerSkillChoices after saveGame, silentSetToast merged into 1 toast, resource clamp
+      const treSrc6 = extractBraceFnP16(mainSrc, 'triggerRandomEvent');
+      const order6 = [];
+      const st6 = mkState16({
+        res: { gold: 1200, wood: -3, ore: 2.6 },
+        hero: { artifacts: ['dragon_blade'] },
+      });
+      const optsSeen = [];
+      const toasts6 = [];
+      const guards6 = [];
+      let capturedOnPick = null;
+      const tre6 = new Function(
+        'state', 'CAMPAIGN_DISPATCHES', 'KINGDOM_EVENTS', 'hasPickableEventChoice', 'ui', 'armEndTurnKeyGuard',
+        'grantHeroXp', 'world', 'ARTIFACTS_FULL', 'ARTIFACT_SETS', 'applyArtifactEffect',
+        'getRandomEventArtifactPool', 'getLang', 'artifactName', 'artifactSetName', 'playRichSfx',
+        'kingdomEventOutcome', 'kingdomEventInfo', 'addChronicle', 'refreshUI', 'saveGame', 'offerSkillChoices',
+        `${treSrc6}\nreturn triggerRandomEvent;`
+      )(
+        st6, [], [findEv16('wandering_merchant')], hasPickableEventChoice,
+        {
+          isModalOpen: () => false,
+          openKingdomEvent: (_ev, _s, onPick) => { capturedOnPick = onPick; return true; },
+          toast: (msg, tone) => toasts6.push({ msg, tone }),
+        },
+        (ms) => guards6.push(ms),
+        () => { order6.push('grantXp'); return true; }, // triggers level up!
+        { hero: { x: 0, y: 0, movePoints: 10 }, revealRadius: () => {}, objects: new Map() },
+        AF16, AS16,
+        (_h, _wh, _ak, _fs, opts) => { optsSeen.push(opts); return 'dragon'; },
+        () => ['dragon_scale'], // activates Dragonslayer Set
+        () => 'en',
+        (k, d) => k === 'dragon_scale' ? 'Dragonscale Shield' : d,
+        (k, d) => k === 'dragon' ? 'Dragonslayer Set' : d,
+        () => {}, i18n.kingdomEventOutcome, i18n.kingdomEventInfo,
+        () => order6.push('chronicle'),
+        () => order6.push('refreshUI'),
+        () => order6.push('saveGame'),
+        () => order6.push('offerSkillChoices')
+      );
+      tre6('wandering_merchant');
+      capturedOnPick(findCh16('wandering_merchant', 'buy_art'), 0);
+      capturedOnPick(findCh16('wandering_merchant', 'buy_art'), 0); // double call!
+      const treLockSetOk =
+        optsSeen.length === 1 && optsSeen[0]?.silentSetToast === true &&
+        toasts6.length === 1 &&
+        toasts6[0].msg.includes('Dragonscale Shield') &&
+        toasts6[0].msg.includes('Activated [Dragonslayer Set]') &&
+        !CJK_RE.test(toasts6[0].msg) &&
+        guards6[0] === 420 &&
+        st6.res.gold === 0 && st6.res.wood === 0 && st6.res.ore === 3;
+
+      // Deferred offerSkillChoices when empty-pool fallback grants 500 XP
+      const ordXp = [];
+      let xpPickCb = null;
+      const stXp = mkState16({ res: { gold: 1200 } });
+      const treXp = new Function(
+        'state', 'CAMPAIGN_DISPATCHES', 'KINGDOM_EVENTS', 'hasPickableEventChoice', 'ui', 'armEndTurnKeyGuard',
+        'grantHeroXp', 'world', 'ARTIFACTS_FULL', 'ARTIFACT_SETS', 'applyArtifactEffect',
+        'getRandomEventArtifactPool', 'getLang', 'artifactName', 'artifactSetName', 'playRichSfx',
+        'kingdomEventOutcome', 'kingdomEventInfo', 'addChronicle', 'refreshUI', 'saveGame', 'offerSkillChoices',
+        `${treSrc6}\nreturn triggerRandomEvent;`
+      )(
+        stXp, [], [findEv16('wandering_merchant')], hasPickableEventChoice,
+        {
+          isModalOpen: () => false,
+          openKingdomEvent: (_ev, _s, onPick) => { xpPickCb = onPick; return true; },
+          toast: () => {},
+        },
+        () => {}, () => { ordXp.push('grantXp'); return true; },
+        { hero: { x: 0, y: 0, movePoints: 10 }, revealRadius: () => {}, objects: new Map() },
+        AF16, AS16, () => true, () => [], () => 'en', (_k, d) => d, (_k, d) => d,
+        () => {}, i18n.kingdomEventOutcome, i18n.kingdomEventInfo,
+        () => ordXp.push('chronicle'), () => ordXp.push('refreshUI'),
+        () => ordXp.push('saveGame'), () => ordXp.push('offerSkillChoices')
+      );
+      treXp('wandering_merchant');
+      xpPickCb(findCh16('wandering_merchant', 'buy_art'), 0);
+      const deferOrderOk = ordXp.join(',') === 'grantXp,chronicle,refreshUI,saveGame,offerSkillChoices';
+
+      // 5) Disabled event digit key handler in js/main.js
+      const disKeyStart = mainSrc.indexOf('const disEv = n <= 3 ?');
+      const disKeyEnd = disKeyStart > 0 ? mainSrc.indexOf('\n      }\n      const inModalBtn =', disKeyStart) : -1;
+      const disKeySrc = disKeyStart > 0 && disKeyEnd > disKeyStart ? mainSrc.slice(disKeyStart, disKeyEnd) : '';
+      let prevented = 0, clickSfx = 0;
+      const disToasts = [];
+      if (disKeySrc) {
+        new Function('n', 'document', 'e', 'sfx', 'ui', `(() => { ${disKeySrc} })();`)(
+          1,
+          { querySelector: (sel) => sel === '#modal-box .skill-card[data-ev-idx="0"].disabled' ? { dataset: { evLockReason: 'Need 150 more Gold' } } : null },
+          { preventDefault: () => prevented++ },
+          (k) => { if (k === 'click') clickSfx++; },
+          { toast: (m, t) => disToasts.push({ m, t }) }
+        );
+      }
+      const disKeyOk = !!disKeySrc && prevented === 1 && clickSfx === 1 &&
+        disToasts.length === 1 && disToasts[0].m === 'Need 150 more Gold' && disToasts[0].t === 'warn';
+
+      // 6) Diplomacy settled lock + armEndTurnKeyGuard(420)
+      const dipS = mainSrc.indexOf('ui.openDiplomacyOffer(obj, canJoin, choice => {');
+      const dipE = mainSrc.indexOf('\n        });\n        return;\n      }\n    }\n    startBattle(obj);', dipS);
+      const dipCbL = dipS > 0 && dipE > dipS ? mainSrc.slice(dipS + 'ui.openDiplomacyOffer(obj, canJoin, '.length, dipE + 10) : '';
+      let dipCallsL = 0, dipGuardMs = 0;
+      const dipFnL = new Function(
+        'state', 'obj', 'lead', 'UNITS', 'unitName', 'getLang', 'armEndTurnKeyGuard',
+        'startBattle', 'playRichSfx', 'ui', 'addChronicle', 'world', 'refreshUI', 'saveGame',
+        `let dipSettled = false;\nconst cb = ${dipCbL};\nreturn cb;`
+      )(
+        mkState16({ res: { gold: 0 } }), { data: { reward: 200, stacks: [{ type: 'orc', count: 2 }] } },
+        { type: 'orc', count: 2 }, U16, (_k, d) => d, () => 'en',
+        (ms) => { dipGuardMs = ms; }, () => {}, () => {}, { toast: () => {} }, () => {},
+        { removeObject: () => dipCallsL++ }, () => {}, () => {}
+      );
+      dipFnL('flee');
+      dipFnL('flee');
+      const dipSettledOk = dipCallsL === 1 && dipGuardMs === 420;
+
+      check('p16-6', 'AC #7: single-shot locks (UI & main), armEndTurnKeyGuard(420), deferred offerSkillChoices, merged set toast, disabled digit lock toast & range ESC toast',
+        evUiLockOk && dipLockOk && rangeEscOk && treLockSetOk && deferOrderOk && disKeyOk && dipSettledOk,
+        JSON.stringify({ evUiLockOk, dipLockOk, rangeEscOk, treLockSetOk, deferOrderOk, ordXp, disKeyOk, dipSettledOk, toasts6 }));
+    }
+
+    // p16-7 (AC #8): Schedule/thresholds untouched, 14 DICT keys, focus preservation, Phase 16 CSS/WCAG/PRM/tail/braces, save v2 35 keys, 16 frozen 0-diff, 5 window.__game exports & README
+    {
+      const dawnCount = (mainSrc.match(/if\s*\(!SMOKE\s*&&\s*state\.day\s*>=\s*4\s*&&\s*\(state\.day\s*-\s*4\)\s*%\s*5\s*===\s*0\)\s*triggerRandomEvent\(\);/g) || []).length;
+      const dipRulesOk =
+        /const threshold = leadLv >= 2 \? 1\.9 : \(leadLv >= 1 \? 2\.2 : 2\.7\);/.test(mainSrc) &&
+        /const chance = leadLv >= 2 \? 0\.55 : \(leadLv >= 1 \? 0\.42 : 0\.28\);/.test(mainSrc) &&
+        /!SMOKE && !skipDay2RecDiplomacy && obj\.kind === 'monster' && !obj\.data\.boss && !obj\.data\.diplomacyAsked/.test(mainSrc);
+
+      const p16Keys = [
+        'choice.keyHint', 'choice.keyHintOne', 'choice.mustPickRange',
+        'ev.free', 'ev.armyFull', 'ev.needGold', 'ev.needWood', 'ev.needOre', 'ev.unavailable',
+        'dip.recruit', 'dip.flee', 'dip.fight', 'dip.noFight', 'dip.casualtyRisk',
+      ];
+      const keyErrs16 = [];
+      for (const k of p16Keys) {
+        i18n.setLang('zh'); const zv = i18n.t(k);
+        i18n.setLang('en'); const ev = i18n.t(k);
+        if (!zv || zv === k || !ev || ev === k) keyErrs16.push(`${k}:missing`);
+        if (CJK_RE.test(ev)) keyErrs16.push(`${k}:cjk`);
+        if (/ESC\s*关闭|Esc to close/i.test(zv) || /ESC\s*关闭|Esc to close/i.test(ev)) keyErrs16.push(`${k}:esc`);
+      }
+      const hintOk =
+        formatChoiceKeyHint(1, 'en') === '1 Choose · Enter to confirm' &&
+        formatChoiceKeyHint(2, 'en') === '1–2 Choose · ← / → + Enter' &&
+        formatChoiceKeyHint(3, 'zh') === '1–3 选择 · ← / → + 回车' &&
+        !/ESC/i.test(formatChoiceKeyHint(2, 'zh') + formatChoiceKeyHint(2, 'en'));
+
+      i18n.setLang('en');
+      const rt16Cases = [
+        ['请先择定一项（按 1–2）', 'Choose an option first (press 1–2)'],
+        ['招安成功！弓箭手 x8 归顺麾下，另获金币 +301', 'Diplomacy Success! Archer ×8 joined your army (+301 Gold)!'],
+        ['弱敌望风而逃，捡取遗落金币 +301', 'Outmatched foes fled! Collected +301 abandoned Gold'],
+      ];
+      const rt16Ok = rt16Cases.every(([z, e]) => i18n.localizeRuntimeText(z) === e && !CJK_RE.test(i18n.localizeRuntimeText(z))) &&
+        i18n.localizeRuntimeText(' · 激活【屠龙尊者套装】').includes('Activated [Dragonslayer Set]');
+
+      const focusPreserveOk = /act\.dataset\?\.evIdx !== undefined/.test(uiSrc);
+
+      const p16Idx = css.indexOf('/* ---------- Phase 16:');
+      const p16Css = p16Idx >= 0 ? css.slice(p16Idx) : '';
+      const reqCss16 = [
+        '.ev-modal-title', '.ev-story-line', '.ev-choice-grid', '.dip-choice-grid',
+        '.ev-choice-card', '.dip-choice-card', '.ev-action-txt', '.ev-gain-line',
+        '.ev-cost-line.is-cost', '.ev-cost-line.is-free', '.ev-risk-line', '.ev-lock-line',
+        'body.cb-mode', 'body.perf-low', 'body.perf-low.cb-mode',
+        'body.cb-mode #modal-box .ev-choice-card:focus-visible',
+        'body.cb-mode #modal-box .dip-choice-card:focus-visible',
+        '@media (max-width: 640px)', '@media (max-height: 460px)', '@media (pointer: coarse)', 'min-height: 44px',
+      ];
+      const missCss16 = reqCss16.filter(s => !p16Css.includes(s));
+      const prm16 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+      const prm16Ok = prm16.includes('.ev-choice-card') && prm16.includes('.dip-choice-card');
+      const noInf16 = !/\binfinite\b/i.test(p16Css);
+      const noContent16 = !/(?<![-\w])content\s*:/.test(p16Css);
+      const noOutlineNone16 = !/outline\s*:\s*none/i.test(p16Css);
+      const over160P16 = [...p16Css.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].filter(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) > 160).map(m => m[0]);
+      const hexRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+      const lum = (rgb) => { const c = rgb.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+      const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+      const wcagPairs16 = [
+        ['story', '#e2d5b5', '#17120c'], ['title', '#fde8a6', '#241c12'], ['gain', '#bbf7d0', '#241c12'],
+        ['cost', '#fde68a', '#3b2708'], ['free', '#bae6fd', '#0f2a3d'], ['risk', '#fecaca', '#4c1111'],
+        ['lock', '#fde68a', '#3a2008'], ['dis-txt', '#cfc4b0', '#1a1714'], ['dis-gain', '#a8b5ab', '#1a1714'],
+        ['cb-gain', '#e0f2fe', '#102030'], ['cb-risk', '#ffedd5', '#5c2204'], ['cb-lock', '#fff7ed', '#5c2204'],
+        ['cb-dis-txt', '#cbd5e1', '#141c24'], ['cb-dis-gain', '#a6b4c3', '#141c24'],
+      ];
+      const wcagBad16 = wcagPairs16.filter(([, fg, bg]) => cr(hexRgb(fg), hexRgb(bg)) < 4.5).map(([n, fg, bg]) => `${n}=${cr(hexRgb(fg), hexRgb(bg)).toFixed(2)}`);
+      let dp16 = 0, min16 = 0, str16 = null, cmt16 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmt16) { if (ch === '*' && nx === '/') { cmt16 = false; i++; } continue; }
+        if (str16) { if (ch === '\\') { i++; continue; } if (ch === str16) str16 = null; continue; }
+        if (ch === '/' && nx === '*') { cmt16 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { str16 = ch; continue; }
+        if (ch === '{') dp16++;
+        else if (ch === '}') { dp16--; if (dp16 < min16) min16 = dp16; }
+      }
+      const css16Ok = p16Css.length > 0 && missCss16.length === 0 && prm16Ok &&
+        noInf16 && noContent16 && noOutlineNone16 && over160P16.length === 0 && wcagBad16.length === 0 && dp16 === 0 && min16 === 0;
+
+      const bspSrc16 = extractBraceFnP16(mainSrc, 'buildSavePayload');
+      const sv16 = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc16}\nreturn buildSavePayload;`)(
+        { playerHeroes: [], serialize: () => ({}) },
+        {
+          scenario: 'classic', heroClass: 'paladin', day: 1, res: {}, mines: {},
+          hero: { army: [], skills: {}, artifacts: [] }, heroes: [{ army: [], skills: {}, artifacts: [] }], activeHeroIdx: 0,
+          buildings: {}, warMachines: {}, weekEvent: null, obelisksVisited: 0, obeliskTotal: 3,
+          grailFound: false, landmarksVisited: {}, unlockedSpells: [], chronicle: [],
+          discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+          battlesWon: 0, totalKills: 0, barracksUpgraded: false, won: false,
+        },
+        () => 'normal', () => []
+      )();
+      const saveOk16 = sv16.v === 2 && Object.keys(sv16.state || {}).length === 35;
+      const frozen16 = [
+        'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js',
+        'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/',
+        'js/minimap.js', 'js/utils.js', 'js/audio_ex.js', 'js/achievements.js', 'index.html',
+      ];
+      const frozenOk16 = runCmd('git', ['diff', '--exit-code', '--', ...frozen16]).status === 0;
+      const gameExp16 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+      const hooks16 = [
+        'getRandomEventArtifactPool', 'hasPickableEventChoice', 'getEventChoicePreview',
+        'calcDiplomacyPreview', 'formatChoiceKeyHint',
+      ];
+      const missHooks16 = hooks16.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp16));
+      const rm16 = read('README.md');
+      const readme16Ok = /事件外交选择/.test(rm16) && /25 个破晓奇遇/.test(rm16) && /首队可招安/.test(rm16);
+
+      check('p16-7', 'AC #8: dawn schedule/diplomacy thresholds, 14 i18n keys, focus preserve, Phase 16 CSS/WCAG/PRM/tail/braces, save v2 (35), frozen 0-diff, 5 exports & README',
+        dawnCount === 2 && dipRulesOk && keyErrs16.length === 0 && hintOk && rt16Ok && focusPreserveOk &&
+        css16Ok && saveOk16 && frozenOk16 && missHooks16.length === 0 && readme16Ok,
+        JSON.stringify({ dawnCount, dipRulesOk, keyErrs16, hintOk, rt16Ok, focusPreserveOk, css16Ok, missCss16, over160P16, wcagBad16, dp16, min16, saveOk16, frozenOk16, missHooks16, readme16Ok }));
+    }
+
+    // p16-w3 (Wave 3 fixes): wrap-around _seenEvents deferral, EN chronicle/combined-toast localizeRuntimeText, maxChoices=1 ESC toast & cb-mode/perf-low border specificity
+    {
+      // 1) Wrap-around _seenEvents reset deferred until openKingdomEvent !== false
+      const treSrcW3 = extractBraceFnP16(mainSrc, 'triggerRandomEvent');
+      const runWrapW3 = (openReturns) => {
+        const stW = mkState16({ _seenEvents: KE16.map(e => e.id) });
+        const fn = new Function(
+          'state', 'CAMPAIGN_DISPATCHES', 'KINGDOM_EVENTS', 'hasPickableEventChoice', 'ui', 'armEndTurnKeyGuard',
+          'grantHeroXp', 'world', 'ARTIFACTS_FULL', 'ARTIFACT_SETS', 'applyArtifactEffect',
+          'getRandomEventArtifactPool', 'getLang', 'artifactName', 'artifactSetName', 'playRichSfx',
+          'kingdomEventOutcome', 'kingdomEventInfo', 'addChronicle', 'refreshUI', 'saveGame', 'offerSkillChoices',
+          `${treSrcW3}\nreturn triggerRandomEvent;`
+        )(
+          stW, [], KE16, hasPickableEventChoice,
+          { isModalOpen: () => false, openKingdomEvent: () => openReturns, toast: () => {} },
+          () => {}, () => false,
+          { hero: { x: 0, y: 0, movePoints: 10 }, revealRadius: () => {}, objects: new Map() },
+          AF16, AS16, () => true, getRandomEventArtifactPool, () => 'en', (_k, d) => d, (_k, d) => d,
+          () => {}, i18n.kingdomEventOutcome, i18n.kingdomEventInfo, () => {}, () => {}, () => {}, () => {}
+        );
+        const res = fn();
+        return { res, len: stW._seenEvents.length };
+      };
+      const wrapRefused = runWrapW3(false);
+      const wrapAccepted = runWrapW3(true);
+      const wrapDeferOk = wrapRefused.res === false && wrapRefused.len === KE16.length &&
+        wrapAccepted.res === true && wrapAccepted.len === 1;
+
+      // 2) localizeRuntimeText Wave 3 EN cases (chronicle flee/recruit, maxChoices=1, combined event+set toast)
+      i18n.setLang('en');
+      const rtW3Cases = [
+        ['威震敌胆：放行弱敌（+301金）', ['weak foes', '301']],
+        ['威震敌胆：放行弓箭手 x8（+301金）', ['Archer', '8', '301']],
+        ['威震敌胆：招安 弓箭手 x8（+300金）', ['Archer', '8', '300']],
+        ['请先择定一项（按 1）', ['press 1']],
+        ['✦ 向星界行商购得传奇宝物【雄狮勇气旗】！ · 激活【皇室联盟套装】', ["Lion's Courage Banner", 'Activated', 'Royal']],
+      ];
+      const rtW3Bad = rtW3Cases
+        .map(([s, must]) => [s, must, i18n.localizeRuntimeText(s)])
+        .filter(([, must, out]) => !out || CJK_RE.test(out) || /Imperial milestone/i.test(out) || /1[–-]1/.test(out) || !must.every(tok => out.includes(tok)))
+        .map(([s, , out]) => `${s} => ${out}`);
+
+      // 3) _bindMandatoryChoiceEsc maxChoices=1 (EN & ZH, never 1–1)
+      const esc1 = {};
+      for (const lg of ['en', 'zh']) {
+        const u = Object.create(UI16.prototype);
+        const ts = [];
+        u.els = { modalBox: { querySelector: () => ({ focus: () => {} }) } };
+        u.toast = (m) => ts.push(m);
+        i18n.setLang(lg);
+        u._bindMandatoryChoiceEsc('.skill-card:not(.disabled)', 1);
+        u._modalOnEsc();
+        esc1[lg] = ts[0] || '';
+      }
+      const esc1Ok = esc1.en.includes('press 1') && !/1[–-]1/.test(esc1.en) &&
+        esc1.zh.includes('按 1') && !/1[–-]1/.test(esc1.zh);
+
+      // 4) css/style.css Wave 3 specificity / !important rules + tail invariants + full-file braces
+      const p16CssW3 = css.slice(css.indexOf('/* ---------- Phase 16:'));
+      const ruleHas = (sel, re) => {
+        const idx = p16CssW3.indexOf(`${sel} {`);
+        if (idx < 0) return false;
+        const end = p16CssW3.indexOf('}', idx);
+        return end > idx && re.test(p16CssW3.slice(idx, end + 1));
+      };
+      const cssW3SelsOk =
+        ruleHas('body.cb-mode .choice-card.dip-choice-card.is-crimson', /border-color:\s*#D55E00\s*!important/i) &&
+        ruleHas('body.cb-mode .choice-card.dip-choice-card.is-crimson:hover:not(.disabled)', /border-color:\s*#fb923c\s*!important/i) &&
+        ruleHas('body.cb-mode .choice-card.dip-choice-card.is-sky:hover:not(.disabled)', /border-color:\s*#7dd3fc\s*!important/i) &&
+        ruleHas('body.perf-low.cb-mode .choice-card.dip-choice-card.is-gold:hover:not(.disabled)', /border-color:\s*#F0E442\s*!important/i) &&
+        ruleHas('body.perf-low.cb-mode .choice-card.dip-choice-card.is-crimson:hover:not(.disabled)', /border-color:\s*#fb923c\s*!important/i);
+      const tailW3Ok = !/\binfinite\b/i.test(p16CssW3) && !/(?<![-\w])content\s*:/.test(p16CssW3) && !/outline\s*:\s*none/i.test(p16CssW3) &&
+        [...p16CssW3.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 160);
+      let dpW3 = 0, minW3 = 0, strW3 = null, cmtW3 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmtW3) { if (ch === '*' && nx === '/') { cmtW3 = false; i++; } continue; }
+        if (strW3) { if (ch === '\\') { i++; continue; } if (ch === strW3) strW3 = null; continue; }
+        if (ch === '/' && nx === '*') { cmtW3 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { strW3 = ch; continue; }
+        if (ch === '{') dpW3++;
+        else if (ch === '}') { dpW3--; if (dpW3 < minW3) minW3 = dpW3; }
+      }
+      const cssW3Ok = cssW3SelsOk && tailW3Ok && dpW3 === 0 && minW3 === 0;
+
+      check('p16-w3', 'Wave 3: wrap-around _seenEvents deferral, EN chronicle/combined-toast localizeRuntimeText, maxChoices=1 ESC toast & cb-mode/perf-low border specificity',
+        wrapDeferOk && rtW3Bad.length === 0 && esc1Ok && cssW3Ok,
+        JSON.stringify({ wrapDeferOk, wrapRefused, wrapAccepted, rtW3Bad, esc1, esc1Ok, cssW3SelsOk, tailW3Ok, dpW3, minW3 }));
+    }
+  } finally {
+    i18n.setLang(prevLangP16);
+  }
+}
+
+// ---------- (ae) Phase 17 "军队编成与兵种管理简练" (Carbon AC 1-7) ----------
+console.log('\n=== (ae) Phase 17 "军队编成与兵种管理简练" (Carbon AC 1-7) ===');
+{
+  const { UNITS: U17, UPGRADE_BASE: UB17, RECRUITABLE: REC17, RECRUITABLE2: REC2_17 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { HERO_CLASSES: HC17, TAVERN_HEROES: TH17, LANDMARKS: LM17 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const {
+    UI: UI17,
+    evalStackPowerRaw, evalStackPower, evalArmyPower,
+    getHeroCombatSpecialtySet, planSmartArmyOrder,
+    findRemnantStacks, findEvictableWeakStack,
+    planHeroRally, pickTransferCandidateIndex,
+    planSmartReinforce,
+  } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+
+  const extractBraceFnP17 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const extractPropFnP17 = (src, propName) => {
+    const start = src.indexOf(`${propName}: (`);
+    if (start < 0) return '';
+    const arrowIdx = src.indexOf('=> {', start);
+    if (arrowIdx < 0) return '';
+    const open = arrowIdx + 3;
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start + propName.length + 2, i + 1); }
+    }
+    return '';
+  };
+
+  const decodeAttr17 = (v) => String(v || '')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+  const mkBox17 = (id) => {
+    const el = makeMockEl(id);
+    let htmlStr = '';
+    let elList = [];
+    const byId = new Map();
+    const parseAttrs = (attrStr) => {
+      const attrs = {};
+      for (const m of attrStr.matchAll(/([a-zA-Z0-9_:-]+)(?:="([^"]*)")?/g)) {
+        attrs[m[1]] = m[2] === undefined ? '' : decodeAttr17(m[2]);
+      }
+      return attrs;
+    };
+    const parse = (raw) => {
+      htmlStr = String(raw || '');
+      elList = [];
+      byId.clear();
+      const pushNode = (tag, attrRaw, inner) => {
+        const attrs = parseAttrs(attrRaw);
+        const node = makeMockEl(attrs.id || '', { tagName: tag.toUpperCase() });
+        node.textContent = inner.replace(/<[^>]+>/g, '');
+        node.innerHTML = inner;
+        node.disabled = Object.prototype.hasOwnProperty.call(attrs, 'disabled');
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, v);
+          if (k === 'class') for (const c of v.split(/\s+/).filter(Boolean)) node.classList.add(c);
+          if (k.startsWith('data-')) {
+            const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            node.dataset[camel] = v;
+          }
+        }
+        node.matchesTag = tag;
+        elList.push(node);
+        if (attrs.id && !byId.has(attrs.id)) byId.set(attrs.id, node);
+      };
+      for (const m of htmlStr.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)) pushNode('button', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<span\b([^>]*\bid="[^"]+"[^>]*)>([\s\S]*?)<\/span>/gi)) pushNode('span', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<div\b([^>]*\bid="[^"]+"[^>]*)>([\s\S]*?)<\/div>/gi)) pushNode('div', m[1], m[2]);
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get: () => htmlStr,
+      set: (v) => parse(v),
+    });
+    const matchSel = (n, sel) => {
+      const s = sel.trim();
+      if (!s) return false;
+      if (s === 'button') return n.matchesTag === 'button';
+      if (s.startsWith('#')) {
+        const idPart = s.slice(1).split(/[\s[:.]/)[0];
+        if (n.id !== idPart) return false;
+        if (s.includes(':not([disabled])') && n.disabled) return false;
+        return true;
+      }
+      if (/^(?:button)?(?:\[[a-zA-Z0-9_-]+(?:="[^"]*")?\])+$/.test(s)) {
+        if (s.startsWith('button') && n.matchesTag !== 'button') return false;
+        const pairs = [...s.matchAll(/\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/g)];
+        return pairs.every(([, k, v]) => {
+          const av = n.getAttribute(k);
+          return v === undefined ? av !== null : av === v;
+        });
+      }
+      const cm = s.match(/^([a-z]+)?\.([a-zA-Z0-9_-]+)(\[data-tab\])?$/);
+      if (cm) {
+        if (cm[1] && n.matchesTag !== cm[1]) return false;
+        if (!n.classList.contains(cm[2])) return false;
+        if (cm[3] && n.getAttribute('data-tab') === null) return false;
+        return true;
+      }
+      return false;
+    };
+    el.querySelector = (sel) => elList.find(n => sel.split(',').some(p => matchSel(n, p))) || null;
+    el.querySelectorAll = (sel) => {
+      const parts = sel.split(',').map(x => x.trim()).filter(Boolean);
+      return elList.filter(n => parts.some(p => matchSel(n, p)));
+    };
+    el.getButton = (bid) => byId.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+
+  const mkModalUi17 = () => {
+    const box = mkBox17('modal-box');
+    const modalEl = makeMockEl('modal', { classes: ['hidden'] });
+    const toasts = [];
+    const origGetById = globalThis.document.getElementById;
+    const u = Object.create(UI17.prototype);
+    u.els = { modal: modalEl, modalBox: box, toasts: { querySelectorAll: () => [] }, labels: null, floaters: null };
+    u.h = {};
+    u._modalRerender = null;
+    u._isRerenderingModal = false;
+    u._retireConfirmKey = null;
+    u._retireConfirmTimer = null;
+    u._evictConfirmKey = null;
+    u._evictConfirmTimer = null;
+    u.hideTooltip = () => {};
+    u.attachTooltips = () => {};
+    u.renderBattleFormMini = () => '';
+    u.openUnitInspect = () => {};
+    u.isModalOpen = () => !modalEl.classList.contains('hidden');
+    u.toast = (msg, kind = 'info') => { toasts.push({ msg: String(msg), kind }); };
+    u.openModal = (html) => {
+      if (!u._isRerenderingModal) u.clearInlineConfirmTimers();
+      modalEl.classList.remove('hidden');
+      box.innerHTML = String(html || '');
+    };
+    u.closeModal = () => {
+      u.clearInlineConfirmTimers();
+      modalEl.classList.add('hidden');
+      u._modalRerender = null;
+    };
+    const bindDoc = () => {
+      globalThis.document.getElementById = (id) => box.getButton(id) || origGetById(id);
+    };
+    const restore = () => {
+      u.clearInlineConfirmTimers();
+      globalThis.document.getElementById = origGetById;
+    };
+    return { u, box, modalEl, toasts, bindDoc, restore };
+  };
+
+  const openTown17 = (st, { lang = 'zh' } = {}) => {
+    i18n.setLang(lang);
+    const ts = makeMockEl('town-screen', { classes: ['hidden'] });
+    const cs = ['town-header', 'town-bp-panel', 'town-drawer', 'town-dock', 'town-quick-pills'].map(mkBox17);
+    const [townHeader, townBpPanel, townDrawer, townDock, townQuickPills] = cs;
+    const toasts = [];
+    const origGetById = globalThis.document.getElementById;
+    ts.querySelector = (sel) => { for (const c of cs) { const r = c.querySelector(sel); if (r) return r; } return null; };
+    ts.querySelectorAll = (sel) => cs.flatMap(c => c.querySelectorAll(sel));
+    ts.contains = () => false;
+    globalThis.document.getElementById = (id) => {
+      for (const c of cs) { const b = c.getButton(id); if (b) return b; }
+      return origGetById(id);
+    };
+    const u = Object.create(UI17.prototype);
+    u.els = {
+      townScreen: ts, townBpPanel, townDrawer, townDock, townHeader, townQuickPills,
+      townHotkeyStrip: makeMockEl('town-hotkey-strip'), townShowcaseExit: makeMockEl('town-showcase-exit'),
+      townWhisper: makeMockEl('town-whisper'), modal: makeMockEl('modal', { classes: ['hidden'] }),
+      modalBox: mkBox17('modal-box'), toasts: { querySelectorAll: () => [] }, labels: null, floaters: null,
+    };
+    u.hideTooltip = () => {}; u.stopConfetti = () => {}; u.clearStackHoverPreview = () => {};
+    u.hideRegionDiscovery = () => {}; u.hideWeekBanner = () => {}; u.setTownHoverInfo = () => {};
+    u.showTownBuildBanner = () => {}; u.attachTooltips = () => {};
+    u.toast = (msg, kind = 'info') => { toasts.push({ msg: String(msg), kind }); };
+    u.isTownOpen = () => !ts.classList.contains('hidden');
+    u.openCastle(st, () => {}, {
+      castleTheme: 'royal',
+      activeCastleIdx: 0,
+      castles: [{ id: 'capital', name: 'Emerald Royal Capital', theme: 'royal', captured: false }],
+    });
+    const fullHtml = () => cs.map(c => c.getRawHtml()).join('\n');
+    const getBtn = (id) => { for (const c of cs) { const b = c.getButton(id); if (b) return b; } return null; };
+    const clickTab = (tab) => {
+      const btn = cs.flatMap(c => c.querySelectorAll('.tab-btn[data-tab]')).find(b => b.getAttribute('data-tab') === tab);
+      btn?.onclick?.();
+      return !!btn;
+    };
+    const getEnabledPrimaries = () => cs.flatMap(c => c.querySelectorAll('button')).filter(b => b.classList.contains('btn-primary') && !b.disabled);
+    const cleanup = () => { globalThis.document.getElementById = origGetById; };
+    return { ts, townHeader, townDrawer, townDock, townQuickPills, toasts, fullHtml, getBtn, clickTab, getEnabledPrimaries, cleanup };
+  };
+
+  const mkHero17 = (overrides = {}) => ({
+    id: 'h0', name: '罗兰德 · 圣殿骑士', classId: 'paladin', level: 3, xp: 0,
+    atk: 4, def: 4, mp: 12, mpMax: 16, movePoints: 10, moveMax: 15,
+    skills: {}, artifacts: [], formation: 'balanced',
+    army: [{ type: 'pikeman', count: 14 }, { type: 'archer', count: 8 }],
+    ...overrides,
+  });
+
+  const mkState17 = (overrides = {}) => {
+    const hero = mkHero17(overrides.hero || {});
+    return {
+      mode: 'map', scenario: 'classic', heroClass: hero.classId, day: 3,
+      res: { gold: 4000, wood: 20, ore: 20, ...(overrides.res || {}) },
+      mines: { gold: 1, wood: 0, sawmill: 0, ore: 0, ...(overrides.mines || {}) },
+      buildings: { ...(overrides.buildings || {}) },
+      warMachines: {},
+      buildQueue: [],
+      barracksUpgraded: false,
+      garrison: [],
+      relicStash: [],
+      capturedCastles: 0,
+      chronicle: [],
+      battlesWon: 0, totalKills: 0,
+      ...overrides,
+      hero,
+      heroes: overrides.heroes || [hero],
+      activeHeroIdx: overrides.activeHeroIdx || 0,
+    };
+  };
+
+  const prevLangP17 = i18n.getLang();
+  try {
+    // p17-1 (AC #1): v:2 exact 35 keys, 16 frozen paths 0-diff, armyPower untouched, 9 exports, README bullet, CSS hygiene/tail/braces
+    {
+      const bspSrc17 = extractBraceFnP17(mainSrc, 'buildSavePayload');
+      const sv17 = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc17}\nreturn buildSavePayload;`)(
+        { playerHeroes: [], serialize: () => ({}) },
+        {
+          scenario: 'classic', heroClass: 'paladin', day: 1, res: {}, mines: {},
+          hero: { army: [], skills: {}, artifacts: [] }, heroes: [{ army: [], skills: {}, artifacts: [] }], activeHeroIdx: 0,
+          buildings: {}, warMachines: {}, weekEvent: null, obelisksVisited: 0, obeliskTotal: 3,
+          grailFound: false, landmarksVisited: {}, unlockedSpells: [], chronicle: [],
+          discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+          battlesWon: 0, totalKills: 0, barracksUpgraded: false, won: false,
+        },
+        () => 'normal', () => []
+      )();
+      const expectedKeys17 = [
+        'day', 'scenario', 'heroClass', 'campaignChapter', 'mutators', 'res', 'mines', 'buildings',
+        'warMachines', 'hero', 'heroes', 'activeHeroIdx', 'garrison', 'relicStash', 'capturedCastles',
+        'chronicle', 'weekEvent', 'obelisksVisited', 'obeliskTotal', 'grailFound', 'landmarksVisited',
+        'unlockedSpells', 'discoveredRegions', 'battleHistory', 'marketArtifacts', 'marketSold',
+        '_marketRerollDay', '_summonWeek', '_seenEvents', 'battlesWon', 'totalKills',
+        'barracksUpgraded', 'buildQueue', '_day2InvestHandled', 'won',
+      ].sort();
+      const saveOk17 = sv17.v === 2 &&
+        Object.keys(sv17.state || {}).length === 35 &&
+        JSON.stringify(Object.keys(sv17.state).sort()) === JSON.stringify(expectedKeys17);
+      const frozen17 = [
+        'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js',
+        'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/',
+        'js/minimap.js', 'js/utils.js', 'js/audio_ex.js', 'js/achievements.js', 'index.html',
+      ];
+      const frozenOk17 = runCmd('git', ['diff', '--exit-code', '--', ...frozen17]).status === 0;
+      const armyPowerSrc17 = extractBraceFnP17(mainSrc, 'armyPower');
+      const armyPowUntouched17 = armyPowerSrc17.startsWith('function armyPower(stacks = []) {') &&
+        armyPowerSrc17.includes('u.hp * 0.65 + (u.dmg[0] + u.dmg[1]) * 1.9 + u.atk * 2.2 + u.def * 1.6');
+      const gameExp17 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+      const hooks17 = [
+        'evalStackPowerRaw', 'evalStackPower', 'evalArmyPower', 'getHeroCombatSpecialtySet',
+        'planSmartArmyOrder', 'findRemnantStacks', 'findEvictableWeakStack', 'planHeroRally',
+        'pickTransferCandidateIndex',
+      ];
+      const missHooks17 = hooks17.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp17));
+      const rm17 = read('README.md');
+      const readme17Ok = /军队编成与兵种管理简练/.test(rm17) && /一键整编/.test(rm17) && /一键主力集结/.test(rm17) && /残兵/.test(rm17);
+
+      const p17Idx = css.indexOf('/* ---------- Phase 17:');
+      const p17Css = p17Idx >= 0 ? css.slice(p17Idx) : '';
+      const p16Tail17 = css.slice(css.indexOf('/* ---------- Phase 16:'));
+      const reqCss17 = [
+        '#hb-army-summary', '.hb-spec-star', '.hb-up-mark',
+        '.hs-army-head-actions', '#btn-clear-remnants', '.army-manage-row.is-remnant',
+        '.army-manage-info', '.army-manage-actions', '.hs-unit-badge-btn',
+        '.hs-tier-badge.is-mythic', '.hs-tier-badge.is-elite', '.hs-tier-badge.is-base',
+        '.hs-spec-badge', '.army-remnant-badge', '.hs-stack-pwr',
+        'button[data-merge-type]', 'button[data-retire-stack]', '.is-confirm-danger',
+        '#btn-evict-remnants', '.castle-stock-pill.is-evict', '.town-gar-tip',
+        'button[data-merc-evict]', 'button[data-dw-evict]',
+        '.ex-rally-bar', '#btn-ex-rally-a', '#btn-ex-rally-b',
+        'body.cb-mode', 'body.perf-low', 'body.perf-low.cb-mode',
+        '@media (max-width: 640px)', '@media (max-height: 460px)', '@media (pointer: coarse)', 'min-height: 44px',
+      ];
+      const missCss17 = reqCss17.filter(s => !p17Css.includes(s));
+      if (!css.includes('.castle-stock-pill.is-full')) missCss17.push('.castle-stock-pill.is-full');
+      const prm17 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+      const prm17Need = ['#hb-army-summary', '.army-chip.is-specialty', '.army-chip.is-upgradable', '#btn-clear-remnants', 'button[data-retire-stack]', '#btn-evict-remnants', 'button[data-merc-evict]', 'button[data-dw-evict]', '#btn-ex-rally-a', '#btn-ex-rally-b'];
+      const prm17Ok = prm17Need.every(s => prm17.includes(s));
+      const tail17Ok = !/\binfinite\b/i.test(p16Tail17) && !/(?<![-\w])content\s*:/.test(p16Tail17) && !/outline\s*:\s*none/i.test(p16Tail17) &&
+        [...p16Tail17.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 160);
+      let dp17 = 0, min17 = 0, str17 = null, cmt17 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmt17) { if (ch === '*' && nx === '/') { cmt17 = false; i++; } continue; }
+        if (str17) { if (ch === '\\') { i++; continue; } if (ch === str17) str17 = null; continue; }
+        if (ch === '/' && nx === '*') { cmt17 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { str17 = ch; continue; }
+        if (ch === '{') dp17++;
+        else if (ch === '}') { dp17--; if (dp17 < min17) min17 = dp17; }
+      }
+      const css17Ok = p17Css.length > 0 && missCss17.length === 0 && prm17Ok && tail17Ok && dp17 === 0 && min17 === 0;
+
+      check('p17-1', 'AC #1: v:2 exact 35 keys, 16 frozen 0-diff, armyPower untouched, 9 __game exports, README Phase 17 bullet & CSS hygiene/tail/braces',
+        saveOk17 && frozenOk17 && armyPowUntouched17 && missHooks17.length === 0 && readme17Ok && css17Ok,
+        JSON.stringify({ saveOk17, frozenOk17, armyPowUntouched17, missHooks17, readme17Ok, css17Ok, missCss17, prm17Ok, tail17Ok, dp17, min17 }));
+    }
+
+    // p17-2 (AC #2): Unified army power across all UI surfaces & planSmartReinforce().strategicPower === actual delta
+    {
+      const mainAp = new Function('UNITS', `${extractBraceFnP17(mainSrc, 'armyPower')}\nreturn armyPower;`)(U17);
+      const vectors = [
+        [],
+        [{ type: 'pikeman', count: 14 }, { type: 'archer', count: 8 }],
+        [{ type: 'pikeman', count: 1 }, { type: 'archer', count: 1 }, { type: 'wolf', count: 1 }],
+        [{ type: 'griffin2', count: 5 }, { type: 'champion2', count: 2 }, { type: 'archer2', count: 12 }],
+        [{ type: 'angel', count: 2 }, { type: 'dragon', count: 1 }],
+        [{ type: 'bad_unit', count: 9 }, { type: 'pikeman', count: 0 }, { type: 'swordsman', count: 3 }],
+      ];
+      const vecOk = vectors.every(v => evalArmyPower(v) === Math.round(mainAp(v))) &&
+        evalArmyPower(vectors[1]) === 613 &&
+        evalStackPower(vectors[1][0]) === Math.round(evalStackPowerRaw(vectors[1][0])) &&
+        evalStackPower(null) === 0;
+
+      const ally = mkHero17({ id: 'h1', name: '塞德里克 · 狮鹫领主', classId: 'warlord', army: [{ type: 'griffin', count: 4 }] });
+      const stPow = mkState17({
+        res: { gold: 3200, wood: 12, ore: 12 },
+        hero: mkHero17({ army: [{ type: 'pikeman', count: 14 }, { type: 'archer', count: 8 }] }),
+        heroes: [],
+        garrison: [{ type: 'swordsman', count: 3 }],
+      });
+      stPow.heroes = [stPow.hero, ally];
+      const wantHero = evalArmyPower(stPow.hero.army);
+      const wantGar = evalArmyPower(stPow.garrison);
+      const wantAlly = evalArmyPower(ally.army);
+      const wantKingdom = evalArmyPower([...stPow.hero.army, ...ally.army, ...stPow.garrison]);
+
+      i18n.setLang('zh');
+      const hbInfo = makeMockEl('hero-info');
+      const hbArmy = makeMockEl('army-bar');
+      hbArmy.querySelectorAll = () => [];
+      const hbUi = Object.create(UI17.prototype);
+      hbUi.els = { heroInfo: hbInfo, army: hbArmy, mpFill: makeMockEl('mp-fill'), mpText: makeMockEl('mp-text') };
+      hbUi._hudMemo = {}; hbUi._lastHtml = {}; hbUi._setTextIfChanged = () => {};
+      hbUi._setHtmlIfChanged = (_k, el, html) => { if (el) el.innerHTML = html; return true; };
+      hbUi._attachOverworldTip = () => {}; hbUi.hideTooltip = () => {}; hbUi.h = {};
+      hbUi.updateHeroBar(stPow.hero, [], { barracksUpgraded: false });
+      const hbMatch = hbArmy.innerHTML.includes(`id="hb-army-summary"`) && hbArmy.innerHTML.includes(`⚔ ${wantHero} · 2/7`);
+
+      const tw = openTown17(stPow, { lang: 'zh' });
+      let townMatch = false, smartDeltaOk = false;
+      try {
+        const th = tw.fullHtml();
+        townMatch = th.includes(`id="castle-hero-power" class="tal-pow">⚔ ${wantHero}</span>`) &&
+          th.includes(`id="castle-garrison-power" class="tal-pow">⚔ ${wantGar}</span>`);
+        const sp = planSmartReinforce(stPow);
+        const simAfter = stPow.hero.army.map(a => ({ ...a }));
+        for (const it of sp.items) {
+          const ex = simAfter.find(x => x.type === it.type);
+          if (ex) ex.count += it.count; else simAfter.push({ type: it.type, count: it.count });
+        }
+        const wantStrat = evalArmyPower(simAfter) - wantHero;
+        const pBefore = evalArmyPower(stPow.hero.army);
+        tw.getBtn('btn-auto-recruit')?.onclick?.();
+        const pAfter = evalArmyPower(stPow.hero.army);
+        smartDeltaOk = sp.canExecute && sp.strategicPower === wantStrat && (pAfter - pBefore) === sp.strategicPower &&
+          tw.fullHtml().includes(`id="castle-hero-power" class="tal-pow">⚔ ${pAfter}</span>`);
+      } finally { tw.cleanup(); }
+
+      const m = mkModalUi17();
+      let sheetMatch = false, exMatch = false, kwMatch = false;
+      try {
+        m.bindDoc();
+        m.u.openHeroSheet(stPow, () => {}, {});
+        const sheetPwr = evalArmyPower(stPow.hero.army);
+        sheetMatch = m.box.getRawHtml().includes(`id="hero-army-might"`) && m.box.getRawHtml().includes(`<b>${sheetPwr}</b>`);
+        m.u.openHeroExchange(stPow, 1, () => {});
+        const exHtml = m.box.getRawHtml();
+        exMatch = exHtml.includes(`⚔ 战力 ${sheetPwr}`) && exHtml.includes(`⚔ 战力 ${wantAlly}`);
+        const wantKwAfter = evalArmyPower([...stPow.hero.army, ...ally.army, ...stPow.garrison]);
+        m.u.openKingdom(stPow, { mapSeed: 'ISLE-673', objects: new Map(), enemyHeroes: [] }, null, { diff: 'normal' });
+        kwMatch = m.box.getRawHtml().includes(`<b>${wantKwAfter}</b>`) && wantKwAfter !== wantKingdom;
+      } finally { m.restore(); }
+
+      check('p17-2', 'AC #2: evalArmyPower === main.js:armyPower (613 opening), all 5 UI surfaces aligned, strategicPower === real post-click delta',
+        vecOk && hbMatch && townMatch && smartDeltaOk && sheetMatch && exMatch && kwMatch,
+        JSON.stringify({ vecOk, open: evalArmyPower(vectors[1]), hbMatch, townMatch, smartDeltaOk, sheetMatch, exMatch, kwMatch }));
+    }
+
+    // p17-3 (AC #3): Specialty stars, upgradable marks, hero bar conditional border, Hero Sheet tier badges (no t.upgraded) & heroSig
+    {
+      const specErrs = [];
+      for (const [cid, cls] of Object.entries(HC17)) {
+        const got = [...getHeroCombatSpecialtySet({ classId: cid })].sort();
+        const want = [...(cls.unitBonus?.types || [])].filter(tp => U17[tp]).sort();
+        if (JSON.stringify(got) !== JSON.stringify(want)) specErrs.push(`cls:${cid}:${got.join(',')}!=${want.join(',')}`);
+      }
+      if (getHeroCombatSpecialtySet({ classId: 'archmage' }).size !== 0) specErrs.push('archmage-nonempty');
+      for (const th of TH17) {
+        const s = getHeroCombatSpecialtySet(th);
+        const clsTypes = (HC17[th.classId]?.unitBonus?.types || []).filter(tp => U17[tp]);
+        const hasGrif = (Number(th.passive?.griffinDmg) || 0) > 0;
+        const hasRng = (Number(th.passive?.rangedBonus) || 0) > 0;
+        const wantSet = new Set(clsTypes);
+        if (hasGrif) { wantSet.add('griffin'); wantSet.add('griffin2'); }
+        if (hasRng) for (const [k, u] of Object.entries(U17)) if (u.shots > 0) wantSet.add(k);
+        if (JSON.stringify([...s].sort()) !== JSON.stringify([...wantSet].sort())) specErrs.push(`th:${th.id}`);
+      }
+
+      const hbInfo = makeMockEl('hero-info');
+      const hbArmy = makeMockEl('army-bar');
+      hbArmy.querySelectorAll = () => [];
+      const hbUi = Object.create(UI17.prototype);
+      hbUi.els = { heroInfo: hbInfo, army: hbArmy, mpFill: makeMockEl('mp-fill'), mpText: makeMockEl('mp-text') };
+      hbUi._hudMemo = {}; hbUi._lastHtml = {}; hbUi._setTextIfChanged = () => {};
+      hbUi._setHtmlIfChanged = (_k, el, html) => { if (el) el.innerHTML = html; return true; };
+      hbUi._attachOverworldTip = () => {}; hbUi.hideTooltip = () => {}; hbUi.h = {};
+      const testHero = mkHero17({
+        classId: 'paladin',
+        army: [{ type: 'pikeman', count: 10 }, { type: 'archer', count: 5 }, { type: 'griffin', count: 3 }],
+      });
+      // 1-arg p15-2 compatibility call
+      hbUi.updateHeroBar(testHero);
+      const oneArgOk = hbArmy.innerHTML.includes('id="hb-army-summary"') && !hbArmy.innerHTML.includes('hb-up-mark');
+      i18n.setLang('zh');
+      hbUi.updateHeroBar(testHero, [], { barracksUpgraded: true });
+      const zhBar = hbArmy.innerHTML;
+      i18n.setLang('en');
+      hbUi.updateHeroBar(testHero, [], { barracksUpgraded: true });
+      const enBar = hbArmy.innerHTML;
+      const chipTags = zhBar.match(/<div class="chip army-chip[^"]*"[\s\S]*?<\/div>/g) || [];
+      const pikeChip = chipTags[0] || '';
+      const archChip = chipTags[1] || '';
+      const grifChip = chipTags[2] || '';
+      const hbBarOk = oneArgOk && chipTags.length === 3 &&
+        pikeChip.includes('is-specialty') && pikeChip.includes('is-upgradable') &&
+        pikeChip.includes('hb-spec-star') && pikeChip.includes('hb-up-mark') &&
+        !pikeChip.includes('border-color:#3b82f6') &&
+        archChip.includes('is-upgradable') && !archChip.includes('is-specialty') && !archChip.includes('border-color:#3b82f6') &&
+        grifChip.includes('is-upgradable') && !grifChip.includes('border-color:#3b82f6') &&
+        /⚔ 战力 \d+（占 \d+%）/.test(zhBar) && /⚔ Power \d+ \(\d+%\)/.test(enBar) && !CJK_RE.test(enBar);
+      // Plain chip keeps blue fallback border when not specialty & not upgraded
+      hbUi.updateHeroBar(mkHero17({ classId: 'archmage', army: [{ type: 'wolf', count: 4 }] }), [], { barracksUpgraded: false });
+      const plainBorderOk = hbArmy.innerHTML.includes('border-color:#3b82f6');
+
+      const m = mkModalUi17();
+      let tierOk = false;
+      try {
+        m.bindDoc();
+        const stTier = mkState17({
+          barracksUpgraded: true,
+          hero: mkHero17({
+            classId: 'paladin',
+            army: [
+              { type: 'angel', count: 1 },
+              { type: 'pikeman2', count: 10 },
+              { type: 'archer2', count: 6 },
+              { type: 'griffin2', count: 4 },
+              { type: 'swordsman2', count: 3 },
+              { type: 'champion2', count: 2 },
+              { type: 'pikeman', count: 5 },
+            ],
+          }),
+        });
+        i18n.setLang('zh');
+        m.u.openHeroSheet(stTier, () => {}, {});
+        const shZh = m.box.getRawHtml();
+        i18n.setLang('en');
+        m.u.openHeroSheet(stTier, () => {}, {});
+        const shEn = m.box.getRawHtml();
+        tierOk = shZh.includes('hs-tier-badge is-mythic">👑T6</span>') &&
+          ['★T1', '★T2', '★T3', '★T4', '★T5'].every(b => shZh.includes(`hs-tier-badge is-elite">${b}</span>`)) &&
+          shZh.includes('hs-tier-badge is-base">T1</span>') &&
+          shZh.includes('★专长') && shEn.includes('★Spec') && !CJK_RE.test(shEn) &&
+          !/t\.upgraded\b/.test(uiSrc);
+      } finally { m.restore(); }
+
+      const heroSigOk =
+        /const heroSig =[\s\S]{0,420}\(h\?\.artifacts \|\| \[\]\)\.join\(','\)/.test(mainSrc) &&
+        /const heroSig =[\s\S]{0,420}state\.relicStash\?\.length \|\| 0/.test(mainSrc) &&
+        /const heroSig =[\s\S]{0,420}state\.barracksUpgraded \? 1 : 0/.test(mainSrc) &&
+        mainSrc.includes('ui.updateHeroBar(state.hero, state.relicStash, { barracksUpgraded: !!state.barracksUpgraded });');
+
+      check('p17-3', 'AC #3: specialty sets (4 classes + 8 tavern), hero bar stars/up-marks/hover pct/conditional border, tier badges (no t.upgraded) & heroSig',
+        specErrs.length === 0 && hbBarOk && plainBorderOk && tierOk && heroSigOk,
+        JSON.stringify({ specErrs, hbBarOk, plainBorderOk, tierOk, heroSigOk }));
+    }
+
+    // p17-4 (AC #4): planSmartArmyOrder auto-formation (box/vanguard/balanced), shooter slot safety, duplicate merge & real tidy buttons
+    {
+      const boxRes = planSmartArmyOrder([
+        { type: 'archer2', count: 10 }, { type: 'pikeman', count: 5 },
+        { type: 'archer2', count: 5 }, { type: 'griffin', count: 3 },
+      ], { classId: 'ranger' });
+      const boxOk = boxRes.mergedCount === 1 && boxRes.formation === 'box' &&
+        boxRes.army.length === 3 && boxRes.army[0].type === 'archer2' && boxRes.army[0].count === 15 &&
+        boxRes.army[1].type === 'pikeman' && boxRes.army[2].type === 'griffin';
+
+      const vanRes = planSmartArmyOrder([
+        { type: 'archer', count: 2 },
+        { type: 'champion2', count: 3 },
+        { type: 'griffin2', count: 5 },
+        { type: 'swordsman', count: 6 },
+      ], { classId: 'warlord' });
+      const archerIdxVan = vanRes.army.findIndex(a => a.type === 'archer');
+      const vanOk = vanRes.rangedRatio < 0.20 && vanRes.assaultRatio >= 0.45 &&
+        vanRes.formation === 'vanguard' && archerIdxVan >= 3;
+
+      // Paladin specialty (pikeman 1.25x) beats slightly stronger non-specialty wolf in balanced mode
+      const balRes = planSmartArmyOrder([
+        { type: 'wolf', count: 8 }, { type: 'pikeman', count: 9 }, { type: 'archer', count: 2 },
+      ], { classId: 'paladin' });
+      const balOk = balRes.formation === 'balanced' && balRes.army[0].type === 'pikeman';
+
+      const stHs = mkState17({
+        hero: mkHero17({
+          classId: 'ranger',
+          formation: 'vanguard',
+          army: [{ type: 'pikeman', count: 6 }, { type: 'archer', count: 12 }, { type: 'archer', count: 4 }],
+        }),
+      });
+      const m = mkModalUi17();
+      let hsTidyOk = false;
+      try {
+        m.bindDoc();
+        i18n.setLang('zh');
+        m.u.openHeroSheet(stHs, () => {}, {});
+        m.box.getButton('btn-army-tidy')?.onclick?.();
+        hsTidyOk = stHs.hero.formation === 'box' && stHs.hero.army[0].type === 'archer' &&
+          stHs.hero.army[0].count === 16 && m.toasts.length === 1 &&
+          m.toasts[0].msg.includes('✦ 一键整编：已合并同系并匹配【') && m.toasts[0].msg.includes(String(evalArmyPower(stHs.hero.army)));
+      } finally { m.restore(); }
+
+      const stCas = mkState17({
+        hero: mkHero17({
+          classId: 'warlord',
+          formation: 'box',
+          army: [{ type: 'archer', count: 1 }, { type: 'champion2', count: 4 }, { type: 'griffin2', count: 4 }, { type: 'swordsman', count: 4 }],
+        }),
+      });
+      const tw = openTown17(stCas, { lang: 'en' });
+      let casTidyOk = false;
+      try {
+        tw.getBtn('btn-castle-army-tidy')?.onclick?.();
+        casTidyOk = stCas.hero.formation === 'vanguard' &&
+          stCas.hero.army.findIndex(a => a.type === 'archer') >= 3 &&
+          tw.toasts.length === 1 && tw.toasts[0].msg.includes('✦ Smart Sort:') && !CJK_RE.test(tw.toasts[0].msg);
+      } finally { tw.cleanup(); }
+
+      check('p17-4', 'AC #4: planSmartArmyOrder (box shooters-first, vanguard slot 4+, balanced specialty, merge) & real #btn-army-tidy / #btn-castle-army-tidy toasts',
+        boxOk && vanOk && balOk && hsTidyOk && casTidyOk,
+        JSON.stringify({ boxOk, vanOk, archerIdxVan, balOk, hsTidyOk, casTidyOk }));
+    }
+
+    // p17-5 (AC #5): Remnant detection, Hero Sheet merge/garrison/inline-dismiss, castle auto-evict, summon_guard overflow, merc/dwelling eviction
+    {
+      const singleRem = findRemnantStacks([{ type: 'pikeman', count: 1 }]);
+      const remList = findRemnantStacks([
+        { type: 'angel', count: 1 },
+        { type: 'champion2', count: 5 },
+        { type: 'pikeman2', count: 10 },
+        { type: 'pikeman', count: 2 }, // obsolete when barracksUpgraded
+        { type: 'archer', count: 1 },  // tiny <6%
+        { type: 'wolf', count: 2 },    // fodder (<10% at 6+ stacks)
+      ], { barracksUpgraded: true });
+      const remReasons = Object.fromEntries(remList.map(r => [r.type, r.reason]));
+      const remOk = singleRem.length === 0 &&
+        !remList.some(r => r.type === 'angel' || r.type === 'champion2') &&
+        remReasons.pikeman === 'obsolete' && remReasons.archer === 'tiny';
+      const evNullSmall = findEvictableWeakStack([{ type: 'pikeman', count: 1 }], { type: 'angel', count: 1 });
+      const evNullMatch = findEvictableWeakStack(Array.from({ length: 7 }, (_, i) => ({ type: i === 0 ? 'angel' : 'pikeman', count: 1 })), { type: 'angel', count: 1 });
+      const evOk = evNullSmall === null && evNullMatch === null;
+
+      // Hero Sheet: merge + stables garrison + #btn-clear-remnants + no-stables 2-click inline dismiss + openModal timer clear
+      const m = mkModalUi17();
+      let hsRemOk = false, dismissOk = false, timerClearOk = false;
+      try {
+        m.bindDoc();
+        const stG = mkState17({
+          buildings: { stables_town: true },
+          garrison: [{ type: 'archer', count: 3 }],
+          hero: mkHero17({
+            army: [
+              { type: 'champion2', count: 4 },
+              { type: 'pikeman', count: 5 },
+              { type: 'pikeman', count: 4 },
+              { type: 'archer', count: 1 },
+              { type: 'wolf', count: 1 },
+            ],
+          }),
+        });
+        i18n.setLang('zh');
+        m.u.openHeroSheet(stG, () => {}, {});
+        m.box.querySelector('[data-merge-type="pikeman"]')?.onclick?.();
+        const mergedOk = stG.hero.army.filter(a => a.type === 'pikeman').length === 1 &&
+          stG.hero.army.find(a => a.type === 'pikeman').count === 9;
+        // Click retire on last stack (wolf) -> 0g garrison
+        const wolfIdx = stG.hero.army.findIndex(a => a.type === 'wolf');
+        m.box.querySelector(`[data-retire-stack="${wolfIdx}"]`)?.onclick?.();
+        const gar1Ok = !stG.hero.army.some(a => a.type === 'wolf') &&
+          stG.garrison.find(g => g.type === 'wolf')?.count === 1 && stG.res.gold === 4000;
+        // #btn-clear-remnants sends archer to garrison & merges into existing count 3 -> 4
+        m.box.getButton('btn-clear-remnants')?.onclick?.();
+        hsRemOk = mergedOk && gar1Ok && stG.hero.army.length >= 1 &&
+          !stG.hero.army.some(a => a.type === 'archer') &&
+          stG.garrison.find(g => g.type === 'archer')?.count === 4;
+
+        // Without stables: 2-click inline confirm dismiss & last-stack protection
+        const stD = mkState17({
+          buildings: {},
+          hero: mkHero17({ army: [{ type: 'champion2', count: 3 }, { type: 'wolf', count: 1 }] }),
+        });
+        i18n.setLang('en');
+        m.u.openHeroSheet(stD, () => {}, {});
+        m.box.querySelector('[data-retire-stack="1"]')?.onclick?.();
+        const armed = stD.hero.army.length === 2 &&
+          m.box.getRawHtml().includes('is-confirm-danger') && m.box.getRawHtml().includes('Confirm?');
+        m.box.querySelector('[data-retire-stack="1"]')?.onclick?.();
+        const dismissed = stD.hero.army.length === 1 && !m.box.getRawHtml().includes('data-retire-stack=');
+        dismissOk = armed && dismissed;
+
+        // openModal clears pending inline confirm timer
+        const stT = mkState17({
+          buildings: {},
+          hero: mkHero17({ army: [{ type: 'champion2', count: 3 }, { type: 'wolf', count: 1 }] }),
+        });
+        m.u.openHeroSheet(stT, () => {}, {});
+        m.box.querySelector('[data-retire-stack="1"]')?.onclick?.();
+        const hadKey = !!m.u._retireConfirmKey;
+        m.u.openModal('<div>other</div>');
+        timerClearOk = hadKey && !m.u._retireConfirmKey && !m.u._retireConfirmTimer;
+      } finally { m.restore(); }
+
+      // Castle: #btn-evict-remnants + 7/7 single-card auto-evict + 7/7 #btn-recruit-all auto-evict
+      const stEv = mkState17({
+        buildings: { stables_town: true },
+        hero: mkHero17({
+          army: [
+            { type: 'champion2', count: 5 },
+            { type: 'swordsman', count: 8 },
+            { type: 'griffin', count: 8 },
+            { type: 'archer', count: 10 },
+            { type: 'pikeman', count: 15 },
+            { type: 'ghost', count: 4 },
+            { type: 'wolf', count: 1 },
+          ],
+        }),
+      });
+      const twEv = openTown17(stEv, { lang: 'zh' });
+      let casEvictRemOk = false, casSingleEvictOk = false, casAllEvictOk = false;
+      try {
+        twEv.getBtn('btn-evict-remnants')?.onclick?.();
+        casEvictRemOk = !stEv.hero.army.some(a => a.type === 'wolf') &&
+          stEv.garrison.some(g => g.type === 'wolf' && g.count === 1) && stEv.hero.army.length === 6;
+      } finally { twEv.cleanup(); }
+
+      const stS7 = mkState17({
+        res: { gold: 5000, wood: 20, ore: 20 },
+        buildings: { grail_shrine: true },
+        hero: mkHero17({
+          army: [
+            { type: 'champion2', count: 5 },
+            { type: 'swordsman', count: 8 },
+            { type: 'griffin', count: 8 },
+            { type: 'archer', count: 10 },
+            { type: 'pikeman', count: 15 },
+            { type: 'ghost', count: 4 },
+            { type: 'wolf', count: 1 },
+          ],
+        }),
+      });
+      const twS7 = openTown17(stS7, { lang: 'zh' });
+      try {
+        const angelBtn = twS7.townDrawer.querySelector('button[data-type="angel"][data-n="1"]');
+        angelBtn?.onclick?.();
+        casSingleEvictOk = !!angelBtn && stS7.hero.army.some(a => a.type === 'angel') &&
+          !stS7.hero.army.some(a => a.type === 'wolf') &&
+          stS7.garrison.some(g => g.type === 'wolf' && g.count === 1) &&
+          twS7.toasts.some(t => t.msg.includes('已转城防驻军'));
+      } finally { twS7.cleanup(); }
+
+      const stAll7 = mkState17({
+        res: { gold: 5000, wood: 20, ore: 20 },
+        buildings: { grail_shrine: true },
+        hero: mkHero17({
+          army: [
+            { type: 'champion2', count: 5 },
+            { type: 'swordsman', count: 8 },
+            { type: 'griffin', count: 8 },
+            { type: 'archer', count: 10 },
+            { type: 'pikeman', count: 15 },
+            { type: 'ghost', count: 4 },
+            { type: 'wolf', count: 1 },
+          ],
+        }),
+      });
+      const twAll7 = openTown17(stAll7, { lang: 'zh' });
+      try {
+        twAll7.getBtn('btn-recruit-all')?.onclick?.();
+        casAllEvictOk = stAll7.hero.army.some(a => a.type === 'angel') &&
+          !stAll7.hero.army.some(a => a.type === 'wolf') &&
+          stAll7.garrison.some(g => g.type === 'wolf' && g.count === 1) &&
+          twAll7.toasts.some(t => t.msg.includes('已转城防驻军'));
+      } finally { twAll7.cleanup(); }
+
+      // Real extracted castAdventureSpell('summon_guard')
+      const casSrc17 = extractBraceFnP17(mainSrc, 'castAdventureSpell');
+      const runSummon = (army, garrisonInit, lang = 'zh') => {
+        const stSm = {
+          mode: 'map', day: 2, _summonWeek: 0, barracksUpgraded: false,
+          garrison: garrisonInit,
+          unlockedSpells: ['summon_guard'],
+          buildings: {},
+          hero: { id: 'h0', name: '罗兰德', mp: 20, mpMax: 20, army: army.map(a => ({ ...a })) },
+        };
+        const log = { toasts: [], floaters: [] };
+        const fn = new Function(
+          'state', 'ADVENTURE_SPELLS', 'UNITS', 'getLang', 'advSpellName', 'unitName', 'playRichSfx', 'worldFloater', 'ui',
+          'addChronicle', 'unlockAchievement', 'addCareerStat', 'refreshUI', 'saveGame', 'world', 'sfx', 'syncDimensionDoorBar', 'minimap',
+          `${casSrc17}\nreturn castAdventureSpell;`
+        )(
+          stSm, { summon_guard: { name: '圣殿召唤', cost: 6, tier: 1, weekly: true } }, U17,
+          () => lang, (_k, d) => d, (k, d) => (lang === 'en' ? (U17[k]?.nameEn || k) : d),
+          () => {}, (msg) => log.floaters.push(msg), { toast: (msg, t) => log.toasts.push({ msg, t }) },
+          () => {}, () => {}, () => {}, () => {}, () => {}, { hero: { movePoints: 10 }, built: true }, () => {}, () => {}, null
+        );
+        const ok = fn('summon_guard');
+        return { ok, stSm, log };
+      };
+      const fullNoMatch = [
+        { type: 'angel', count: 1 }, { type: 'champion2', count: 2 }, { type: 'swordsman', count: 3 },
+        { type: 'griffin', count: 4 }, { type: 'archer', count: 5 }, { type: 'wolf', count: 2 }, { type: 'orc', count: 2 },
+      ];
+      const smGar = runSummon(fullNoMatch, undefined, 'zh');
+      const smGarMerge = runSummon(fullNoMatch, [{ type: 'pikeman', count: 3 }], 'en');
+      const smArmyMerge = runSummon([...fullNoMatch.slice(0, 6), { type: 'pikeman', count: 2 }], [], 'zh');
+      const summonOk =
+        smGar.ok === true && smGar.stSm.hero.mp === 14 && smGar.stSm._summonWeek === 1 &&
+        smGar.stSm.garrison.find(g => g.type === 'pikeman')?.count === 8 &&
+        smGar.log.toasts[0]?.msg.includes('已增援至城堡驻军') &&
+        smGarMerge.stSm.garrison.find(g => g.type === 'pikeman')?.count === 11 &&
+        !CJK_RE.test(smGarMerge.log.toasts[0]?.msg || '') &&
+        smArmyMerge.stSm.hero.army.find(a => a.type === 'pikeman')?.count === 10 &&
+        smArmyMerge.stSm.garrison.length === 0;
+
+      // openMercenaryCamp & openDwelling 7/7 evict (stables instant vs no-stables 2-click inline + live recheck + <=1 btn-primary)
+      const mm = mkModalUi17();
+      let mercStablesOk = false, mercConfirmOk = false, dwConfirmOk = false, dwLiveGuardOk = false, dwPrimaryOk = false;
+      try {
+        mm.bindDoc();
+        const mk7Full = () => [
+          { type: 'champion2', count: 5 }, { type: 'swordsman', count: 8 }, { type: 'griffin', count: 8 },
+          { type: 'archer', count: 10 }, { type: 'pikeman', count: 15 }, { type: 'swordsman2', count: 2 }, { type: 'wolf', count: 1 },
+        ];
+        // Mercenary camp with stables (instant lossless deposit; MERCENARY_POOL has wolf/orc/ghost)
+        const stMcS = mkState17({ res: { gold: 5000, wood: 10, ore: 10 }, buildings: { stables_town: true }, hero: mkHero17({ army: mk7Full() }) });
+        const mcObjS = { data: { stock: { ghost: 4 } } };
+        i18n.setLang('zh');
+        mm.u.openMercenaryCamp(mcObjS, stMcS, () => {});
+        mm.box.querySelector('[data-merc-evict="ghost"]')?.onclick?.();
+        mercStablesOk = stMcS.hero.army.some(a => a.type === 'ghost') &&
+          stMcS.garrison.some(g => g.type === 'wolf' && g.count === 1);
+
+        // Mercenary camp without stables (2-click inline confirm)
+        const stMcN = mkState17({ res: { gold: 5000, wood: 10, ore: 10 }, buildings: {}, hero: mkHero17({ army: mk7Full() }) });
+        const mcObjN = { data: { stock: { ghost: 4 } } };
+        mm.u.openMercenaryCamp(mcObjN, stMcN, () => {});
+        mm.box.querySelector('[data-merc-evict="ghost"]')?.onclick?.();
+        const mcArmed = !stMcN.hero.army.some(a => a.type === 'ghost') && mm.box.getRawHtml().includes('确认替换?');
+        mm.box.querySelector('[data-merc-evict="ghost"]')?.onclick?.();
+        mercConfirmOk = mcArmed && stMcN.hero.army.some(a => a.type === 'ghost') &&
+          !stMcN.hero.army.some(a => a.type === 'wolf') && stMcN.garrison.length === 0;
+
+        // Dwelling without stables: ensure hero army does NOT already contain dwRecruit type
+        const dwKey = 'dwelling_griffin';
+        const dwRecruit = LM17[dwKey].recruit;
+        const mk7NoDw = () => mk7Full().map(a => a.type === dwRecruit ? { type: 'orc', count: 5 } : a);
+        const dwObj = { data: { landmark: dwKey, stock: 2 } };
+        const stDw = mkState17({ res: { gold: 5000, wood: 20, ore: 20 }, buildings: {}, hero: mkHero17({ army: mk7NoDw() }) });
+        mm.u.openDwelling(dwObj, stDw, () => {});
+        dwPrimaryOk = mm.box.querySelectorAll('button').filter(b => b.classList.contains('btn-primary') && !b.disabled).length <= 1;
+        mm.box.querySelector('[data-dw-evict]')?.onclick?.();
+        const dwArmed = mm.box.getRawHtml().includes('is-confirm-danger') && dwObj.data.stock === 2;
+        mm.box.querySelector('[data-dw-evict]')?.onclick?.();
+        dwConfirmOk = dwArmed && dwObj.data.stock === 0 && !stDw.hero.army.some(a => a.type === 'wolf') &&
+          stDw.hero.army.some(a => a.type === dwRecruit);
+
+        const dwObjG = { data: { landmark: dwKey, stock: 2 } };
+        const stDwG = mkState17({ res: { gold: 5000, wood: 20, ore: 20 }, buildings: {}, hero: mkHero17({ army: mk7NoDw() }) });
+        mm.u.openDwelling(dwObjG, stDwG, () => {});
+        mm.box.querySelector('[data-dw-evict]')?.onclick?.();
+        const dwGArmed = mm.box.getRawHtml().includes('is-confirm-danger');
+        stDwG.res.gold = 0; // drain gold before 2nd click
+        mm.box.querySelector('[data-dw-evict]')?.onclick?.();
+        dwLiveGuardOk = dwGArmed && dwObjG.data.stock === 2 && stDwG.hero.army.some(a => a.type === 'wolf');
+      } finally { mm.restore(); }
+
+      check('p17-5', 'AC #5: remnants, merge/garrison/inline-dismiss, timer clear, castle auto-evict, summon_guard overflow & merc/dwelling eviction',
+        remOk && evOk && hsRemOk && dismissOk && timerClearOk && casEvictRemOk && casSingleEvictOk && casAllEvictOk && summonOk &&
+        mercStablesOk && mercConfirmOk && dwConfirmOk && dwLiveGuardOk && dwPrimaryOk,
+        JSON.stringify({ remOk, evOk, hsRemOk, dismissOk, timerClearOk, casEvictRemOk, casSingleEvictOk, casAllEvictOk, summonOk, mercStablesOk, mercConfirmOk, dwConfirmOk, dwLiveGuardOk, dwPrimaryOk }));
+    }
+
+    // p17-6 (AC #6): planHeroRally strict conservation, #btn-ex-rally-a/b, pickTransferCandidateIndex & onTransferArmy
+    {
+      const hA = mkHero17({
+        id: 'h0', name: '罗兰德 · 圣殿骑士', classId: 'paladin',
+        army: [
+          { type: 'pikeman', count: 10 }, { type: 'archer', count: 8 },
+          { type: 'griffin', count: 5 }, { type: 'swordsman', count: 4 }, { type: 'wolf', count: 2 },
+        ],
+      });
+      const hB = mkHero17({
+        id: 'h1', name: '塞德里克 · 狮鹫领主', classId: 'warlord',
+        army: [
+          { type: 'angel', count: 1 }, { type: 'champion2', count: 3 },
+          { type: 'dragon', count: 1 }, { type: 'archer2', count: 6 },
+          { type: 'pikeman', count: 5 }, { type: 'orc', count: 2 },
+        ],
+      });
+      const sumByType = (arr) => arr.reduce((m, a) => { m[a.type] = (m[a.type] || 0) + a.count; return m; }, {});
+      const beforeTot = sumByType([...hA.army, ...hB.army]);
+      const rPlan = planHeroRally(hA, hB);
+      const afterTot = sumByType([...rPlan.mainArmy, ...rPlan.subArmy]);
+      const conserved = Object.keys(beforeTot).every(k => beforeTot[k] === afterTot[k]) &&
+        Object.keys(afterTot).every(k => beforeTot[k] === afterTot[k]);
+      const rSingle1 = planHeroRally({ army: [{ type: 'pikeman', count: 1 }] }, { army: [] });
+      const rSingle5 = planHeroRally({ army: [{ type: 'pikeman', count: 3 }] }, { army: [{ type: 'pikeman', count: 2 }] });
+      const rallyPureOk = rPlan.ok && conserved && rPlan.mainArmy.length === 7 && rPlan.subArmy.length === 3 &&
+        rSingle1.ok === false && rSingle5.ok === true && rSingle5.mainArmy[0].count === 4 && rSingle5.subArmy[0].count === 1;
+
+      const m = mkModalUi17();
+      let exRallyOk = false;
+      try {
+        m.bindDoc();
+        const stEx = mkState17({ hero: structuredClone(hA), heroes: [] });
+        stEx.heroes = [stEx.hero, structuredClone(hB)];
+        let changes = 0;
+        i18n.setLang('zh');
+        m.u.openHeroExchange(stEx, 1, () => { changes++; });
+        const p0 = evalArmyPower(stEx.hero.army);
+        m.box.getButton('btn-ex-rally-a')?.onclick?.();
+        const p1 = evalArmyPower(stEx.hero.army);
+        const btnAOk = changes === 1 && stEx.hero.army.length === 7 && stEx.heroes[1].army.length >= 1 &&
+          m.toasts.some(t => t.msg.includes(`${p0}→${p1}`));
+        m.box.getButton('btn-ex-rally-b')?.onclick?.();
+        exRallyOk = btnAOk && changes === 2 && stEx.heroes[1].army.length === 7 && stEx.hero.army.length >= 1;
+      } finally { m.restore(); }
+
+      // pickTransferCandidateIndex & real extracted onTransferArmy
+      const srcPick = [{ type: 'champion2', count: 4 }, { type: 'archer', count: 10 }, { type: 'wolf', count: 1 }];
+      const pickWeak = pickTransferCandidateIndex(srcPick, [{ type: 'pikeman', count: 5 }], { barracksUpgraded: false });
+      const fullTgt = Array.from({ length: 7 }, (_, i) => ({ type: ['angel', 'champion2', 'dragon', 'swordsman2', 'griffin2', 'archer2', 'pikeman2'][i], count: 1 }));
+      const pickNone = pickTransferCandidateIndex([{ type: 'wolf', count: 1 }, { type: 'orc', count: 2 }], fullTgt);
+      const pickMatch = pickTransferCandidateIndex([{ type: 'wolf', count: 1 }, { type: 'pikeman2', count: 3 }], fullTgt);
+      const pickOne = pickTransferCandidateIndex([{ type: 'wolf', count: 1 }], []);
+      const pickPureOk = pickWeak === 2 && pickNone === -1 && pickMatch === 1 && pickOne === -1;
+
+      const trSrc = extractPropFnP17(mainSrc, 'onTransferArmy');
+      const runTr = (srcArmy, tgtArmy, targetId, stackIdx) => {
+        const stTr = {
+          barracksUpgraded: false,
+          hero: { id: 'h0', name: '罗兰德', army: srcArmy.map(a => ({ ...a })) },
+          heroes: [],
+        };
+        const tgt = { id: 'h1', name: '塞德里克 · 狮鹫领主', army: tgtArmy.map(a => ({ ...a })) };
+        stTr.heroes = [stTr.hero, tgt];
+        const log = { toasts: [] };
+        const fn = new Function(
+          'getLang', 'state', 'ui', 'pickTransferCandidateIndex', 'sfx', 'unitName', 'UNITS', 'heroShortName',
+          `return (${trSrc});`
+        )(() => 'zh', stTr, { toast: (m, t) => log.toasts.push({ m, t }) }, pickTransferCandidateIndex, () => {}, (_k, d) => d, U17, (h) => h.name);
+        const ok = stackIdx === undefined ? fn(targetId) : fn(targetId, stackIdx);
+        return { ok, stTr, tgt, log };
+      };
+      const trDef = runTr(srcPick, [{ type: 'pikeman', count: 5 }], 'h1', undefined);
+      const trExp = runTr(srcPick, [{ type: 'pikeman', count: 5 }], 'h1', 1);
+      const trFullBlk = runTr([{ type: 'wolf', count: 1 }, { type: 'pikeman2', count: 3 }], fullTgt, 'h1', 0);
+      const trMerge = runTr([{ type: 'champion2', count: 4 }, { type: 'pikeman2', count: 3 }], fullTgt, 'h1', 1);
+      const trNaN = runTr(srcPick, [{ type: 'pikeman', count: 5 }], 'h1', NaN);
+      const trOneBlk = runTr([{ type: 'wolf', count: 1 }], [], 'h1', 0);
+      const trOk = !!trSrc &&
+        trDef.ok === true && !trDef.stTr.hero.army.some(a => a.type === 'wolf') && trDef.tgt.army.some(a => a.type === 'wolf') &&
+        trExp.ok === true && !trExp.stTr.hero.army.some(a => a.type === 'archer') && trExp.tgt.army.some(a => a.type === 'archer') &&
+        trFullBlk.ok === false && trFullBlk.stTr.hero.army.length === 2 &&
+        trMerge.ok === true && trMerge.tgt.army.find(a => a.type === 'pikeman2')?.count === 4 &&
+        trNaN.ok === true && !trNaN.stTr.hero.army.some(a => a.type === 'wolf') &&
+        trOneBlk.ok === false && trOneBlk.stTr.hero.army.length === 1;
+
+      check('p17-6', 'AC #6: planHeroRally troop conservation, #btn-ex-rally-a/b, pickTransferCandidateIndex & onTransferArmy explicit/fallback/guards',
+        rallyPureOk && exRallyOk && pickPureOk && trOk,
+        JSON.stringify({ rallyPureOk, conserved, exRallyOk, pickPureOk, trOk }));
+    }
+
+    // p17-7 (AC #7): 34 i18n keys, 14 localizeRuntimeText patterns, ZH↔EN hot-switch 0 CJK, slim rows, 1-line tip, <=1 primary & static overflow CSS
+    {
+      const p17Keys = [
+        'army.smartTidyToast', 'hero.btn.tidyTip', 'army.specBadge', 'army.remnantBadge',
+        'army.btn.merge', 'army.btn.mergeTip', 'army.btn.garrison', 'army.btn.garrisonTip',
+        'army.btn.dismiss', 'army.btn.dismissTip', 'army.btn.confirmDismiss',
+        'army.btn.clearRemnants', 'army.btn.clearRemnantsTip',
+        'army.btn.transferPick', 'army.btn.transferOnlyOne', 'army.btn.transferFull',
+        'army.btn.evictHire', 'army.btn.evictHireGarrisonTip', 'army.btn.evictHireDismissTip', 'army.btn.confirmReplace',
+        'army.btn.rallyTo', 'army.btn.rallyTip',
+        'army.toast.merged', 'army.toast.garrisonedStack', 'army.toast.dismissedStack',
+        'army.toast.sentRemnants', 'army.toast.replaceHire', 'army.toast.rallyDone',
+        'castle.stockEvict', 'castle.stockEvictTip',
+        'castle.btn.evictRemnants', 'castle.btn.evictRemnantsTip',
+        'castle.toast.evictedRemnants', 'castle.toast.evictRecruit',
+      ];
+      const keyBad = [];
+      for (const k of p17Keys) {
+        i18n.setLang('zh'); const zv = i18n.t(k);
+        i18n.setLang('en'); const ev = i18n.t(k);
+        if (!zv || zv === k || !ev || ev === k) keyBad.push(`${k}:missing`);
+        if (CJK_RE.test(ev)) keyBad.push(`${k}:cjk`);
+        const zp = [...zv.matchAll(/\{[a-zA-Z0-9_]+\}/g)].map(m => m[0]).sort().join(',');
+        const ep = [...ev.matchAll(/\{[a-zA-Z0-9_]+\}/g)].map(m => m[0]).sort().join(',');
+        if (zp !== ep) keyBad.push(`${k}:ph(${zp}!=${ep})`);
+      }
+
+      i18n.setLang('en');
+      const rt17Cases = [
+        '✦ 驻军 +枪兵×8',
+        '施放【圣殿召唤】：精锐枪兵×8 已增援至城堡驻军！',
+        '已将 恶狼x1 调遣给 塞德里克',
+        '军团已合并同系兵种并按阶位战力整编完成',
+        '✦ 一键整编：已合并同系并匹配【铁壁护弓阵】（战力 613）',
+        '⚔ 招募 圣殿天使×1（残兵【恶狼×1】已转城防驻军）',
+        '⚔ 一键满募完成：圣殿天使+1 · 骑士+2（残兵【恶狼×1 · 兽人×2】已转城防驻军）',
+        '🏰 已将 2 队残兵转入城防驻军',
+        '🐎 已驿寄 2 队残兵至城堡驻军',
+        '🐎 已将【恶狼×1】无损寄驻至城堡驻军',
+        '已遣散【恶狼×1】',
+        '已合并同名兵种【枪兵】（共 15 名）',
+        '⇄ 招募 黑龙×1（已遣散【恶狼×1】）',
+        '⚔ 主力已集结至【罗兰德】（战力 613→1980）',
+      ];
+      const rtBad = rt17Cases.map(z => [z, i18n.localizeRuntimeText(z)]).filter(([z, e]) => !e || e === z || CJK_RE.test(e));
+
+      const m = mkModalUi17();
+      let hotEnOk = false, slimRowOk = false, noSecModalOk = false;
+      try {
+        m.bindDoc();
+        const stUi = mkState17({
+          hero: mkHero17({ army: [{ type: 'champion2', count: 3 }, { type: 'archer', count: 8 }, { type: 'wolf', count: 1 }] }),
+          heroes: [],
+          garrison: [{ type: 'pikeman', count: 4 }],
+        });
+        stUi.heroes = [stUi.hero, mkHero17({ id: 'h1', name: '塞德里克 · 狮鹫领主', classId: 'warlord', army: [{ type: 'griffin', count: 4 }] })];
+        i18n.setLang('zh');
+        m.u.openHeroSheet(stUi, () => {}, {});
+        const hsZh = m.box.getRawHtml();
+        i18n.setLang('en');
+        m.u.openHeroSheet(stUi, () => {}, {});
+        const hsEn = m.box.getRawHtml();
+        const infoDivs = [...hsEn.matchAll(/<div class="army-manage-info">([\s\S]*?)<\/div>/g)].map(x => x[1].replace(/<button[\s\S]*?<\/button>/g, '').replace(/<[^>]+>/g, ' '));
+        slimRowOk = infoDivs.length === 3 && infoDivs.every(t => !/\b(ATK|DEF|DMG|SPD)\b/.test(t));
+        // Confirm dismiss uses inline button, never opens a second modal
+        let openCalls = 0;
+        const origOpen = m.u.openModal;
+        m.u.openModal = (h) => { if (!m.u._isRerenderingModal) openCalls++; origOpen(h); };
+        m.box.querySelector('[data-retire-stack="2"]')?.onclick?.();
+        noSecModalOk = openCalls === 0;
+        m.u.openModal = origOpen;
+
+        m.u.openHeroExchange(stUi, 1, () => {});
+        const exEn = m.box.getRawHtml();
+        m.u.openKingdom(stUi, { mapSeed: 'ISLE-673', objects: new Map(), enemyHeroes: [] }, null, { diff: 'normal' });
+        const kwEn = m.box.getRawHtml();
+        hotEnOk = !CJK_RE.test(hsEn) && !CJK_RE.test(exEn) && !CJK_RE.test(kwEn) && hsZh.includes('总战力');
+      } finally { m.restore(); }
+
+      const twUi = openTown17(mkState17({
+        hero: mkHero17({ army: [{ type: 'champion2', count: 3 }, { type: 'wolf', count: 1 }] }),
+        garrison: [{ type: 'pikeman', count: 4 }],
+      }), { lang: 'en' });
+      let townEnOk = false, garTip1Line = false, primOk = true, townCjkSample = '';
+      try {
+        const html0 = twUi.fullHtml().replace(/<!--[\s\S]*?-->/g, '');
+        const cjkM = html0.match(/[\u4e00-\u9fff]+/g);
+        townEnOk = !cjkM;
+        townCjkSample = cjkM ? cjkM.slice(0, 6).join(',') : '';
+        if (twUi.clickTab('garrison')) {
+          const garTips = twUi.fullHtml().match(/class="town-gar-tip"/g) || [];
+          garTip1Line = garTips.length === 1;
+        }
+        for (const tab of ['recruit', 'build', 'garrison', 'market']) {
+          if (twUi.clickTab(tab) && twUi.getEnabledPrimaries().length > 1) primOk = false;
+        }
+      } finally { twUi.cleanup(); }
+
+      const p17Css = css.slice(css.indexOf('/* ---------- Phase 17:'));
+      const overflowCssOk = p17Css.includes('max-width: 100%') && p17Css.includes('white-space: normal') &&
+        p17Css.includes('max-height: 30px') && p17Css.includes('max-height: 54px');
+
+      check('p17-7', 'AC #7: 34 i18n keys, 14 localizeRuntimeText patterns, ZH↔EN 0 CJK, slim rows, 1-line gar tip, <=1 primary & static 1366×768/844×390 overflow CSS',
+        keyBad.length === 0 && rtBad.length === 0 && hotEnOk && slimRowOk && noSecModalOk && townEnOk && garTip1Line && primOk && overflowCssOk,
+        JSON.stringify({ keyBad, rtBad, hotEnOk, slimRowOk, noSecModalOk, townEnOk, townCjkSample, garTip1Line, primOk, overflowCssOk }));
+    }
+
+    // p17-w3 (Wave 3 fixes): rerenderOpenModal 3s expiry (all 3 flows), rerenderFocusKey + rerenderKeepFocus, 3 new localizeRuntimeText patterns, CSS overflow base rules & tail/braces
+    {
+      // 1) rerenderOpenModal exists & 3s expiry timer fires cleanly on Hero Sheet, Mercenary Camp & Dwelling
+      const hasRerenderFn = typeof UI17.prototype.rerenderOpenModal === 'function';
+      const origSetTimeout = globalThis.setTimeout;
+      const origClearTimeout = globalThis.clearTimeout;
+      const timers = [];
+      let nextTid = 9001;
+      const mm = mkModalUi17();
+      let hsExpiryOk = false, mercExpiryOk = false, dwExpiryOk = false;
+      try {
+        globalThis.setTimeout = (fn, ms) => { const id = nextTid++; timers.push({ id, fn, ms, cleared: false }); return id; };
+        globalThis.clearTimeout = (id) => { const t = timers.find(x => x.id === id); if (t) t.cleared = true; };
+        mm.bindDoc();
+        const fireLast3000 = () => {
+          const t = [...timers].reverse().find(x => x.ms === 3000 && !x.cleared);
+          if (!t) return false;
+          t.fn();
+          return true;
+        };
+
+        const mk7NoGrif = () => [
+          { type: 'champion2', count: 5 }, { type: 'swordsman', count: 8 }, { type: 'orc', count: 5 },
+          { type: 'archer', count: 10 }, { type: 'pikeman', count: 15 }, { type: 'swordsman2', count: 2 }, { type: 'wolf', count: 1 },
+        ];
+
+        // Hero Sheet [data-retire-stack]
+        const stHsW = mkState17({ buildings: {}, hero: mkHero17({ army: [{ type: 'champion2', count: 3 }, { type: 'wolf', count: 1 }] }) });
+        i18n.setLang('en');
+        mm.u.openHeroSheet(stHsW, () => {}, {});
+        mm.box.querySelector('[data-retire-stack="1"]')?.onclick?.();
+        const hsArmed = mm.box.getRawHtml().includes('is-confirm-danger') && !!mm.u._retireConfirmKey;
+        const hsFired = fireLast3000();
+        hsExpiryOk = hsArmed && hsFired && !mm.u._retireConfirmKey && !mm.box.getRawHtml().includes('is-confirm-danger');
+
+        // Mercenary Camp [data-merc-evict]
+        const stMcW = mkState17({ res: { gold: 5000, wood: 10, ore: 10 }, buildings: {}, hero: mkHero17({ army: mk7NoGrif() }) });
+        mm.u.openMercenaryCamp({ data: { stock: { ghost: 4 } } }, stMcW, () => {});
+        mm.box.querySelector('[data-merc-evict="ghost"]')?.onclick?.();
+        const mcArmed = mm.box.getRawHtml().includes('is-confirm-danger') && !!mm.u._evictConfirmKey;
+        const mcFired = fireLast3000();
+        mercExpiryOk = mcArmed && mcFired && !mm.u._evictConfirmKey && !mm.box.getRawHtml().includes('is-confirm-danger');
+
+        // Dwelling [data-dw-evict]
+        const stDwW = mkState17({ res: { gold: 5000, wood: 20, ore: 20 }, buildings: {}, hero: mkHero17({ army: mk7NoGrif() }) });
+        mm.u.openDwelling({ data: { landmark: 'dwelling_griffin', stock: 2 } }, stDwW, () => {});
+        mm.box.querySelector('[data-dw-evict]')?.onclick?.();
+        const dwArmed = mm.box.getRawHtml().includes('is-confirm-danger') && !!mm.u._evictConfirmKey;
+        const dwFired = fireLast3000();
+        dwExpiryOk = dwArmed && dwFired && !mm.u._evictConfirmKey && !mm.box.getRawHtml().includes('is-confirm-danger');
+      } finally {
+        globalThis.setTimeout = origSetTimeout;
+        globalThis.clearTimeout = origClearTimeout;
+        mm.restore();
+      }
+
+      // 2) rerenderFocusKey explicit attrs & rerenderKeepFocus helper in openHeroSheet + openHeroExchange
+      const focusAttrsOk =
+        /act\.dataset\?\.retireStack !== undefined/.test(uiSrc) &&
+        /act\.dataset\?\.mercEvict !== undefined/.test(uiSrc) &&
+        /act\.dataset\?\.dwEvict !== undefined/.test(uiSrc);
+      const keepDefCount = (uiSrc.match(/const rerenderKeepFocus = \(\) => \{/g) || []).length;
+      const keepCallCount = (uiSrc.match(/rerenderKeepFocus\(\);/g) || []).length;
+      const keepFocusOk = focusAttrsOk && keepDefCount >= 2 && keepCallCount >= 10;
+
+      // 3) 3 newly added localizeRuntimeText EN patterns (0 CJK, no Imperial milestone fallback)
+      i18n.setLang('en');
+      const rtW3New = [
+        ['✦ 召唤 精锐枪兵x8', '✦ Summon Halberdier ×8'],
+        ['施放【圣殿召唤】：精锐枪兵 x8 跨越空间加入麾下！', 'Cast [Summon Guard]: Halberdier ×8 reinforced your army!'],
+        ['⚔ 一键满募完成：精英骑士+2 · 皇家狮鹫+3', '⚔ Recruited All: Paladin+2 · Royal Griffin+3'],
+      ];
+      const rtW3NewBad = rtW3New
+        .map(([z, want]) => [z, want, i18n.localizeRuntimeText(z)])
+        .filter(([, want, got]) => got !== want || CJK_RE.test(got) || /Imperial milestone/i.test(got));
+
+      // 4) CSS Wave 3 base overflow rules (outside @media max-width: 640px) + p16-w3 tail invariants + braces
+      const p17CssW3 = css.slice(css.indexOf('/* ---------- Phase 17:'));
+      const evictBaseM = p17CssW3.match(/button\[data-merc-evict\],\s*button\[data-dw-evict\]\s*\{([^}]*)\}/);
+      const evictBaseBody = evictBaseM ? evictBaseM[1] : '';
+      const evictBaseOk =
+        evictBaseBody.includes('flex: 1 0 100%') &&
+        evictBaseBody.includes('max-width: 100%') &&
+        evictBaseBody.includes('white-space: normal') &&
+        evictBaseBody.includes('text-align: center');
+      const rowBaseM = css.match(/\.army-manage-row\s*\{([^}]*)\}/);
+      const actBaseM = p17CssW3.match(/\.army-manage-actions\s*\{([^}]*)\}/);
+      const rowWrapOk = !!rowBaseM && rowBaseM[1].includes('flex-wrap: wrap');
+      const actMaxOk = !!actBaseM && actBaseM[1].includes('max-width: 100%');
+      const p16TailW3 = css.slice(css.indexOf('/* ---------- Phase 16:'));
+      const tailOkW3 = !/\binfinite\b/i.test(p16TailW3) && !/(?<![-\w])content\s*:/.test(p16TailW3) && !/outline\s*:\s*none/i.test(p16TailW3) &&
+        [...p16TailW3.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 160);
+      let dpW3 = 0, minW3 = 0, strW3 = null, cmtW3 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmtW3) { if (ch === '*' && nx === '/') { cmtW3 = false; i++; } continue; }
+        if (strW3) { if (ch === '\\') { i++; continue; } if (ch === strW3) strW3 = null; continue; }
+        if (ch === '/' && nx === '*') { cmtW3 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { strW3 = ch; continue; }
+        if (ch === '{') dpW3++;
+        else if (ch === '}') { dpW3--; if (dpW3 < minW3) minW3 = dpW3; }
+      }
+      const cssW3Ok = evictBaseOk && rowWrapOk && actMaxOk && tailOkW3 && dpW3 === 0 && minW3 === 0;
+
+      check('p17-w3', 'Wave 3: rerenderOpenModal 3s expiry (HeroSheet/Merc/Dwelling), rerenderFocusKey/rerenderKeepFocus, 3 EN runtime patterns & base CSS overflow/tail/braces',
+        hasRerenderFn && hsExpiryOk && mercExpiryOk && dwExpiryOk && keepFocusOk && rtW3NewBad.length === 0 && cssW3Ok,
+        JSON.stringify({ hasRerenderFn, hsExpiryOk, mercExpiryOk, dwExpiryOk, keepFocusOk, keepDefCount, keepCallCount, rtW3NewBad, evictBaseOk, rowWrapOk, actMaxOk, tailOkW3, dpW3, minW3 }));
+    }
+  } finally {
+    i18n.setLang(prevLangP17);
+  }
+}
+
+// ---------- (af) Phase 18 "世界地图探索节奏与路线取舍深化（远征测绘）" (Astra p18-1..p18-12) ----------
+console.log('\n=== (af) Phase 18 "世界地图探索节奏与路线取舍深化（远征测绘）" (Astra p18-1..p18-12) ===');
+{
+  const { UI: UI18 } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+  const { SCENARIOS: SC18, LANDMARKS: LM18, ARTIFACTS_FULL: AF18 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const { MINES: MN18, UNITS: U18 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+
+  const extractBraceFnP18 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const p18Start = mainSrc.indexOf('// ---------- Phase 18：远征测绘');
+  const p18End = mainSrc.indexOf('function summarizePathEnRouteLoot(');
+  const p18BlockSrc = (p18Start >= 0 && p18End > p18Start) ? mainSrc.slice(p18Start, p18End) : '';
+  const isTileExpSrc = extractBraceFnP18(mainSrc, 'isTileExplored');
+  const ordTargetSrc = extractBraceFnP18(mainSrc, 'getOrdinaryTargetInfo');
+
+  const makeP18Env = (w, st, opts = {}) => {
+    const uiMock = opts.ui || { isModalOpen: () => false };
+    const ctx = {
+      MAP, LANDMARKS: LM18, MINES: MN18, ARTIFACTS_FULL: AF18, UNITS: U18,
+      landmarkName: (k, d) => i18n.landmarkName(k, d),
+      mineName: (k, d) => i18n.mineName(k, d),
+      resName: (k, d) => i18n.resName(k, d),
+      artifactName: (k, d) => i18n.artifactName(k, d),
+      getLang: () => i18n.getLang(),
+      state: st,
+      world: w,
+      ui: uiMock,
+      photoMode: !!opts.photoMode,
+    };
+    const api = new Function(
+      'MAP', 'LANDMARKS', 'MINES', 'ARTIFACTS_FULL', 'UNITS',
+      'landmarkName', 'mineName', 'resName', 'artifactName', 'getLang',
+      'state', 'world', 'ui', 'photoMode',
+      `let _p18CtxPhoto = photoMode;\n${isTileExpSrc}\n${ordTargetSrc}\n${p18BlockSrc}\n` +
+      `return {\n` +
+      `  ATLAS_PLAN_CFG, canUseAtlasRoutePlanner, getAtlasTargetInfo, getOrdinaryTargetInfo,\n` +
+      `  canPreviewNextStopFromTarget, computeRouteRevealMask, countRouteReveal,\n` +
+      `  isAtlasRouteEligible, evaluateAtlasDetour, buildAtlasRouteOptions,\n` +
+      `  evaluateAtlasNextStop, executeAtlasRoute, exploredPassFn, isExplored3x3,\n` +
+      `  exploredGuardAt, getAtlasStepCost,\n` +
+      `  setWorld(nw) { world = nw; },\n` +
+      `  setState(ns) { state = ns; },\n` +
+      `  setPhotoMode(v) { photoMode = !!v; },\n` +
+      `  setUi(nu) { ui = nu; },\n` +
+      `  setExecFlag(v) { _atlasRouteExecuting = !!v; },\n` +
+      `};`
+    )(
+      ctx.MAP, ctx.LANDMARKS, ctx.MINES, ctx.ARTIFACTS_FULL, ctx.UNITS,
+      ctx.landmarkName, ctx.mineName, ctx.resName, ctx.artifactName, ctx.getLang,
+      ctx.state, ctx.world, ctx.ui, ctx.photoMode
+    );
+    return { api, ctx };
+  };
+
+  const makeWorld18 = ({ scenario = 'classic', seed = 'ISLE-673', diff = 'normal', day = 3 } = {}) => {
+    setDifficulty(diff);
+    const m = new WorldMap({ add() {}, remove() {} }, {});
+    m.scenario = scenario; m.mapSeed = seed; m.objects = new Map(); m.pathTiles = new Set();
+    m.bookmarks = new Set(); m.day = day; m.spawnCount = 0; m.built = true; m.enemyHeroes = [];
+    m.activeHeroIdx = 0; m.moving = false; m.enemyTurn = false; m.dimDoorActive = false; m.pending = null;
+    m.addObject = function (kind, x, y, data = {}) { const o = { kind, x, y, data: { ...data }, mesh: null }; this.objects.set(`${x},${y}`, o); return o; };
+    m.refreshLabel = () => {};
+    m.genTerrainTypes();
+    m.tileH = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(0));
+    m.placeObjects();
+    m.hero = { id: 'h0', name: 'Roland', x: m.startPos.x, y: m.startPos.y, movePoints: getLiveDiff().moveMax, moveMax: getLiveDiff().moveMax, sleeping: false, queuedGoal: null };
+    m.playerHeroes = [m.hero];
+    m.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+    m.visible = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+    m.revealAround(m.hero.x, m.hero.y);
+    return m;
+  };
+
+  const makeIsle673Day3 = (opts = {}) => {
+    const m = makeWorld18({ scenario: 'classic', seed: 'ISLE-673', diff: 'normal', day: 3 });
+    m.objects.delete('9,35');
+    m.objects.delete('17,29');
+    m.hero.x = 17; m.hero.y = 24;
+    m.hero.movePoints = opts.movePoints ?? 8.5;
+    m.hero.moveMax = opts.moveMax ?? 15;
+    m.revealAround(14, 27);
+    if (typeof m.revealRadius === 'function') m.revealRadius(14, 27, 10);
+    m.revealAround(17, 24);
+    const st = {
+      mode: 'map', over: false, arena: null, skirmish: null, day: 3, scenario: 'classic',
+      activeHeroIdx: 0, obelisksVisited: 0, obeliskTotal: 3, discoveredRegions: ['royal_heartland'],
+      hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 2, mp: 10, mpMax: 16, _sleeping: false, skills: {}, artifacts: [] },
+      heroes: [],
+    };
+    st.heroes = [st.hero];
+    return { m, st };
+  };
+
+  const clone2d = (g) => g.map(col => col.slice());
+  const eq2d = (a, b) => a.length === b.length && a.every((col, x) => col.length === b[x].length && col.every((v, y) => v === b[x][y]));
+
+  const decodeAttr18 = (v) => String(v || '')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+  const mkAtlasBox18 = (id) => {
+    const el = makeMockEl(id);
+    let htmlStr = '';
+    let elList = [];
+    const byId = new Map();
+    const parseAttrs = (attrStr) => {
+      const attrs = {};
+      for (const m of attrStr.matchAll(/([a-zA-Z0-9_:-]+)(?:="([^"]*)")?/g)) {
+        attrs[m[1]] = m[2] === undefined ? '' : decodeAttr18(m[2]);
+      }
+      return attrs;
+    };
+    const parse = (raw) => {
+      htmlStr = String(raw || '');
+      elList = [];
+      byId.clear();
+      const pushNode = (tag, attrRaw, inner) => {
+        const attrs = parseAttrs(attrRaw);
+        const existing = attrs.id && el._persistById?.get(attrs.id);
+        const node = existing || makeMockEl(attrs.id || '', { tagName: tag.toUpperCase() });
+        node.textContent = inner.replace(/<[^>]+>/g, '');
+        if (!existing) node.innerHTML = inner;
+        node.disabled = Object.prototype.hasOwnProperty.call(attrs, 'disabled');
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, v);
+          if (k === 'class') {
+            node.className = v;
+            const clsSet = new Set(v.split(/\s+/).filter(Boolean));
+            node.classList = makeClassList([...clsSet]);
+          }
+          if (k.startsWith('data-')) {
+            const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            node.dataset[camel] = v;
+          }
+        }
+        node.matchesTag = tag;
+        elList.push(node);
+        if (attrs.id && !byId.has(attrs.id)) byId.set(attrs.id, node);
+      };
+      for (const m of htmlStr.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)) pushNode('button', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<span\b([^>]*\bid="[^"]+"[^>]*)>([\s\S]*?)<\/span>/gi)) pushNode('span', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<div\b([^>]*\bid="[^"]+"[^>]*)>([\s\S]*?)<\/div>/gi)) pushNode('div', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<canvas\b([^>]*)>([\s\S]*?)<\/canvas>/gi)) pushNode('canvas', m[1], m[2]);
+    };
+    el._persistById = new Map();
+    Object.defineProperty(el, 'innerHTML', {
+      get: () => htmlStr,
+      set: (v) => parse(v),
+    });
+    const matchSel = (n, sel) => {
+      const s = sel.trim();
+      if (!s) return false;
+      if (s === 'button') return n.matchesTag === 'button';
+      if (s.startsWith('#')) {
+        const idPart = s.slice(1).split(/[\s[:.]/)[0];
+        if (n.id !== idPart) return false;
+        if (s.includes(':not([disabled])') && n.disabled) return false;
+        return true;
+      }
+      if (/^(?:button)?(?:\[[a-zA-Z0-9_-]+(?:="[^"]*")?\])+$/.test(s)) {
+        if (s.startsWith('button') && n.matchesTag !== 'button') return false;
+        const pairs = [...s.matchAll(/\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/g)];
+        return pairs.every(([, k, v]) => {
+          const av = n.getAttribute(k);
+          return v === undefined ? av !== null : av === v;
+        });
+      }
+      const cm = s.match(/^([a-z]+)?\.([a-zA-Z0-9_-]+)(?:\.([a-zA-Z0-9_-]+))?$/);
+      if (cm) {
+        if (cm[1] && n.matchesTag !== cm[1]) return false;
+        if (!n.classList.contains(cm[2])) return false;
+        if (cm[3] && !n.classList.contains(cm[3])) return false;
+        return true;
+      }
+      return false;
+    };
+    el.querySelector = (sel) => elList.find(n => sel.split(',').some(p => matchSel(n, p))) || null;
+    el.querySelectorAll = (sel) => {
+      const parts = sel.split(',').map(x => x.trim()).filter(Boolean);
+      return elList.filter(n => parts.some(p => matchSel(n, p)));
+    };
+    el.getButton = (bid) => byId.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+
+  const mkAtlasUi18 = () => {
+    const modalEl = makeMockEl('modal', { classes: ['hidden'] });
+    const modalBox = mkAtlasBox18('modal-box');
+    const hoverBar = mkAtlasBox18('wm-hover-bar');
+    const canvasLog = [];
+    const ctx2d = {
+      lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', fillStyle: '', strokeStyle: '', font: '', textAlign: '', textBaseline: '',
+      save() { canvasLog.push({ op: 'save' }); },
+      restore() { canvasLog.push({ op: 'restore' }); },
+      setTransform(...args) { canvasLog.push({ op: 'setTransform', args }); },
+      beginPath() { canvasLog.push({ op: 'beginPath' }); },
+      rect(...args) { canvasLog.push({ op: 'rect', args }); },
+      clip() { canvasLog.push({ op: 'clip' }); },
+      moveTo(...args) { canvasLog.push({ op: 'moveTo', args }); },
+      lineTo(...args) { canvasLog.push({ op: 'lineTo', args }); },
+      arc(...args) { canvasLog.push({ op: 'arc', args }); },
+      closePath() { canvasLog.push({ op: 'closePath' }); },
+      fill() { canvasLog.push({ op: 'fill', fillStyle: this.fillStyle }); },
+      stroke() { canvasLog.push({ op: 'stroke', strokeStyle: this.strokeStyle, lineWidth: this.lineWidth, dash: this._dash || [] }); },
+      fillRect(...args) { canvasLog.push({ op: 'fillRect', args, fillStyle: this.fillStyle }); },
+      strokeRect(...args) { canvasLog.push({ op: 'strokeRect', args }); },
+      fillText(...args) { canvasLog.push({ op: 'fillText', args }); },
+      setLineDash(d) { this._dash = Array.isArray(d) ? d.slice() : []; canvasLog.push({ op: 'setLineDash', args: this._dash }); },
+    };
+    const canvasEl = makeMockEl('wm-canvas', { tagName: 'CANVAS' });
+    canvasEl.getContext = () => ctx2d;
+    canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 380, height: 380 });
+    canvasEl.offsetWidth = 380;
+    canvasEl.offsetHeight = 380;
+    canvasEl.clientLeft = 0; canvasEl.clientTop = 0;
+    modalBox._persistById.set('wm-canvas', canvasEl);
+    modalBox._persistById.set('wm-hover-bar', hoverBar);
+
+    const origGetById = globalThis.document.getElementById;
+    const origGCS = globalThis.getComputedStyle;
+    const toasts = [];
+    const u = Object.create(UI18.prototype);
+    u.els = { modal: modalEl, modalBox, toasts: { querySelectorAll: () => [] }, labels: null, floaters: null };
+    u.h = {};
+    u._modalRerender = null;
+    u._isRerenderingModal = false;
+    u.hideTooltip = () => {};
+    u.attachTooltips = () => {};
+    u.isModalOpen = () => !modalEl.classList.contains('hidden');
+    u.toast = (msg, kind = 'info') => toasts.push({ msg: String(msg), kind });
+    u.openModal = (html) => {
+      modalEl.classList.remove('hidden');
+      modalBox.innerHTML = String(html || '');
+    };
+    u.closeModal = () => {
+      modalEl.classList.add('hidden');
+      u._modalRerender = null;
+    };
+    const bindDoc = () => {
+      globalThis.document.getElementById = (id) => {
+        if (id === 'wm-canvas') return canvasEl;
+        if (id === 'wm-hover-bar') return hoverBar;
+        return modalBox.getButton(id) || hoverBar.getButton(id) || origGetById(id);
+      };
+      globalThis.getComputedStyle = () => ({
+        borderLeftWidth: '0', borderRightWidth: '0', borderTopWidth: '0', borderBottomWidth: '0',
+        paddingLeft: '0', paddingRight: '0', paddingTop: '0', paddingBottom: '0',
+      });
+    };
+    const restore = () => {
+      globalThis.document.getElementById = origGetById;
+      globalThis.getComputedStyle = origGCS;
+    };
+    return { u, modalEl, modalBox, hoverBar, canvasEl, canvasLog, toasts, bindDoc, restore };
+  };
+
+  const prevLangP18 = i18n.getLang();
+  const prevBodyClasses = {
+    cb: document.body.classList.contains('cb-mode'),
+    perfLow: document.body.classList.contains('perf-low'),
+  };
+  try {
+    // p18-1: Existing goal chains intact & getOrdinaryTargetInfo untouched
+    {
+      const ordOk = !p18BlockSrc.includes('function getOrdinaryTargetInfo') &&
+        ordTargetSrc.includes("if (lk === 'library' && (state.hero?.level || 1) < 4) return null;");
+      const noPlannerInExisting = ['findBestDay3Exploration', 'findFogFrontierStep', 'getMidgameObjective', 'getPrimaryAction', 'executePrimaryAction']
+        .every(fn => {
+          const b = extractBraceFnP18(mainSrc, fn);
+          return b.length > 0 && !/buildAtlasRouteOptions|executeAtlasRoute|getAtlasTargetInfo/.test(b);
+        });
+      const { m, st } = makeIsle673Day3();
+      m.objects.set('11,19', { kind: 'landmark', x: 11, y: 19, data: { landmark: 'library', visited: false, visitedHeroes: [] } });
+      m.explored[11][19] = true;
+      const { api } = makeP18Env(m, st);
+      st.hero.level = 2;
+      const ordLib = api.getOrdinaryTargetInfo(11, 19);
+      const atlasLib = api.getAtlasTargetInfo(11, 19);
+      m.objects.get('11,19').data.visitedHeroes = ['h0'];
+      const atlasLibVisited = api.getAtlasTargetInfo(11, 19);
+      const day1ChainOk = /_day1DoubleHaulFired/.test(mainSrc) && /REC_DAY2_COORDS/.test(mainSrc) && /_day2InvestHandled/.test(mainSrc);
+      const hasQgPri = /queuedGoal/.test(extractBraceFnP18(mainSrc, 'getPrimaryAction'));
+      check('p18-1', 'Existing goal chains (Day 1/2/3/4+, queuedGoal) & getOrdinaryTargetInfo untouched; getAtlasTargetInfo allows unvisited library at lv<4',
+        ordOk && noPlannerInExisting && ordLib === null && atlasLib?.kind === 'landmark' && atlasLibVisited === null && day1ChainOk && hasQgPri,
+        JSON.stringify({ ordOk, noPlannerInExisting, ordLib, atlasLibKind: atlasLib?.kind, atlasLibVisited, day1ChainOk, hasQgPri }));
+    }
+
+    // p18-2: Real step movement costs (normal 1/1.5, forest 2/3, Logistics Lv.2 forest 1.3/1.95) & exact mismatch reject
+    {
+      const m = makeWorld18({ seed: 'ISLE-673' });
+      m.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(true));
+      m.visible = clone2d(m.explored);
+      m.objects.clear();
+      for (let x = 0; x < 10; x++) for (let y = 0; y < 10; y++) m.type[x][y] = 'grass';
+      m.type[2][1] = 'forest'; m.type[3][2] = 'forest';
+      m.hero.x = 1; m.hero.y = 1; m.hero.movePoints = 10;
+      const st = { mode: 'map', day: 3, hero: { id: 'h0' } };
+      const { api } = makeP18Env(m, st);
+      m.forestCost = 2;
+      const cGrassS = api.getAtlasStepCost(2, 2, false, m);
+      const cGrassD = api.getAtlasStepCost(2, 2, true, m);
+      const cForS = api.getAtlasStepCost(2, 1, false, m);
+      const cForD = api.getAtlasStepCost(3, 2, true, m);
+      m.forestCost = 1.3;
+      const cLogS = api.getAtlasStepCost(2, 1, false, m);
+      const cLogD = api.getAtlasStepCost(3, 2, true, m);
+      const okLog = api.isAtlasRouteEligible({ steps: [{ x: 2, y: 1, cost: 1.3 }, { x: 3, y: 2, cost: 1.95 }], total: 3.25 }, { x: 3, y: 2 });
+      const badStepCost = api.isAtlasRouteEligible({ steps: [{ x: 2, y: 1, cost: 2 }, { x: 3, y: 2, cost: 1.95 }], total: 3.95 }, { x: 3, y: 2 });
+      const badTotal = api.isAtlasRouteEligible({ steps: [{ x: 2, y: 1, cost: 1.3 }, { x: 3, y: 2, cost: 1.95 }], total: 3.30 }, { x: 3, y: 2 });
+      check('p18-2', 'Step cost exactness (grass 1/1.5, forest 2/3, Logistics Lv.2 1.3/1.95) & live cost mismatch rejection',
+        cGrassS === 1 && cGrassD === 1.5 && cForS === 2 && cForD === 3 &&
+        Math.abs(cLogS - 1.3) < 1e-9 && Math.abs(cLogD - 1.95) < 1e-9 &&
+        okLog.ok && Math.abs(okLog.cost - 3.25) < 1e-9 && !badStepCost.ok && badStepCost.reason === 'changed' && !badTotal.ok && badTotal.reason === 'changed',
+        JSON.stringify({ cGrassS, cGrassD, cForS, cForD, cLogS, cLogD, okLog: okLog.ok, badStepReason: badStepCost.reason, badTotalReason: badTotal.reason }));
+    }
+
+    // p18-3: Reveal count parity vs real world.revealAround(), uses world.sightRadius (not moveMax), missing explored=0, zero mutation
+    {
+      const { m, st } = makeIsle673Day3({ moveMax: 25 });
+      const { api } = makeP18Env(m, st);
+      const expBefore = clone2d(m.explored);
+      const visBefore = clone2d(m.visible);
+      const pDirect = m.findPath(17, 24, 13, 20, api.exploredPassFn);
+      const cloneM = Object.create(WorldMap.prototype);
+      Object.defineProperty(cloneM, 'sightRadius', { value: m.sightRadius, configurable: true });
+      cloneM.explored = clone2d(m.explored);
+      cloneM.visible = clone2d(m.visible);
+      let refCount = 0;
+      for (const s of pDirect.steps) cloneM.revealAround(s.x, s.y);
+      for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+        if (!expBefore[x][y] && cloneM.explored[x][y]) refCount++;
+      }
+      const maskRes = api.computeRouteRevealMask(pDirect.steps, m);
+      const cntRes = api.countRouteReveal(pDirect.steps, m);
+      const zeroMut = eq2d(m.explored, expBefore) && eq2d(m.visible, visBefore);
+      // Confirm sightRadius (NOT hero.moveMax=25) drives count
+      const sr4Count = api.countRouteReveal(pDirect.steps, { ...m, sightRadius: 4, explored: m.explored });
+      const noExpCount = api.countRouteReveal(pDirect.steps, { ...m, sightRadius: m.sightRadius, explored: null });
+      const emptyExpCount = api.countRouteReveal(pDirect.steps, { ...m, sightRadius: m.sightRadius, explored: [] });
+      check('p18-3', 'Reveal mask matches real revealAround() delta, uses sightRadius (not moveMax), handles missing explored, zero mutation',
+        maskRes.count === refCount && cntRes === refCount && zeroMut && sr4Count < refCount && noExpCount === 0 && emptyExpCount === 0,
+        JSON.stringify({ refCount, maskCount: maskRes.count, cntRes, sr4Count, zeroMut, noExpCount, emptyExpCount, sightRadius: m.sightRadius, moveMax: m.hero.moveMax }));
+    }
+
+    // p18-4: Real ISLE-673 Day 3 exact scenario (windmill 17,24 -> obelisk 13,20)
+    {
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      const plan = api.buildAtlasRouteOptions(13, 20);
+      const guard1520 = !!api.exploredGuardAt(15, 20, m);
+      const legA = m.findPath(17, 24, 19, 22, api.exploredPassFn);
+      const legB = m.findPath(19, 22, 13, 20, api.exploredPassFn);
+      const cand1922Cost = (legA?.total || 0) + (legB?.total || 0);
+      const ev1922 = (legA && legB)
+        ? api.evaluateAtlasDetour(plan.direct, { steps: legA.steps.concat(legB.steps), total: cand1922Cost, revealCount: api.countRouteReveal(legA.steps.concat(legB.steps), m) }, { movePoints: 8.5 })
+        : { ok: false, extraCost: cand1922Cost - (plan.direct?.total || 0) };
+      check('p18-4', 'ISLE-673 Day 3 (17,24->13,20): direct 6/44, detour (17,22) 7(+1)/55(+11) score=5.5, (15,20) guard, (19,22) +4>2',
+        plan.ok &&
+        plan.direct.total === 6 && plan.direct.revealCount === 44 &&
+        plan.detour?.waypoint?.x === 17 && plan.detour?.waypoint?.y === 22 &&
+        plan.detour.total === 7 && plan.detour.extraCost === 1 &&
+        plan.detour.revealCount === 55 && plan.detour.extraReveal === 11 &&
+        Math.abs(plan.detour.score - 5.5) < 1e-6 &&
+        guard1520 && !ev1922.ok && ev1922.extraCost > 2,
+        JSON.stringify({
+          ok: plan.ok, direct: plan.direct && { total: plan.direct.total, rev: plan.direct.revealCount },
+          detour: plan.detour && { wp: plan.detour.waypoint, total: plan.detour.total, extraC: plan.detour.extraCost, rev: plan.detour.revealCount, extraR: plan.detour.extraReveal, score: plan.detour.score },
+          guard1520, ev1922,
+        }));
+    }
+
+    // p18-5: Detour filtering & determinism
+    {
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      const base = { steps: [{ x: 16, y: 23, cost: 1.5 }], total: 6, revealCount: 44 };
+      const rExtraCost = api.evaluateAtlasDetour(base, { steps: [{ x: 17, y: 23, cost: 1 }], total: 8.5, revealCount: 60 }, { movePoints: 12 });
+      const rExtraRev = api.evaluateAtlasDetour(base, { steps: [{ x: 17, y: 23, cost: 1 }], total: 7, revealCount: 49 }, { movePoints: 12 });
+      const rOverMp = api.evaluateAtlasDetour(base, { steps: [{ x: 17, y: 23, cost: 1 }], total: 7.5, revealCount: 60 }, { movePoints: 7 });
+      const rSame = api.evaluateAtlasDetour(base, { steps: [{ x: 16, y: 23, cost: 1.5 }], total: 6, revealCount: 60 }, { movePoints: 12 });
+      const dupCheck = api.isAtlasRouteEligible({ steps: [{ x: 16, y: 23, cost: 1.5 }, { x: 17, y: 24, cost: 1.5 }], total: 3 }, { x: 17, y: 24 });
+      const p1 = JSON.stringify(api.buildAtlasRouteOptions(13, 20));
+      const p2 = JSON.stringify(api.buildAtlasRouteOptions(13, 20));
+      // Fully explored map yields no detour
+      m.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(true));
+      const fullPlan = api.buildAtlasRouteOptions(13, 20);
+      check('p18-5', 'Detour rejects extraCost>2, extraReveal<6, over-MP, same-path, backtrack/dupe & fully-explored; deterministic output',
+        !rExtraCost.ok && !rExtraRev.ok && !rOverMp.ok && !rSame.ok && !dupCheck.ok && dupCheck.reason === 'duplicate' &&
+        p1 === p2 && fullPlan.ok && fullPlan.detour === null,
+        JSON.stringify({ rExtraCost: rExtraCost.ok, rExtraRev: rExtraRev.ok, rOverMp: rOverMp.ok, rSame: rSame.ok, dupReason: dupCheck.reason, detEq: p1 === p2, fullDetour: fullPlan.detour }));
+    }
+
+    // p18-6: Zero fog leak & guard protection
+    {
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      const basePlan = api.buildAtlasRouteOptions(13, 20);
+      // Unexplored target -> unknown
+      let unexpCoord = null;
+      for (let x = 0; x < MAP.W && !unexpCoord; x++) for (let y = 0; y < MAP.H; y++) if (!m.explored[x][y] && m.type[x][y] === 'grass') { unexpCoord = { x, y }; break; }
+      const unexpRes = unexpCoord ? api.buildAtlasRouteOptions(unexpCoord.x, unexpCoord.y) : { ok: false, reason: 'none' };
+      // Hide a monster + non-visible enemyHero behind fog and confirm identical plan
+      const hidX = unexpCoord.x, hidY = unexpCoord.y;
+      m.objects.set(`${hidX},${hidY}`, { kind: 'monster', x: hidX, y: hidY, data: { stacks: [{ type: 'orc', count: 5 }] } });
+      m.objects.set(`${hidX + 1 < MAP.W ? hidX + 1 : hidX},${hidY}`, { kind: 'enemyHero', x: hidX + 1 < MAP.W ? hidX + 1 : hidX, y: hidY, data: { name: 'Shadow' } });
+      const afterMutPlan = api.buildAtlasRouteOptions(13, 20);
+      const hiddenSame = JSON.stringify(basePlan) === JSON.stringify(afterMutPlan);
+      // Spy Proxy: exploredPassFn must NEVER touch unexplored tile terrain or objects
+      let leakedRead = false;
+      const proxyType = new Proxy(m.type, {
+        get(t, prop) {
+          const x = Number(prop);
+          if (!Number.isInteger(x)) return t[prop];
+          return new Proxy(t[x], {
+            get(col, yProp) {
+              const y = Number(yProp);
+              if (Number.isInteger(y) && !m.explored[x]?.[y]) leakedRead = true;
+              return col[yProp];
+            },
+          });
+        },
+      });
+      const origGet = m.objects.get.bind(m.objects);
+      const proxyObjs = {
+        get(k) {
+          const [kx, ky] = String(k).split(',').map(Number);
+          if (Number.isInteger(kx) && Number.isInteger(ky) && !m.explored[kx]?.[ky]) leakedRead = true;
+          return origGet(k);
+        },
+      };
+      const spyW = { ...m, type: proxyType, objects: proxyObjs };
+      const spyPass = api.exploredPassFn(hidX, hidY, spyW);
+      // Diagonal corner cut across unexplored & blocked tile
+      const cm = makeWorld18({ seed: 'ISLE-673' });
+      cm.objects.clear();
+      for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) cm.type[x][y] = 'grass';
+      cm.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(true));
+      cm.visible = clone2d(cm.explored);
+      cm.hero.x = 2; cm.hero.y = 2; cm.hero.movePoints = 10;
+      cm.explored[3][2] = false; // diagonal corner unexplored
+      const diagUnexp = api.isAtlasRouteEligible({ steps: [{ x: 3, y: 3, cost: 1.5 }], total: 1.5 }, { x: 3, y: 3 }, { world: cm });
+      cm.explored[3][2] = true; cm.type[3][2] = 'mountain'; // diagonal corner blocked
+      const diagBlock = api.isAtlasRouteEligible({ steps: [{ x: 3, y: 3, cost: 1.5 }], total: 1.5 }, { x: 3, y: 3 }, { world: cm });
+      cm.type[3][2] = 'grass'; cm.explored[4][4] = false; // 3x3 ring of (3,3) has unexplored (4,4)
+      const ringUnexp = api.isAtlasRouteEligible({ steps: [{ x: 3, y: 3, cost: 1.5 }], total: 1.5 }, { x: 3, y: 3 }, { world: cm });
+      cm.explored[4][4] = true; cm.objects.set('4,4', { kind: 'monster', x: 4, y: 4, data: {} }); // guard in 3x3
+      const ringGuard = api.isAtlasRouteEligible({ steps: [{ x: 3, y: 3, cost: 1.5 }], total: 1.5 }, { x: 3, y: 3 }, { world: cm });
+      // Non-visible enemyHero on explored tile does not leak passability blocking
+      cm.objects.delete('4,4');
+      cm.visible[3][3] = false;
+      cm.objects.set('3,3', { kind: 'enemyHero', x: 3, y: 3, data: {} });
+      const hiddenEhPass = api.exploredPassFn(3, 3, cm);
+      check('p18-6', 'Zero fog leak & guard protection (unexplored/diag corner/3x3/guard/hidden monster & enemyHero)',
+        !unexpRes.ok && unexpRes.reason === 'unknown' && hiddenSame && !leakedRead && !spyPass &&
+        !diagUnexp.ok && diagUnexp.reason === 'unknown' &&
+        !diagBlock.ok && diagBlock.reason === 'invalid' &&
+        !ringUnexp.ok && ringUnexp.reason === 'unknown' &&
+        !ringGuard.ok && ringGuard.reason === 'guard' && hiddenEhPass === true,
+        JSON.stringify({ unexpReason: unexpRes.reason, hiddenSame, leakedRead, spyPass, diagUnexp: diagUnexp.reason, diagBlock: diagBlock.reason, ringUnexp: ringUnexp.reason, ringGuard: ringGuard.reason, hiddenEhPass }));
+    }
+
+    // p18-7: Execution parity (walk() exact detour steps/total, pending=null, clickTile never called, minimap pathSteps)
+    {
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      let walkArg = null, clickCalled = false, pendingAtWalk = 'unset';
+      m.pending = { x: 1, y: 1 };
+      m.walk = (arg) => { pendingAtWalk = m.pending; walkArg = arg; m.moving = true; };
+      m.clickTile = () => { clickCalled = true; };
+      const plan = api.buildAtlasRouteOptions(13, 20);
+      const execRes = api.executeAtlasRoute(plan, 'detour');
+      const stepsMatch = !!walkArg && walkArg.total === plan.detour.total &&
+        JSON.stringify(walkArg.steps) === JSON.stringify(plan.detour.steps);
+      // Verify openWorldMap passes pathSteps: selectedRoute.steps to minimap.renderToCanvas
+      m.moving = false; m.pending = null;
+      const au = mkAtlasUi18();
+      const mmCalls = [];
+      const mmMock = {
+        renderToCanvas(_cv, opts) { mmCalls.push(opts); return { width: 380, height: 380, atlasDpr: 2 }; },
+      };
+      try {
+        au.bindDoc();
+        u_open: {
+          au.u.openWorldMap(st, m, () => {}, mmMock, {
+            routePlanner: {
+              getAvailability: () => api.canUseAtlasRoutePlanner(),
+              buildOptions: (tx, ty) => api.buildAtlasRouteOptions(tx, ty),
+              evaluateNextStop: (p, nx, ny) => api.evaluateAtlasNextStop(p, nx, ny),
+              describeTarget: (tx, ty) => api.getAtlasTargetInfo(tx, ty),
+              execute: (p, k) => api.executeAtlasRoute(p, k, { fromAtlas: true }),
+            },
+          });
+          au.modalBox.getButton('btn-wm-plan')?.onclick?.();
+          au.canvasEl.__atlasClientToTile = () => ({ x: 13, y: 20 });
+          au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+          au.hoverBar.querySelector('[data-wm-route="detour"]')?.onclick?.();
+        }
+      } finally {
+        au.restore();
+      }
+      const lastMm = mmCalls[mmCalls.length - 1];
+      const mmStepsOk = JSON.stringify(lastMm?.pathSteps) === JSON.stringify(plan.detour.steps);
+      check('p18-7', 'Execution parity: walk() receives exact detour steps/total, pending=null, clickTile never called, minimap gets pathSteps',
+        execRes.ok && pendingAtWalk === null && !clickCalled && stepsMatch && mmStepsOk,
+        JSON.stringify({ execOk: execRes.ok, pendingAtWalk, clickCalled, stepsMatch, mmStepsOk }));
+    }
+
+    // p18-8: Next-stop preview (ISLE-673 library 11,19 cost=2.5, Logistics float precision, non-predictable targets, zero mutation)
+    {
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      const plan = api.buildAtlasRouteOptions(13, 20);
+      const mpBefore = m.hero.movePoints, hxBefore = m.hero.x, hyBefore = m.hero.y, qgBefore = m.hero.queuedGoal;
+      const ns = api.evaluateAtlasNextStop(plan, 11, 19);
+      const zeroMut = m.hero.movePoints === mpBefore && m.hero.x === hxBefore && m.hero.y === hyBefore && m.hero.queuedGoal === qgBefore;
+      // Logistics Lv.2 raw float precision (no pre-rounding at 1.95 boundary)
+      const pm = makeWorld18({ seed: 'ISLE-673' });
+      pm.objects.clear();
+      for (let x = 0; x < 12; x++) for (let y = 0; y < 12; y++) pm.type[x][y] = 'grass';
+      pm.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(true));
+      pm.visible = clone2d(pm.explored);
+      pm.forestCost = 1.3;
+      pm.type[5][5] = 'forest'; pm.type[6][6] = 'forest';
+      pm.hero.x = 1; pm.hero.y = 5; pm.hero.movePoints = 5.95; // direct to (5,5) = 1+1+1+1.3=4.3 -> rem 1.65? Use 4+1.95=5.95 -> target (5,5) straight cost 4.0!
+      pm.type[5][5] = 'grass';
+      const pst = { mode: 'map', day: 3, obelisksVisited: 0, obeliskTotal: 3, hero: { id: 'h0', level: 2, mp: 10, mpMax: 16 } };
+      const { api: papi } = makeP18Env(pm, pst);
+      const pPlanOk = { ok: true, canPreviewNext: true, target: { x: 5, y: 5 }, movePoints: 5.9505, direct: { total: 4.0 }, detour: null };
+      const pPlanShort = { ok: true, canPreviewNext: true, target: { x: 5, y: 5 }, movePoints: 5.948, direct: { total: 4.0 }, detour: null };
+      const fOk = papi.evaluateAtlasNextStop(pPlanOk, 6, 6);
+      const fShort = papi.evaluateAtlasNextStop(pPlanShort, 6, 6);
+      // Non-predictable vs predictable first stops
+      const nonPred = [
+        { kind: 'landmark', obj: { data: { landmark: 'stables' } } },
+        { kind: 'landmark', obj: { data: { landmark: 'portal_a' } } },
+        { kind: 'landmark', obj: { data: { landmark: 'portal_b' } } },
+        { kind: 'pickup', obj: { data: { res: 'chest' } } },
+        { kind: 'artifact', obj: { data: { art: 'boots' } } },
+        { kind: 'landmark', obj: { data: { landmark: 'tower' } } },
+        { kind: 'landmark', obj: { data: { landmark: 'library' } } },
+      ].every(t => api.canPreviewNextStopFromTarget(t) === false);
+      st.obelisksVisited = 2; st.obeliskTotal = 3;
+      const finalObFalse = api.canPreviewNextStopFromTarget({ kind: 'landmark', obj: { data: { landmark: 'obelisk' } } }) === false;
+      st.obelisksVisited = 0;
+      const predOk = [
+        { kind: 'tile' },
+        { kind: 'pickup', obj: { data: { res: 'gold' } } },
+        { kind: 'mine', obj: { data: { owned: false } } },
+        { kind: 'landmark', obj: { data: { landmark: 'windmill' } } },
+        { kind: 'landmark', obj: { data: { landmark: 'well' } } },
+        { kind: 'landmark', obj: { data: { landmark: 'mana_vortex' } } },
+        { kind: 'landmark', obj: { data: { landmark: 'obelisk' } } },
+      ].every(t => api.canPreviewNextStopFromTarget(t) === true);
+      check('p18-8', 'Next-stop preview (13,20->11,19 cost=2.5: direct rem=2.5 ok, detour rem=1.5 short 1), float 1.95 edge, non-predictable stops & 0 mutation',
+        ns.ok && Math.abs(ns.total - 2.5) < 1e-9 &&
+        ns.direct.reachable && Math.abs(ns.direct.remAfterFirst - 2.5) < 1e-9 && ns.direct.deficit === 0 &&
+        !ns.detour.reachable && Math.abs(ns.detour.remAfterFirst - 1.5) < 1e-9 && Math.abs(ns.detour.deficit - 1) < 1e-9 &&
+        zeroMut && fOk.ok && fOk.direct.reachable && fShort.ok && !fShort.direct.reachable &&
+        nonPred && finalObFalse && predOk,
+        JSON.stringify({ nsOk: ns.ok, total: ns.total, direct: ns.direct, detour: ns.detour, zeroMut, fOk: fOk.direct, fShort: fShort.direct, nonPred, finalObFalse, predOk }));
+    }
+
+    // p18-9: Stale invalidation & anti-double-click
+    {
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      let walkCount = 0;
+      m.walk = () => { walkCount++; };
+      const plan = api.buildAtlasRouteOptions(13, 20);
+      api.setExecFlag(true);
+      const rLock = api.executeAtlasRoute(plan, 'detour');
+      api.setExecFlag(false);
+      m.activeHeroIdx = 1;
+      const rHeroIdx = api.executeAtlasRoute(plan, 'detour');
+      m.activeHeroIdx = 0;
+      st.hero.id = 'other';
+      const rHeroId = api.executeAtlasRoute(plan, 'detour');
+      st.hero.id = 'h0';
+      st.day = 4;
+      const rDay = api.executeAtlasRoute(plan, 'detour');
+      st.day = 3;
+      m.hero.x = 16;
+      const rOrigin = api.executeAtlasRoute(plan, 'detour');
+      m.hero.x = 17;
+      m.hero.movePoints = 6.5;
+      const rMp = api.executeAtlasRoute(plan, 'detour');
+      m.hero.movePoints = 8.5;
+      const savedOb = m.objects.get('13,20');
+      m.objects.delete('13,20');
+      const rTargetGone = api.executeAtlasRoute(plan, 'detour');
+      m.objects.set('13,20', savedOb);
+      m.objects.set('17,22', { kind: 'monster', x: 17, y: 22, data: {} });
+      const rGuardAdded = api.executeAtlasRoute(plan, 'detour');
+      m.objects.delete('17,22');
+      m.hero.queuedGoal = { x: 20, y: 20 };
+      const rQg = api.executeAtlasRoute(plan, 'detour');
+      const availQg = api.canUseAtlasRoutePlanner();
+      m.hero.queuedGoal = null;
+      api.setUi({ isModalOpen: () => true });
+      const rModal = api.executeAtlasRoute(plan, 'detour'); // no fromAtlas -> blocked
+      // UI double-click lock & disabled btn-wm-plan under queuedGoal
+      const au = mkAtlasUi18();
+      let execCalls = 0;
+      const plannerSpy = {
+        getAvailability: () => api.canUseAtlasRoutePlanner(),
+        buildOptions: (tx, ty) => api.buildAtlasRouteOptions(tx, ty),
+        evaluateNextStop: (p, nx, ny) => api.evaluateAtlasNextStop(p, nx, ny),
+        describeTarget: (tx, ty) => api.getAtlasTargetInfo(tx, ty),
+        execute: () => { execCalls++; return { ok: true }; },
+      };
+      let dblOk = false, qgBtnDisabled = false;
+      try {
+        au.bindDoc();
+        au.u.openWorldMap(st, m, () => {}, null, { routePlanner: plannerSpy });
+        au.modalBox.getButton('btn-wm-plan')?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 13, y: 20 });
+        au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+        const go = au.modalBox.getButton('btn-wm-plan-go');
+        go?.onclick?.(); go?.onclick?.();
+        dblOk = execCalls === 1 && go?.disabled === true;
+        m.hero.queuedGoal = { x: 20, y: 20 };
+        au.u.openWorldMap(st, m, () => {}, null, { routePlanner: plannerSpy });
+        qgBtnDisabled = au.modalBox.getButton('btn-wm-plan')?.disabled === true;
+      } finally {
+        au.restore();
+      }
+      check('p18-9', 'Stale invalidation refuses all 9 mutations with 0 walk() fallback; UI double-click locks & queuedGoal disables toggle',
+        walkCount === 0 && !rLock.ok && rLock.reason === 'busy' && !rHeroIdx.ok && !rHeroId.ok && !rDay.ok &&
+        !rOrigin.ok && !rMp.ok && !rTargetGone.ok && !rGuardAdded.ok && !rQg.ok && !availQg.ok && availQg.reason === 'queuedGoal' &&
+        !rModal.ok && dblOk && qgBtnDisabled,
+        JSON.stringify({ walkCount, rLock: rLock.reason, rQg: rQg.reason, availQg, dblOk, execCalls, qgBtnDisabled }));
+    }
+
+    // p18-10: Undo, Ironman & Save v2 (exact 35 keys, zero new fields, pure ephemeral session)
+    {
+      const mapWalkSrc = fs.readFileSync(path.join(ROOT, 'js/map.js'), 'utf8');
+      const undoIntact = mapWalkSrc.includes('this._undoState = {') && mapWalkSrc.includes('explored: this._snapshotExplored()');
+      const bspSrc18 = extractBraceFnP18(mainSrc, 'buildSavePayload');
+      const sv18 = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc18}\nreturn buildSavePayload;`)(
+        { playerHeroes: [], serialize: () => ({}) },
+        {
+          scenario: 'classic', heroClass: 'paladin', day: 3, res: {}, mines: {},
+          hero: { army: [], skills: {}, artifacts: [] }, heroes: [{ army: [], skills: {}, artifacts: [] }], activeHeroIdx: 0,
+          buildings: {}, warMachines: {}, weekEvent: null, obelisksVisited: 0, obeliskTotal: 3,
+          grailFound: false, landmarksVisited: {}, unlockedSpells: [], chronicle: [],
+          discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+          battlesWon: 0, totalKills: 0, barracksUpgraded: false, won: false,
+        },
+        () => 'normal', () => []
+      )();
+      const expectedKeys18 = [
+        'day', 'scenario', 'heroClass', 'campaignChapter', 'mutators', 'res', 'mines', 'buildings',
+        'warMachines', 'hero', 'heroes', 'activeHeroIdx', 'garrison', 'relicStash', 'capturedCastles',
+        'chronicle', 'weekEvent', 'obelisksVisited', 'obeliskTotal', 'grailFound', 'landmarksVisited',
+        'unlockedSpells', 'discoveredRegions', 'battleHistory', 'marketArtifacts', 'marketSold',
+        '_marketRerollDay', '_summonWeek', '_seenEvents', 'battlesWon', 'totalKills',
+        'barracksUpgraded', 'buildQueue', '_day2InvestHandled', 'won',
+      ].sort();
+      const saveOk18 = sv18.v === 2 && JSON.stringify(Object.keys(sv18.state).sort()) === JSON.stringify(expectedKeys18);
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      const stSnap = JSON.stringify(st);
+      const hSnap = JSON.stringify(m.hero);
+      const lsSnap = JSON.stringify([...mockStore.entries()]);
+      const au = mkAtlasUi18();
+      try {
+        au.bindDoc();
+        au.u.openWorldMap(st, m, () => {}, null, {
+          routePlanner: {
+            getAvailability: () => api.canUseAtlasRoutePlanner(),
+            buildOptions: (tx, ty) => api.buildAtlasRouteOptions(tx, ty),
+            evaluateNextStop: (p, nx, ny) => api.evaluateAtlasNextStop(p, nx, ny),
+            describeTarget: (tx, ty) => api.getAtlasTargetInfo(tx, ty),
+            execute: (p, k) => api.executeAtlasRoute(p, k, { fromAtlas: true }),
+          },
+        });
+        au.modalBox.getButton('btn-wm-plan')?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 13, y: 20 });
+        au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+        au.hoverBar.querySelector('[data-wm-route="detour"]')?.onclick?.();
+        au.u.closeModal();
+      } finally {
+        au.restore();
+      }
+      const noLeak = JSON.stringify(st) === stSnap && JSON.stringify(m.hero) === hSnap && JSON.stringify([...mockStore.entries()]) === lsSnap;
+      check('p18-10', 'Undo snapshot intact, save v:2 exact 35 keys, planning session leaves state/hero/queuedGoal/localStorage untouched',
+        undoIntact && saveOk18 && noLeak,
+        JSON.stringify({ undoIntact, saveOk18, keyCount: Object.keys(sv18.state).length, noLeak }));
+    }
+
+    // p18-11: Performance budgets (<=9 build, <=1 next, 0 switch/mousemove/lang/draw) & mode isolation
+    {
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const origFp = m.findPath.bind(m);
+      let fpCalls = 0;
+      m.findPath = (...args) => { fpCalls++; return origFp(...args); };
+      const { api } = makeP18Env(m, st);
+      fpCalls = 0;
+      const plan = api.buildAtlasRouteOptions(13, 20);
+      const buildCalls = fpCalls;
+      fpCalls = 0;
+      api.evaluateAtlasNextStop(plan, 11, 19);
+      const nextCalls = fpCalls;
+      const au = mkAtlasUi18();
+      let idleCalls = -1;
+      try {
+        au.bindDoc();
+        au.u.openWorldMap(st, m, () => {}, null, {
+          routePlanner: {
+            getAvailability: () => api.canUseAtlasRoutePlanner(),
+            buildOptions: (tx, ty) => api.buildAtlasRouteOptions(tx, ty),
+            evaluateNextStop: (p, nx, ny) => api.evaluateAtlasNextStop(p, nx, ny),
+            describeTarget: (tx, ty) => api.getAtlasTargetInfo(tx, ty),
+            execute: (p, k) => api.executeAtlasRoute(p, k, { fromAtlas: true }),
+          },
+        });
+        au.modalBox.getButton('btn-wm-plan')?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 13, y: 20 });
+        au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+        fpCalls = 0;
+        au.hoverBar.querySelector('[data-wm-route="detour"]')?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 16, y: 22 });
+        au.canvasEl.onmousemove({ clientX: 2, clientY: 2 });
+        i18n.setLang('en');
+        au.u._modalRerender?.();
+        i18n.setLang('zh');
+        au.u._modalRerender?.();
+        idleCalls = fpCalls;
+      } finally {
+        au.restore();
+      }
+      const hiddenModes = [
+        api.canUseAtlasRoutePlanner({ ...st, day: 2 }, m),
+        api.canUseAtlasRoutePlanner({ ...st, mode: 'battle' }, m),
+        api.canUseAtlasRoutePlanner({ ...st, arena: { active: true } }, m),
+        api.canUseAtlasRoutePlanner({ ...st, skirmish: { active: true } }, m),
+        api.canUseAtlasRoutePlanner({ ...st, over: true }, m),
+      ].every(r => r.visible === false && r.ok === false);
+      api.setPhotoMode(true);
+      const photoHidden = api.canUseAtlasRoutePlanner(st, m).visible === false;
+      api.setPhotoMode(false);
+      check('p18-11', 'Perf budgets (build<=9, next<=1, switch/mousemove/lang/draw=0) & mode isolation (Day<3/battle/arena/skirmish/over/photoMode)',
+        buildCalls <= 9 && nextCalls <= 1 && idleCalls === 0 && hiddenModes && photoHidden,
+        JSON.stringify({ buildCalls, nextCalls, idleCalls, hiddenModes, photoHidden }));
+    }
+
+    // p18-12: i18n (25 wm.plan.* keys), UI ([data-wmf]=5, unique .btn-primary, ZH<->EN, Slice 4 ticks/perf-low/cb-mode/DPR), CSS, exports, README, 16 frozen, 4-scenario multi-seed sweep
+    {
+      const wmPlanKeys = [
+        'wm.plan.open', 'wm.plan.exit', 'wm.plan.pick', 'wm.plan.direct', 'wm.plan.detour',
+        'wm.plan.cost', 'wm.plan.reveal', 'wm.plan.extra', 'wm.plan.remaining',
+        'wm.plan.next', 'wm.plan.nextPick', 'wm.plan.nextClear', 'wm.plan.nextOk', 'wm.plan.nextShort',
+        'wm.plan.nextGuard', 'wm.plan.nextUnknown', 'wm.plan.guard', 'wm.plan.unknown',
+        'wm.plan.todayOnly', 'wm.plan.queuedLock', 'wm.plan.busy', 'wm.plan.invalid', 'wm.plan.go',
+        'wm.plan.changed', 'wm.plan.ariaRoute',
+      ];
+      const phOf = (s) => [...String(s).matchAll(/\{[^}]+\}/g)].map(m => m[0]).sort().join(',');
+      const i18nErrs = [];
+      for (const k of wmPlanKeys) {
+        i18n.setLang('zh'); const zv = i18n.t(k);
+        i18n.setLang('en'); const ev = i18n.t(k);
+        if (!zv || zv === k || !ev || ev === k) i18nErrs.push(`${k}:missing`);
+        if (CJK_RE.test(ev)) i18nErrs.push(`${k}:cjk`);
+        if (phOf(zv) !== phOf(ev)) i18nErrs.push(`${k}:ph`);
+      }
+
+      // UI, ZH<->EN hot-switch, Slice 4 ticks, perf-low, cb-mode, DPR
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      const au = mkAtlasUi18();
+      const mmDpr = { renderToCanvas: () => ({ width: 380, height: 380, atlasDpr: 2 }) };
+      let tabCountOk = false, noWmfOnPlan = false, uniquePrimaryOk = false, enZeroCjk = false, keepsDestEn = false;
+      let clipOk = false, dprOk = false, ticksOk = false, perfLowZero = false, cbCyanOk = false, escDiscards = false;
+      try {
+        au.bindDoc();
+        i18n.setLang('zh');
+        au.u.openWorldMap(st, m, () => {}, mmDpr, {
+          routePlanner: {
+            getAvailability: () => api.canUseAtlasRoutePlanner(),
+            buildOptions: (tx, ty) => api.buildAtlasRouteOptions(tx, ty),
+            evaluateNextStop: (p, nx, ny) => api.evaluateAtlasNextStop(p, nx, ny),
+            describeTarget: (tx, ty) => api.getAtlasTargetInfo(tx, ty),
+            execute: (p, k) => api.executeAtlasRoute(p, k, { fromAtlas: true }),
+          },
+        });
+        const planToggle = au.modalBox.getButton('btn-wm-plan');
+        tabCountOk = au.modalBox.querySelectorAll('[data-wmf]').length === 5;
+        noWmfOnPlan = !!planToggle && planToggle.getAttribute('data-wmf') === null;
+        planToggle?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 13, y: 20 });
+        au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+        au.hoverBar.querySelector('#btn-wm-plan-next')?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 11, y: 19 });
+        au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+        au.canvasLog.length = 0;
+        au.hoverBar.querySelector('[data-wm-route="detour"]')?.onclick?.();
+        const primaries = au.modalBox.querySelectorAll('button').filter(b => b.classList.contains('btn-primary'));
+        uniquePrimaryOk = primaries.length === 1 && primaries[0].id === 'btn-wm-plan-go';
+        const ticksNorm = Number(au.canvasEl.dataset.planExtraTicks || '0');
+        clipOk = au.canvasLog.some(e => e.op === 'clip');
+        dprOk = au.canvasLog.some(e => e.op === 'setTransform' && e.args[0] === 2 && e.args[3] === 2);
+        ticksOk = ticksNorm > 0 && ticksNorm <= 32;
+        // cb-mode check
+        document.body.classList.add('cb-mode');
+        au.canvasLog.length = 0;
+        au.hoverBar.querySelector('[data-wm-route="detour"]')?.onclick?.();
+        cbCyanOk = au.canvasLog.some(e => e.op === 'stroke' && e.strokeStyle === '#56B4E9');
+        document.body.classList.remove('cb-mode');
+        // perf-low check
+        document.body.classList.add('perf-low');
+        au.hoverBar.querySelector('[data-wm-route="detour"]')?.onclick?.();
+        perfLowZero = au.canvasEl.dataset.planExtraTicks === '0';
+        document.body.classList.remove('perf-low');
+        // ZH -> EN hot-switch preserves destination/route/nextStop with 0 CJK
+        i18n.setLang('en');
+        au.u._modalRerender?.();
+        const hbEn = au.hoverBar.getRawHtml();
+        const mbEn = au.modalBox.getButton('btn-wm-plan-go')?.textContent || '';
+        enZeroCjk = !CJK_RE.test(hbEn) && !CJK_RE.test(mbEn);
+        keepsDestEn = /Obelisk/i.test(hbEn) && /Library/i.test(hbEn) && au.canvasEl.dataset.planRoute === 'detour';
+        au.u.closeModal();
+        escDiscards = !au.u.isModalOpen();
+      } finally {
+        document.body.classList.toggle('cb-mode', prevBodyClasses.cb);
+        document.body.classList.toggle('perf-low', prevBodyClasses.perfLow);
+        au.restore();
+      }
+
+      // CSS Phase 18 selectors, PRM, Phase 16+ tail invariants, braces
+      const p18CssIdx = css.indexOf('/* ---------- Phase 18:');
+      const p18Css = p18CssIdx >= 0 ? css.slice(p18CssIdx) : '';
+      const p16Tail18 = css.slice(css.indexOf('/* ---------- Phase 16:'));
+      const reqCss18 = [
+        '#btn-wm-plan', '.wm-hover-bar.is-plan-mode', '.wm-plan-head', '.wm-plan-routes',
+        '.wm-route-opt', '.wm-swatch-solid', '.wm-swatch-dashed', '.wm-plan-next-badge',
+        '#btn-wm-plan-go', 'body.cb-mode', 'body.perf-low', 'prefers-reduced-motion', 'min-height: 44px',
+      ];
+      const missCss18 = reqCss18.filter(s => !p18Css.includes(s));
+      const tail18Ok = !/\binfinite\b/i.test(p16Tail18) && !/(?<![-\w])content\s*:/.test(p16Tail18) && !/outline\s*:\s*none/i.test(p16Tail18) &&
+        [...p16Tail18.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 160);
+      let dp18 = 0, min18 = 0, str18 = null, cmt18 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmt18) { if (ch === '*' && nx === '/') { cmt18 = false; i++; } continue; }
+        if (str18) { if (ch === '\\') { i++; continue; } if (ch === str18) str18 = null; continue; }
+        if (ch === '/' && nx === '*') { cmt18 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { str18 = ch; continue; }
+        if (ch === '{') dp18++;
+        else if (ch === '}') { dp18--; if (dp18 < min18) min18 = dp18; }
+      }
+      const css18Ok = p18Css.length > 0 && missCss18.length === 0 && tail18Ok && dp18 === 0 && min18 === 0;
+
+      // 10 __game exports, README bullet, 16 frozen paths 0-diff
+      const gameExp18 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+      const hooks18 = [
+        'canUseAtlasRoutePlanner', 'getAtlasTargetInfo', 'countRouteReveal', 'computeRouteRevealMask',
+        'isAtlasRouteEligible', 'evaluateAtlasDetour', 'buildAtlasRouteOptions', 'evaluateAtlasNextStop',
+        'executeAtlasRoute', 'canPreviewNextStopFromTarget',
+      ];
+      const missHooks18 = hooks18.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp18));
+      const rm18 = read('README.md');
+      const readme18Ok = rm18.includes('远征测绘') && rm18.includes('探索绕行') && rm18.includes('下一站');
+      const frozen18 = [
+        'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js',
+        'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/',
+        'js/minimap.js', 'js/utils.js', 'js/audio_ex.js', 'js/achievements.js', 'index.html',
+      ];
+      const frozen18Ok = runCmd('git', ['diff', '--exit-code', '--', ...frozen18]).status === 0;
+
+      // 4-scenario multi-seed sweep
+      const scenKeys18 = Object.keys(SC18);
+      let sweepChecked = 0, sweepBad = [];
+      for (const sc of scenKeys18) {
+        for (let i = 1; i <= 4; i++) {
+          const mw = makeWorld18({ scenario: sc, seed: `P18-${sc}-${i}`, day: 3 });
+          const mst = { mode: 'map', over: false, arena: null, skirmish: null, day: 3, scenario: sc, activeHeroIdx: 0, hero: { id: 'h0', level: 2, mp: 10, mpMax: 16, _sleeping: false } };
+          mw.hero.movePoints = 10;
+          const { api: mapi } = makeP18Env(mw, mst);
+          // Pick a valid explored target >=4 cost if available
+          let chosen = null;
+          for (let dx = -6; dx <= 6 && !chosen; dx++) {
+            for (let dy = -6; dy <= 6 && !chosen; dy++) {
+              const tx = mw.hero.x + dx, ty = mw.hero.y + dy;
+              if (!mapi.getAtlasTargetInfo(tx, ty)) continue;
+              const pl = mapi.buildAtlasRouteOptions(tx, ty);
+              if (pl?.ok && pl.direct.total >= 4) { chosen = { tx, ty, pl }; break; }
+            }
+          }
+          if (!chosen) continue;
+          sweepChecked++;
+          const pl2 = mapi.buildAtlasRouteOptions(chosen.tx, chosen.ty);
+          if (JSON.stringify(chosen.pl) !== JSON.stringify(pl2)) sweepBad.push(`${sc}#${i}:nondet`);
+          const routes = [chosen.pl.direct, ...(chosen.pl.detour ? [chosen.pl.detour] : [])];
+          for (const rt of routes) {
+            const seen = new Set([`${mw.hero.x},${mw.hero.y}`]);
+            let px = mw.hero.x, py = mw.hero.y, sum = 0;
+            for (const step of rt.steps) {
+              const ddx = step.x - px, ddy = step.y - py;
+              if (Math.max(Math.abs(ddx), Math.abs(ddy)) !== 1) sweepBad.push(`${sc}#${i}:jump`);
+              const k = `${step.x},${step.y}`;
+              if (seen.has(k)) sweepBad.push(`${sc}#${i}:dupe`);
+              seen.add(k);
+              if (ddx !== 0 && ddy !== 0 && (!mapi.exploredPassFn(px, step.y, mw) || !mapi.exploredPassFn(step.x, py, mw))) {
+                sweepBad.push(`${sc}#${i}:diagCut`);
+              }
+              sum += step.cost; px = step.x; py = step.y;
+            }
+            if (Math.abs(sum - rt.total) > 0.001) sweepBad.push(`${sc}#${i}:costSum`);
+          }
+          mw.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(true));
+          const fpl = mapi.buildAtlasRouteOptions(chosen.tx, chosen.ty);
+          if (fpl?.ok && fpl.detour !== null) sweepBad.push(`${sc}#${i}:fullDetour`);
+        }
+      }
+
+      check('p18-12', 'UI/i18n/Slice4/CSS/exports/README/16-frozen/4-scenario sweep (25 keys, 5 [data-wmf], unique .btn-primary, DPR/clip/cb-mode/perf-low)',
+        i18nErrs.length === 0 && tabCountOk && noWmfOnPlan && uniquePrimaryOk && enZeroCjk && keepsDestEn &&
+        clipOk && dprOk && ticksOk && perfLowZero && cbCyanOk && escDiscards &&
+        css18Ok && missHooks18.length === 0 && readme18Ok && frozen18Ok && sweepChecked >= 4 && sweepBad.length === 0,
+        JSON.stringify({ i18nErrs, tabCountOk, noWmfOnPlan, uniquePrimaryOk, enZeroCjk, keepsDestEn, clipOk, dprOk, ticksOk, perfLowZero, cbCyanOk, escDiscards, css18Ok, missCss18, tail18Ok, dp18, min18, missHooks18, readme18Ok, frozen18Ok, sweepChecked, sweepBad }));
+    }
+
+    // p18-w3 (Wave 3 fixes #21/#22/#23): hidden enemyHero invariance, reason forwarding/busy/0.1 tiny deficit/[data-wmf] rerenderKeepFocus, CSS perf-low !important & inline swatch
+    {
+      // 1) #21: explored non-visible enemyHero matches empty tile in getAtlasTargetInfo/buildAtlasRouteOptions/evaluateAtlasNextStop; water/mountain still null; visible still null; execute rejects with 'changed'
+      const { m, st } = makeIsle673Day3({ movePoints: 8.5 });
+      const { api } = makeP18Env(m, st);
+      let walkCntW3 = 0;
+      m.walk = () => { walkCntW3++; };
+      // Pick explored grass tile (16,22) and explored water/mountain tile (set one cleanly)
+      m.explored[16][22] = true; m.visible[16][22] = false;
+      m.type[16][22] = 'grass'; m.objects.delete('16,22');
+      const emptyInfo = api.getAtlasTargetInfo(16, 22);
+      const emptyPlan = api.buildAtlasRouteOptions(16, 22);
+      const basePlan13 = api.buildAtlasRouteOptions(13, 20);
+      const emptyNext = api.evaluateAtlasNextStop(basePlan13, 16, 22);
+      m.objects.set('16,22', { kind: 'enemyHero', x: 16, y: 22, data: { name: 'Hidden' } });
+      const hidInfo = api.getAtlasTargetInfo(16, 22);
+      const hidPlan = api.buildAtlasRouteOptions(16, 22);
+      const hidNext = api.evaluateAtlasNextStop(basePlan13, 16, 22);
+      const mpPreExec = m.hero.movePoints, hxPreExec = m.hero.x, hyPreExec = m.hero.y;
+      const execHid = api.executeAtlasRoute(hidPlan, 'direct');
+      const execSafe = !execHid.ok && execHid.reason === 'changed' && walkCntW3 === 0 && m.hero.movePoints === mpPreExec && m.hero.x === hxPreExec && m.hero.y === hyPreExec;
+      m.visible[16][22] = true;
+      const visInfo = api.getAtlasTargetInfo(16, 22);
+      m.visible[16][22] = false; m.type[16][22] = 'mountain';
+      const mtnInfo = api.getAtlasTargetInfo(16, 22);
+      m.objects.delete('16,22');
+      const enemyHeroInvarOk =
+        emptyInfo?.kind === 'tile' && hidInfo?.kind === 'tile' && hidInfo?.obj === null &&
+        JSON.stringify(emptyInfo) === JSON.stringify(hidInfo) &&
+        JSON.stringify(emptyPlan) === JSON.stringify(hidPlan) &&
+        JSON.stringify(emptyNext) === JSON.stringify(hidNext) &&
+        visInfo === null && mtnInfo === null && execSafe;
+
+      // 2) #23: goBtn reason forwarding (queuedGoal/changed/busy), wm.plan.busy ZH/EN, tiny deficit 0.02 -> 0.1 while reachable=false, [data-wmf] rerenderKeepFocus (0 A*)
+      const { m: m2, st: st2 } = makeIsle673Day3({ movePoints: 8.5 });
+      const origFp2 = m2.findPath.bind(m2);
+      let fpW3 = 0;
+      m2.findPath = (...args) => { fpW3++; return origFp2(...args); };
+      const { api: api2 } = makeP18Env(m2, st2);
+      i18n.setLang('zh'); const busyZh = i18n.t('wm.plan.busy');
+      i18n.setLang('en'); const busyEn = i18n.t('wm.plan.busy');
+      const busyKeyOk = busyZh && busyZh !== 'wm.plan.busy' && busyEn && busyEn !== 'wm.plan.busy' && !CJK_RE.test(busyEn);
+
+      const au = mkAtlasUi18();
+      let execReason = 'queuedGoal';
+      const reasonResults = {};
+      let tinyZhOk = false, tinyEnOk = false, wmfKeepFocusOk = false, wmfFpZero = false;
+      const origOpenModal = au.u.openModal;
+      const rerenderFlags = [];
+      au.u.openModal = (html) => {
+        rerenderFlags.push(!!au.u._isRerenderingModal);
+        return origOpenModal.call(au.u, html);
+      };
+      try {
+        au.bindDoc();
+        const plannerW3 = {
+          getAvailability: () => api2.canUseAtlasRoutePlanner(),
+          buildOptions: (tx, ty) => api2.buildAtlasRouteOptions(tx, ty),
+          evaluateNextStop: () => ({
+            ok: true, reason: null, target: { x: 11, y: 19 },
+            steps: [{ x: 12, y: 20, cost: 1 }], total: 1,
+            direct: { remAfterFirst: 0.98, deficit: 0.02, reachable: false },
+            detour: { remAfterFirst: 0.5, deficit: 0.5, reachable: false },
+          }),
+          describeTarget: (tx, ty) => api2.getAtlasTargetInfo(tx, ty),
+          execute: () => ({ ok: false, reason: execReason }),
+        };
+        for (const rsn of ['queuedGoal', 'changed', 'busy']) {
+          execReason = rsn;
+          i18n.setLang('en');
+          au.u.openWorldMap(st2, m2, () => {}, null, { routePlanner: plannerW3 });
+          au.modalBox.getButton('btn-wm-plan')?.onclick?.();
+          au.canvasEl.__atlasClientToTile = () => ({ x: 13, y: 20 });
+          au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+          au.modalBox.getButton('btn-wm-plan-go')?.onclick?.();
+          reasonResults[rsn] = au.hoverBar.getRawHtml();
+        }
+        // Tiny deficit 0.02 -> displays 0.1 while reachable=false (.is-short)
+        i18n.setLang('en');
+        au.u.openWorldMap(st2, m2, () => {}, null, { routePlanner: plannerW3 });
+        au.modalBox.getButton('btn-wm-plan')?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 13, y: 20 });
+        au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+        au.hoverBar.querySelector('#btn-wm-plan-next')?.onclick?.();
+        au.canvasEl.__atlasClientToTile = () => ({ x: 11, y: 19 });
+        au.canvasEl.onclick({ clientX: 1, clientY: 1 });
+        const tinyEnHtml = au.hoverBar.getRawHtml();
+        tinyEnOk = tinyEnHtml.includes('is-short') && tinyEnHtml.includes('0.1 short') && !tinyEnHtml.includes('0 short');
+        i18n.setLang('zh');
+        au.u._modalRerender?.();
+        const tinyZhHtml = au.hoverBar.getRawHtml();
+        tinyZhOk = tinyZhHtml.includes('is-short') && tinyZhHtml.includes('下一站差0.1点') && !tinyZhHtml.includes('下一站差0点');
+        // [data-wmf] switch preserves focus via rerenderKeepFocus (0 A* calls)
+        rerenderFlags.length = 0;
+        fpW3 = 0;
+        au.modalBox.querySelectorAll('[data-wmf]').find(b => b.dataset.wmf === 'mine')?.onclick?.();
+        wmfKeepFocusOk = rerenderFlags.length === 1 && rerenderFlags[0] === true;
+        wmfFpZero = fpW3 === 0;
+      } finally {
+        au.restore();
+      }
+      const fwdOk =
+        reasonResults.queuedGoal?.includes(i18n.t('wm.plan.queuedLock')) || false;
+      i18n.setLang('en');
+      const reasonFwdOk =
+        reasonResults.queuedGoal.includes(i18n.t('wm.plan.queuedLock')) &&
+        reasonResults.changed.includes(i18n.t('wm.plan.changed')) &&
+        reasonResults.busy.includes(i18n.t('wm.plan.busy'));
+
+      // 3) #22: CSS perf-low/perf-low.cb-mode !important overrides + inline swatch rules + tail & braces
+      const p18CssW3 = css.slice(css.indexOf('/* ---------- Phase 18:'));
+      const ruleHas18 = (sel, re) => {
+        const idx = p18CssW3.indexOf(`${sel} {`);
+        if (idx < 0) return false;
+        const end = p18CssW3.indexOf('}', idx);
+        return end > idx && re.test(p18CssW3.slice(idx, end + 1));
+      };
+      const perfImpOk = [
+        'body.perf-low #btn-wm-plan',
+        'body.perf-low #btn-wm-plan:hover:not(:disabled)',
+        'body.perf-low #btn-wm-plan:disabled',
+        'body.perf-low #btn-wm-plan-next',
+        'body.perf-low #btn-wm-plan-next:hover:not(:disabled)',
+        'body.perf-low #btn-wm-plan-next:disabled',
+        'body.perf-low.cb-mode #btn-wm-plan',
+        'body.perf-low.cb-mode #btn-wm-plan:hover:not(:disabled)',
+        'body.perf-low.cb-mode #btn-wm-plan:disabled',
+        'body.perf-low.cb-mode #btn-wm-plan-next',
+        'body.perf-low.cb-mode #btn-wm-plan-next:hover:not(:disabled)',
+        'body.perf-low.cb-mode #btn-wm-plan-next:disabled',
+      ].every(sel => ruleHas18(sel, /background:\s*#[0-9a-f]{3,6}\s*!important/i)) &&
+        /body\.perf-low #btn-wm-plan\.active[\s\S]{0,120}background:\s*#[0-9a-f]{3,6}\s*!important/i.test(p18CssW3) &&
+        /body\.perf-low #btn-wm-plan-next\.active[\s\S]{0,120}background:\s*#[0-9a-f]{3,6}\s*!important/i.test(p18CssW3) &&
+        /body\.perf-low\.cb-mode #btn-wm-plan\.active[\s\S]{0,120}background:\s*#[0-9a-f]{3,6}\s*!important/i.test(p18CssW3) &&
+        /body\.perf-low\.cb-mode #btn-wm-plan-next\.active[\s\S]{0,120}background:\s*#[0-9a-f]{3,6}\s*!important/i.test(p18CssW3);
+      const swatchLayoutOk =
+        ruleHas18('.wm-route-opt', /flex-wrap:\s*nowrap/) &&
+        ruleHas18('.wm-route-opt', /align-items:\s*flex-start/) &&
+        ruleHas18('.wm-swatch-solid', /margin-top:\s*6px/) &&
+        ruleHas18('.wm-swatch-dashed', /margin-top:\s*6px/) &&
+        ruleHas18('.wm-plan-meta', /flex:\s*1 1 0/) &&
+        ruleHas18('.wm-plan-meta', /width:\s*auto/);
+      const p16TailW3_18 = css.slice(css.indexOf('/* ---------- Phase 16:'));
+      const tail18W3Ok = !/\binfinite\b/i.test(p16TailW3_18) && !/(?<![-\w])content\s*:/.test(p16TailW3_18) && !/outline\s*:\s*none/i.test(p16TailW3_18) &&
+        [...p16TailW3_18.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 160);
+      let dp18W3 = 0, min18W3 = 0, str18W3 = null, cmt18W3 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmt18W3) { if (ch === '*' && nx === '/') { cmt18W3 = false; i++; } continue; }
+        if (str18W3) { if (ch === '\\') { i++; continue; } if (ch === str18W3) str18W3 = null; continue; }
+        if (ch === '/' && nx === '*') { cmt18W3 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { str18W3 = ch; continue; }
+        if (ch === '{') dp18W3++;
+        else if (ch === '}') { dp18W3--; if (dp18W3 < min18W3) min18W3 = dp18W3; }
+      }
+      const css18W3Ok = perfImpOk && swatchLayoutOk && tail18W3Ok && dp18W3 === 0 && min18W3 === 0;
+
+      check('p18-w3', 'Wave 3 fixes: hidden enemyHero invariance, reason forwarding/busy/0.1 tiny deficit/[data-wmf] keepFocus, perf-low !important & inline swatch',
+        enemyHeroInvarOk && busyKeyOk && reasonFwdOk && tinyEnOk && tinyZhOk && wmfKeepFocusOk && wmfFpZero && css18W3Ok,
+        JSON.stringify({ enemyHeroInvarOk, execSafe, busyKeyOk, reasonFwdOk, tinyEnOk, tinyZhOk, wmfKeepFocusOk, wmfFpZero, perfImpOk, swatchLayoutOk, tail18W3Ok, dp18W3, min18W3 }));
+    }
+  } finally {
+    document.body.classList.toggle('cb-mode', prevBodyClasses.cb);
+    document.body.classList.toggle('perf-low', prevBodyClasses.perfLow);
+    i18n.setLang(prevLangP18);
+  }
+}
+
+// ---------- (ag) Phase 19 "敌方英雄与 AI 压力可读性：看得懂的对手下一步" (Carbon p19-1..p19-10) ----------
+console.log('\n=== (ag) Phase 19 "敌方英雄与 AI 压力可读性：看得懂的对手下一步" (Carbon p19-1..p19-10) ===');
+{
+  const { UI: UI19 } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+  const { MINES: MN19, UNITS: U19, RECRUITABLE: REC19, RECRUITABLE2: REC2_19 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { LANDMARKS: LM19, ARTIFACTS_FULL: AF19, ARTIFACTS: AR19, ARTIFACT_SETS: AS19 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+
+  const extractFnP19 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const tuningMatch19 = mainSrc.match(/const ENEMY_AI_TUNING = Object\.freeze\(\{[\s\S]*?\n\}\);/);
+  const tuningDecl19 = tuningMatch19 ? tuningMatch19[0] : '';
+  const p19FnNames = [
+    'armyPower', 'getEnemyAiTuning', 'isEnemyAiV2Active', 'chebyshevDist',
+    'getAllPlayerHeroTiles', 'canEnemyEngageInTurn', 'evaluateEnemyHeroDecision',
+    'getEnemyHeroIntent', 'selectBorderAlertThreat',
+    'isTileExploredIn', 'isEnemyHeroVisibleLive', 'isEnemyForecastGated',
+    'getEnemyCommanderStats', 'traceEnemyPathToAdjacent', 'getEnemyHeroForecast',
+    'resolveTodayLandingTile', 'evaluateTileEnemyExposure', 'getEnemyCastleSchedule',
+    'pickTopVisibleEnemyThreat', 'getUrgentEnemyInterceptAction', 'getMidgameCacheSig',
+    'isTileExplored', 'getOrdinaryTargetInfo', 'isPathUnguarded', 'getExploreTargetBaseScore',
+    'summarizePathEnRouteLoot', 'findBestDay3Exploration',
+  ];
+  const p19FnSrcs = p19FnNames.map(n => extractFnP19(mainSrc, n));
+  const fmtMove1Src19 = extractFnP19(mainSrc, 'fmtMove1');
+  const makePaSrc19 = extractFnP19(mainSrc, 'makePrimaryAction');
+  const canRecruitSrc19 = extractFnP19(mainSrc, 'canHeroActuallyRecruit');
+
+  const makeP19World = ({
+    size = 30, hero = { x: 10, y: 10, movePoints: 12, moveMax: 12, sleeping: false, queuedGoal: null },
+    playerHeroes = null, enemyHeroes = [], objects = null, explored = null, visible = null,
+    tileType = () => 'grass', blocked = false,
+  } = {}) => {
+    const objs = objects instanceof Map ? objects : new Map();
+    if (!(objects instanceof Map)) {
+      for (const eh of enemyHeroes) {
+        if (eh && Number.isFinite(eh.x) && Number.isFinite(eh.y)) objs.set(`${eh.x},${eh.y}`, eh);
+      }
+    }
+    const expGrid = explored || Array.from({ length: size }, () => Array(size).fill(true));
+    const visGrid = visible || Array.from({ length: size }, () => Array(size).fill(true));
+    const typeGrid = Array.from({ length: size }, (_, x) => Array.from({ length: size }, (__, y) => tileType(x, y)));
+    const w = {
+      built: true, hero, playerHeroes: playerHeroes || [hero], enemyHeroes, objects: objs,
+      castlePos: { x: 2, y: 2 }, explored: expGrid, visible: visGrid, type: typeGrid,
+      _previewPathSteps: null,
+      inBounds: (x, y) => x >= 0 && y >= 0 && x < size && y < size,
+      tileCost: () => 1,
+      enemyPassable(eh, x, y) {
+        if (!this.inBounds(x, y)) return false;
+        const tt = this.type[x][y];
+        if (tt === 'water' || tt === 'mountain') return false;
+        if (this.playerHeroes.some(ph => ph && ph.x === x && ph.y === y)) return false;
+        const o = this.objects.get(`${x},${y}`);
+        return !o || o === eh;
+      },
+      guardAt(x, y) {
+        const o = this.objects.get(`${x},${y}`);
+        return (o && (o.kind === 'monster' || o.kind === 'enemyHero')) ? o : null;
+      },
+      findPath(sx, sy, tx, ty, passFn = null) {
+        if (blocked) return null;
+        if (sx === tx && sy === ty) return { steps: [], total: 0 };
+        const steps = [];
+        let cx = sx, cy = sy;
+        let guard = 0;
+        while ((cx !== tx || cy !== ty) && guard++ < size * 2) {
+          const dx = tx === cx ? 0 : (tx > cx ? 1 : -1);
+          const dy = ty === cy ? 0 : (ty > cy ? 1 : -1);
+          const nx = cx + dx, ny = cy + dy;
+          if (passFn && !passFn(nx, ny)) return null;
+          steps.push({ x: nx, y: ny, cost: 1 });
+          cx = nx; cy = ny;
+        }
+        return { steps, total: steps.length };
+      },
+      bestAdjacentTile(obj) {
+        let best = null;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            if (!dx && !dy) continue;
+            const ax = obj.x + dx, ay = obj.y + dy;
+            if (!this.inBounds(ax, ay) || this.type[ax][ay] === 'water' || this.type[ax][ay] === 'mountain') continue;
+            const occ = this.objects.get(`${ax},${ay}`);
+            if (occ && occ !== obj) continue;
+            if (ax === this.hero.x && ay === this.hero.y) {
+              return { x: ax, y: ay, path: { steps: [], total: 0 } };
+            }
+            const p = this.findPath(this.hero.x, this.hero.y, ax, ay);
+            if (!p) continue;
+            if (!best || p.total < best.path.total) best = { x: ax, y: ay, path: p };
+          }
+        }
+        return best;
+      },
+    };
+    return w;
+  };
+
+  const makeP19Kit = ({
+    diffKey = 'normal',
+    st = { mode: 'map', scenario: 'classic', day: 5, mutators: [], won: false, over: false, hero: { army: [{ type: 'pikeman', count: 100 }], artifacts: [], level: 3 } },
+    w = makeP19World(),
+    standbySet = new Set(),
+    lang = 'zh',
+  } = {}) => {
+    setDifficulty(diffKey);
+    const liveDiff = getLiveDiff();
+    return new Function(
+      'UNITS', 'MINES', 'LANDMARKS', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'DIFF', 'getDifficultyKey',
+      'state', 'world', '_enemySpawnStandby', 'getLang', 'i18nT', 'mineName', 'resName', 'landmarkName', 'artifactName',
+      'enemyNameLabel', 'unitName', 'round1', 'RECRUITABLE', 'RECRUITABLE2', 'canAffordCost',
+      `${tuningDecl19}\n${fmtMove1Src19}\n${makePaSrc19}\n${canRecruitSrc19}\n${p19FnSrcs.join('\n')}\n` +
+      `return { ENEMY_AI_TUNING, armyPower, getEnemyCommanderStats, getEnemyHeroForecast, resolveTodayLandingTile, evaluateTileEnemyExposure, getEnemyCastleSchedule, pickTopVisibleEnemyThreat, getUrgentEnemyInterceptAction, selectBorderAlertThreat, getMidgameCacheSig, findBestDay3Exploration, isEnemyHeroVisibleLive, isTileExploredIn };`
+    )(
+      U19, MN19, LM19, AF19, AR19, AS19, liveDiff, () => diffKey,
+      st, w, standbySet, () => lang,
+      (k, d) => { i18n.setLang(lang); const v = i18n.t(k); return v === k ? d : v; },
+      i18n.mineName, i18n.resName, i18n.landmarkName, i18n.artifactName,
+      i18n.enemyNameLabel, i18n.unitName, (v) => Math.round((Number(v) || 0) * 10) / 10,
+      REC19, REC2_19, () => false
+    );
+  };
+
+  const decodeAttr19 = (v) => String(v || '')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+  const mkAtlasBox19 = (id) => {
+    const el = makeMockEl(id);
+    let htmlStr = '';
+    let elList = [];
+    const byId = new Map();
+    const parseAttrs = (attrStr) => {
+      const attrs = {};
+      for (const m of attrStr.matchAll(/([a-zA-Z0-9_:-]+)(?:="([^"]*)")?/g)) {
+        attrs[m[1]] = m[2] === undefined ? '' : decodeAttr19(m[2]);
+      }
+      return attrs;
+    };
+    const parse = (raw) => {
+      htmlStr = String(raw || '');
+      elList = [];
+      byId.clear();
+      const pushNode = (tag, attrRaw, inner) => {
+        const attrs = parseAttrs(attrRaw);
+        const existing = attrs.id && el._persistById?.get(attrs.id);
+        const node = existing || makeMockEl(attrs.id || '', { tagName: tag.toUpperCase() });
+        node.textContent = inner.replace(/<[^>]+>/g, '');
+        if (!existing) node.innerHTML = inner;
+        node.disabled = Object.prototype.hasOwnProperty.call(attrs, 'disabled');
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, v);
+          if (k === 'class') {
+            node.className = v;
+            node.classList = makeClassList(v.split(/\s+/).filter(Boolean));
+          }
+          if (k.startsWith('data-')) {
+            const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            node.dataset[camel] = v;
+          }
+        }
+        node.matchesTag = tag;
+        elList.push(node);
+        if (attrs.id && !byId.has(attrs.id)) byId.set(attrs.id, node);
+      };
+      for (const m of htmlStr.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)) pushNode('button', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<span\b([^>]*)>([\s\S]*?)<\/span>/gi)) pushNode('span', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<div\b([^>]*\bid="[^"]+"[^>]*)>([\s\S]*?)<\/div>/gi)) pushNode('div', m[1], m[2]);
+      for (const m of htmlStr.matchAll(/<canvas\b([^>]*)>([\s\S]*?)<\/canvas>/gi)) pushNode('canvas', m[1], m[2]);
+    };
+    el._persistById = new Map();
+    Object.defineProperty(el, 'innerHTML', { get: () => htmlStr, set: (v) => parse(v) });
+    const matchSel = (n, sel) => {
+      const s = sel.trim();
+      if (!s) return false;
+      if (s === 'button') return n.matchesTag === 'button';
+      if (s.startsWith('#')) return n.id === s.slice(1).split(/[\s[:.]/)[0];
+      if (/^(?:button)?(?:\[[a-zA-Z0-9_-]+(?:="[^"]*")?\])+$/.test(s)) {
+        if (s.startsWith('button') && n.matchesTag !== 'button') return false;
+        return [...s.matchAll(/\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/g)].every(([, k, v]) => {
+          const av = n.getAttribute(k);
+          return v === undefined ? av !== null : av === v;
+        });
+      }
+      const cm = s.match(/^([a-z]+)?\.([a-zA-Z0-9_-]+)$/);
+      if (cm) return (!cm[1] || n.matchesTag === cm[1]) && n.classList.contains(cm[2]);
+      return false;
+    };
+    el.querySelector = (sel) => elList.find(n => sel.split(',').some(p => matchSel(n, p))) || null;
+    el.querySelectorAll = (sel) => elList.filter(n => sel.split(',').some(p => matchSel(n, p)));
+    el.getButton = (bid) => byId.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+
+  const mkAtlasUi19 = () => {
+    const modalEl = makeMockEl('modal', { classes: ['hidden'] });
+    const modalBox = mkAtlasBox19('modal-box');
+    const hoverBar = mkAtlasBox19('wm-hover-bar');
+    const canvasLog = [];
+    const ctx2d = {
+      lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', fillStyle: '', strokeStyle: '', font: '', textAlign: '', textBaseline: '',
+      save() { canvasLog.push({ op: 'save' }); },
+      restore() { canvasLog.push({ op: 'restore' }); },
+      setTransform(...args) { canvasLog.push({ op: 'setTransform', args }); },
+      beginPath() { canvasLog.push({ op: 'beginPath' }); },
+      rect(...args) { canvasLog.push({ op: 'rect', args }); },
+      clip() { canvasLog.push({ op: 'clip' }); },
+      moveTo(...args) { canvasLog.push({ op: 'moveTo', args }); },
+      lineTo(...args) { canvasLog.push({ op: 'lineTo', args }); },
+      arc(...args) { canvasLog.push({ op: 'arc', args }); },
+      closePath() { canvasLog.push({ op: 'closePath' }); },
+      fill() { canvasLog.push({ op: 'fill', fillStyle: this.fillStyle }); },
+      stroke() { canvasLog.push({ op: 'stroke', strokeStyle: this.strokeStyle, lineWidth: this.lineWidth, dash: this._dash || [] }); },
+      fillRect(...args) { canvasLog.push({ op: 'fillRect', args, fillStyle: this.fillStyle }); },
+      strokeRect(...args) { canvasLog.push({ op: 'strokeRect', args }); },
+      fillText(...args) { canvasLog.push({ op: 'fillText', args }); },
+      setLineDash(d) { this._dash = Array.isArray(d) ? d.slice() : []; canvasLog.push({ op: 'setLineDash', args: this._dash }); },
+    };
+    const canvasEl = makeMockEl('wm-canvas', { tagName: 'CANVAS' });
+    canvasEl.getContext = () => ctx2d;
+    canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 380, height: 380 });
+    canvasEl.offsetWidth = 380; canvasEl.offsetHeight = 380; canvasEl.clientLeft = 0; canvasEl.clientTop = 0;
+    modalBox._persistById.set('wm-canvas', canvasEl);
+    modalBox._persistById.set('wm-hover-bar', hoverBar);
+    const origGetById = globalThis.document.getElementById;
+    const origGCS = globalThis.getComputedStyle;
+    const u = Object.create(UI19.prototype);
+    u.els = { modal: modalEl, modalBox, toasts: { querySelectorAll: () => [] }, labels: null, floaters: null };
+    u.h = {};
+    u._modalRerender = null;
+    u._isRerenderingModal = false;
+    u.hideTooltip = () => {};
+    u.attachTooltips = () => {};
+    u.isModalOpen = () => !modalEl.classList.contains('hidden');
+    u.toast = () => {};
+    u.openModal = (html) => { modalEl.classList.remove('hidden'); modalBox.innerHTML = String(html || ''); };
+    u.closeModal = () => { modalEl.classList.add('hidden'); u._modalRerender = null; };
+    const bindDoc = () => {
+      globalThis.document.getElementById = (id) => {
+        if (id === 'wm-canvas') return canvasEl;
+        if (id === 'wm-hover-bar') return hoverBar;
+        return modalBox.getButton(id) || hoverBar.getButton(id) || origGetById(id);
+      };
+      globalThis.getComputedStyle = () => ({
+        borderLeftWidth: '0', borderRightWidth: '0', borderTopWidth: '0', borderBottomWidth: '0',
+        paddingLeft: '0', paddingRight: '0', paddingTop: '0', paddingBottom: '0',
+      });
+    };
+    const restore = () => { globalThis.document.getElementById = origGetById; globalThis.getComputedStyle = origGCS; };
+    return { u, modalEl, modalBox, hoverBar, canvasEl, canvasLog, bindDoc, restore };
+  };
+
+  const prevLangP19 = i18n.getLang();
+  const prevDiffP19 = diffMod.getDifficultyKey();
+  const prevBody19 = {
+    cb: document.body.classList.contains('cb-mode'),
+    perfLow: document.body.classList.contains('perf-low'),
+  };
+
+  try {
+    // p19-1: Baseline save v:2 exact 35 keys, 7 __game exports, 16 frozen paths 0-diff, balance_sim sanity
+    {
+      const bspSrc19 = extractFnP19(mainSrc, 'buildSavePayload');
+      const sv19 = new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc19}\nreturn buildSavePayload;`)(
+        { playerHeroes: [], serialize: () => ({}) },
+        {
+          scenario: 'classic', heroClass: 'paladin', day: 5, res: {}, mines: {},
+          hero: { army: [], skills: {}, artifacts: [] }, heroes: [{ army: [], skills: {}, artifacts: [] }], activeHeroIdx: 0,
+          buildings: {}, warMachines: {}, weekEvent: null, obelisksVisited: 0, obeliskTotal: 3,
+          grailFound: false, landmarksVisited: {}, unlockedSpells: [], chronicle: [],
+          discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+          battlesWon: 0, totalKills: 0, barracksUpgraded: false, won: false,
+        },
+        () => 'normal', () => []
+      )();
+      const expectedKeys19 = [
+        'day', 'scenario', 'heroClass', 'campaignChapter', 'mutators', 'res', 'mines', 'buildings',
+        'warMachines', 'hero', 'heroes', 'activeHeroIdx', 'garrison', 'relicStash', 'capturedCastles',
+        'chronicle', 'weekEvent', 'obelisksVisited', 'obeliskTotal', 'grailFound', 'landmarksVisited',
+        'unlockedSpells', 'discoveredRegions', 'battleHistory', 'marketArtifacts', 'marketSold',
+        '_marketRerollDay', '_summonWeek', '_seenEvents', 'battlesWon', 'totalKills',
+        'barracksUpgraded', 'buildQueue', '_day2InvestHandled', 'won',
+      ].sort();
+      const saveOk19 = sv19.v === 2 && JSON.stringify(Object.keys(sv19.state).sort()) === JSON.stringify(expectedKeys19);
+
+      const gameExp19 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+      const hooks19 = [
+        'getEnemyCommanderStats', 'getEnemyHeroForecast', 'resolveTodayLandingTile',
+        'evaluateTileEnemyExposure', 'getEnemyCastleSchedule', 'pickTopVisibleEnemyThreat',
+        'getUrgentEnemyInterceptAction',
+      ];
+      const missHooks19 = hooks19.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp19));
+
+      const frozen19 = [
+        'index.html', 'js/map.js', 'js/minimap.js', 'js/battle.js', 'js/arena.js', 'js/events.js',
+        'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets', 'art', 'sw.js',
+        'scripts', 'js/achievements.js', 'js/utils.js', 'js/audio_ex.js',
+      ];
+      const frozen19Ok = runCmd('git', ['diff', '--exit-code', '--', ...frozen19]).status === 0;
+
+      const bsMod19 = await import(pathToFileURL(path.join(ROOT, 'tests/balance_sim.mjs')).href);
+      const bsOk19 = typeof bsMod19.createRng === 'function' && typeof bsMod19.simBattle === 'function' &&
+        bsMod19.createRng(673)() === bsMod19.createRng(673)();
+
+      check('p19-1', 'Baseline: save v:2 exact 35 keys, 7 __game exports, 16 frozen paths 0-diff & balance_sim module sanity',
+        saveOk19 && missHooks19.length === 0 && frozen19Ok && bsOk19,
+        JSON.stringify({ saveOk19, keyCount: Object.keys(sv19.state).length, missHooks19, frozen19Ok, bsOk19 }));
+    }
+
+    // p19-2: getEnemyHeroForecast full spectrum & ETA vs moveEnemyHero rules, standby clear, non-V2 no false defend, commander stats
+    {
+      const mkFoe = (x, y, orcs = 100, name = '黑暗骑士') => ({ kind: 'enemyHero', x, y, data: { name, stacks: [{ type: 'orc', count: orcs }] } });
+      const stBase = { mode: 'map', scenario: 'classic', day: 10, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } };
+
+      // Hard: steps=10, chase=12 (separate worlds so one enemy does not block the other's line path)
+      const ehChase = mkFoe(22, 10, 120); // dist=12, adj steps=11 -> ceil(11/10)=2
+      const ehEng = mkFoe(19, 10, 120);   // dist=9, adj steps=8 -> ceil(8/10)=1
+      const fcChase = makeP19Kit({ diffKey: 'hard', st: stBase, w: makeP19World({ enemyHeroes: [ehChase] }) }).getEnemyHeroForecast(ehChase);
+      const fcEng = makeP19Kit({ diffKey: 'hard', st: stBase, w: makeP19World({ enemyHeroes: [ehEng] }) }).getEnemyHeroForecast(ehEng);
+
+      // Owned mine within 6 outside chase -> raid_mine; unowned or >6 -> patrol
+      const ehRaid = mkFoe(25, 10, 100);
+      const objsRaid = new Map([
+        ['25,10', ehRaid],
+        ['25,15', { kind: 'mine', x: 25, y: 15, data: { mine: 'gold', owned: true } }], // dist=5 <= 6
+      ]);
+      const kitRaid = makeP19Kit({ diffKey: 'normal', st: stBase, w: makeP19World({ enemyHeroes: [ehRaid], objects: objsRaid }) });
+      const fcRaid = kitRaid.getEnemyHeroForecast(ehRaid);
+      const objsUnowned = new Map([
+        ['25,10', ehRaid],
+        ['25,15', { kind: 'mine', x: 25, y: 15, data: { mine: 'gold', owned: false } }],
+      ]);
+      const fcUnowned = makeP19Kit({ diffKey: 'normal', st: stBase, w: makeP19World({ enemyHeroes: [ehRaid], objects: objsUnowned }) }).getEnemyHeroForecast(ehRaid);
+      const objsFarMine = new Map([
+        ['25,10', ehRaid],
+        ['25,17', { kind: 'mine', x: 25, y: 17, data: { mine: 'gold', owned: true } }], // dist=7 > 6
+      ]);
+      const fcFarMine = makeP19Kit({ diffKey: 'normal', st: stBase, w: makeP19World({ enemyHeroes: [ehRaid], objects: objsFarMine }) }).getEnemyHeroForecast(ehRaid);
+
+      // _enemySpawnStandby -> standby; cleared by adjacent OR explored castle <= 8
+      const ehSb = mkFoe(15, 10, 120);
+      const sbSet = new Set([ehSb]);
+      const fcSb = makeP19Kit({ diffKey: 'normal', st: stBase, w: makeP19World({ enemyHeroes: [ehSb] }), standbySet: sbSet }).getEnemyHeroForecast(ehSb);
+      const ehSbAdj = mkFoe(11, 10, 120);
+      const sbSetAdj = new Set([ehSbAdj]);
+      const fcSbAdj = makeP19Kit({ diffKey: 'normal', st: stBase, w: makeP19World({ enemyHeroes: [ehSbAdj] }), standbySet: sbSetAdj }).getEnemyHeroForecast(ehSbAdj);
+      const ehSbCas = mkFoe(22, 10, 120);
+      const sbSetCas = new Set([ehSbCas]);
+      const casObjs = new Map([
+        ['22,10', ehSbCas],
+        ['16,12', { kind: 'enemyCastle', x: 16, y: 12, data: { name: '血棘堡垒' } }], // dist to hero(10,10)=6 <= 8, off straight path
+      ]);
+      const fcSbCas = makeP19Kit({ diffKey: 'normal', st: stBase, w: makeP19World({ enemyHeroes: [ehSbCas], objects: casObjs }), standbySet: sbSetCas }).getEnemyHeroForecast(ehSbCas);
+
+      // Non-V2 mode (e.g. highland or mutators) does not falsely tag weak chase-range enemy as defend
+      const ehWeak = mkFoe(22, 10, 2); // very low ratio, dist=12 (stepsNeed=11 > hard steps=10 -> eta=2), inside hard chase=12
+      const casObjsNv2 = new Map([
+        ['22,10', ehWeak],
+        ['16,12', { kind: 'enemyCastle', x: 16, y: 12, data: { name: '血棘堡垒' } }],
+      ]);
+      const stNonV2 = { mode: 'map', scenario: 'highland', day: 10, mutators: [], hero: { army: [{ type: 'pikeman', count: 200 }] } };
+      const fcNonV2 = makeP19Kit({ diffKey: 'hard', st: stNonV2, w: makeP19World({ enemyHeroes: [ehWeak], objects: casObjsNv2 }) }).getEnemyHeroForecast(ehWeak);
+      const fcV2Def = makeP19Kit({ diffKey: 'hard', st: { ...stNonV2, scenario: 'classic' }, w: makeP19World({ enemyHeroes: [ehWeak], objects: casObjsNv2 }) }).getEnemyHeroForecast(ehWeak);
+
+      // Commander stats normal Day 10: atk=1+floor(10/8)=2, def=1+floor(10/10)=2, mp=8+10=18, canCast=true
+      const cmd10 = makeP19Kit({ diffKey: 'normal', st: stBase }).getEnemyCommanderStats(10, getLiveDiff());
+      const cmdOk = cmd10.atk === 2 && cmd10.def === 2 && cmd10.mp === 18 && cmd10.canCast === true;
+
+      check('p19-2', 'Full-spectrum getEnemyHeroForecast & ETA vs moveEnemyHero (chase/engage/raid_mine/patrol/standby clear/non-V2 no false defend/commander stats)',
+        fcChase?.state === 'chase' && fcChase.etaTurns === 2 &&
+        fcEng?.state === 'engage' && fcEng.etaTurns === 1 &&
+        fcRaid?.state === 'raid_mine' && fcRaid.mineKind === 'gold' && fcRaid.etaTurns === 1 &&
+        fcUnowned?.state === 'patrol' && fcFarMine?.state === 'patrol' &&
+        fcSb?.state === 'standby' && fcSbAdj?.state === 'engage' && fcSbCas?.state === 'defend' &&
+        fcNonV2?.state === 'chase' && fcV2Def?.state === 'defend' && cmdOk,
+        JSON.stringify({
+          chase: [fcChase?.state, fcChase?.etaTurns], eng: [fcEng?.state, fcEng?.etaTurns],
+          raid: [fcRaid?.state, fcRaid?.mineKind, fcRaid?.etaTurns], unowned: fcUnowned?.state, farMine: fcFarMine?.state,
+          sb: fcSb?.state, sbAdj: fcSbAdj?.state, sbCas: fcSbCas?.state,
+          nonV2: fcNonV2?.state, v2Def: fcV2Def?.state, cmd10,
+        }));
+    }
+
+    // p19-3: Absolute zero fog leak
+    {
+      const ehHid = { kind: 'enemyHero', x: 14, y: 10, data: { name: '黑暗骑士', stacks: [{ type: 'orc', count: 200 }] } };
+      const exp = Array.from({ length: 30 }, () => Array(30).fill(true));
+      const vis = Array.from({ length: 30 }, () => Array(30).fill(false)); // explored, NOT visible
+      const ec = { kind: 'enemyCastle', x: 16, y: 10, data: { name: '血棘堡垒' } };
+      exp[16][10] = false; // unexplored enemyCastle
+      const objs = new Map([['14,10', ehHid], ['16,10', ec]]);
+      const wFog = makeP19World({ hero: { x: 10, y: 10 }, enemyHeroes: [ehHid], objects: objs, explored: exp, visible: vis });
+      const stFog = { mode: 'map', scenario: 'classic', day: 5, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } };
+      const kitFog = makeP19Kit({ diffKey: 'normal', st: stFog, w: wFog });
+
+      const fcHid = kitFog.getEnemyHeroForecast(ehHid);
+      const expHid = kitFog.evaluateTileEnemyExposure(11, 10);
+      const schedUnexp = kitFog.getEnemyCastleSchedule(ec);
+      exp[16][10] = true; // explore castle only, keep enemyHero non-visible
+      const schedExp = kitFog.getEnemyCastleSchedule(ec);
+
+      // Visible weak standby enemy within 8 of UNEXPLORED castle must NOT wake due to fogged castle
+      exp[16][10] = false;
+      const ehVisSb = { kind: 'enemyHero', x: 19, y: 10, data: { name: '亡灵巫师', stacks: [{ type: 'orc', count: 200 }] } };
+      vis[19][10] = true;
+      objs.set('19,10', ehVisSb);
+      const wWake = makeP19World({ hero: { x: 10, y: 10 }, enemyHeroes: [ehVisSb], objects: objs, explored: exp, visible: vis });
+      const kitWake = makeP19Kit({ diffKey: 'normal', st: stFog, w: wWake, standbySet: new Set([ehVisSb]) });
+      const wakeRisk = kitWake.evaluateTileEnemyExposure(13, 10); // dist to eh=6, dist to unexplored castle=3<=8
+
+      // onQuestClick('enemyHero') MUST NOT fall back to world.enemyHeroes[0] or pan camera
+      const qClickStart = mainSrc.indexOf('onQuestClick:');
+      const qClickBody = qClickStart >= 0 ? mainSrc.slice(qClickStart, qClickStart + 2200) : '';
+      const ehBranch = qClickBody.slice(qClickBody.indexOf("else if (qKey === 'enemyHero')"), qClickBody.indexOf('if (target) {'));
+      const noLeakCode = !ehBranch.includes('world.enemyHeroes?.[0]') && !ehBranch.includes('world.enemyHeroes[0]');
+      let panned = false;
+      const execQ = new Function('qKey', 'world', 'pickTopVisibleEnemyThreat', 'pickNearest', 'focusWorldPos', `
+        let target = null, pingColor = 0;
+        ${ehBranch}
+        if (target) focusWorldPos(target.x, target.y);
+        return target;
+      `);
+      const qRes = execQ('enemyHero', { enemyHeroes: [ehHid], visible: vis, objects: objs }, () => null, (a) => a[0] || null, () => { panned = true; });
+
+      check('p19-3', 'Absolute zero fog leak (hidden enemyHero ignored by forecast/exposure/castle cap/onQuestClick; unexplored enemyCastle ignored for wake & schedule)',
+        fcHid === null && expHid === null && schedUnexp === null && schedExp?.visibleEnemyCount === 0 &&
+        wakeRisk === null && noLeakCode && qRes === null && !panned,
+        JSON.stringify({ fcHid, expHid, schedUnexp, schedVisCnt: schedExp?.visibleEnemyCount, wakeRisk, noLeakCode, qRes, panned }));
+    }
+
+    // p19-4: Landing tile exposure boundary & multi-day resolveTodayLandingTile & same-turn combat suppression
+    {
+      const ehStrong = { kind: 'enemyHero', x: 18, y: 10, data: { name: '黑暗骑士', stacks: [{ type: 'orc', count: 150 }] } };
+      const stExp = { mode: 'map', scenario: 'classic', day: 5, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }] } };
+      const wExp = makeP19World({ hero: { x: 2, y: 10, movePoints: 7 }, enemyHeroes: [ehStrong] });
+      const kitExp = makeP19Kit({ diffKey: 'normal', st: stExp, w: wExp }); // steps=8
+      const risk9 = kitExp.evaluateTileEnemyExposure(9, 10); // dist 9 -> 8 steps -> dist 1 => engage
+      const risk8 = kitExp.evaluateTileEnemyExposure(8, 10); // dist 10 -> 8 steps -> dist 2 => null
+
+      const steps = Array.from({ length: 10 }, (_, i) => ({ x: 3 + i, y: 10, cost: 1 })); // (3,10)..(12,10)
+      const landing = kitExp.resolveTodayLandingTile({ x: 12, y: 10 }, { days: 2 }, steps, 7, { x: 2, y: 10 }); // stops at (9,10)
+      const landingSafe = kitExp.resolveTodayLandingTile({ x: 12, y: 10 }, { days: 2 }, steps, 6, { x: 2, y: 10 }); // stops at (8,10)
+      const landRisk = landing ? kitExp.evaluateTileEnemyExposure(landing.x, landing.y) : null;
+      const landSafeRisk = landingSafe ? kitExp.evaluateTileEnemyExposure(landingSafe.x, landingSafe.y) : null;
+
+      // Verify runHoverRaycast suppresses exposure for same-turn combat targets
+      const hrStart = mainSrc.indexOf('function runHoverRaycast(');
+      const hrBody = mainSrc.slice(hrStart, hrStart + 4200);
+      const suppressCombatOk = /isSameTurnCombat\s*=\s*!!\(hpNow\?\.days === 1 && obj && \(obj\.kind === 'monster' \|\| obj\.kind === 'enemyHero' \|\| obj\.kind === 'enemyCastle'\)\)/.test(hrBody) &&
+        /if \(!isSameTurnCombat && hpNow &&/.test(hrBody);
+
+      check('p19-4', 'Landing tile exposure boundary (normal steps=8: (9,10)->engage, (8,10)->null), multi-day today landing & same-turn combat suppression',
+        risk9?.state === 'engage' && risk8 === null &&
+        landing?.x === 9 && landing?.y === 10 && landRisk?.state === 'engage' &&
+        landingSafe?.x === 8 && landingSafe?.y === 10 && landSafeRisk === null &&
+        suppressCombatOk,
+        JSON.stringify({ risk9: risk9?.state, risk8, landing, landRisk: landRisk?.state, landingSafe, landSafeRisk, suppressCombatOk }));
+    }
+
+    // p19-5: Enemy castle schedule & tier unlocks & visibleAtCap
+    {
+      const ec = { kind: 'enemyCastle', x: 20, y: 20, data: { name: '血棘堡垒' } };
+      const mkSched = (diffKey, day, visCount = 0) => {
+        const heroes = Array.from({ length: visCount }, (_, i) => ({ kind: 'enemyHero', x: 10 + i, y: 20, data: { stacks: [{ type: 'orc', count: 10 }] } }));
+        const objs = new Map([['20,20', ec], ...heroes.map(h => [`${h.x},${h.y}`, h])]);
+        const w = makeP19World({ enemyHeroes: heroes, objects: objs });
+        return makeP19Kit({ diffKey, st: { mode: 'map', scenario: 'classic', day }, w }).getEnemyCastleSchedule(ec);
+      };
+      const n4 = mkSched('normal', 4, 0);
+      const n5 = mkSched('normal', 5, 0);
+      const n18 = mkSched('normal', 18, 0);
+      const h7 = mkSched('hard', 7, 0);
+      const e7 = mkSched('easy', 7, 0);
+      const nCap = mkSched('normal', 5, 2); // normal enemyMaxHeroes = 2
+      const eCap = mkSched('easy', 7, 1);   // easy enemyMaxHeroes = 1
+
+      check('p19-5', 'Enemy castle schedule & tier unlocks (normal d4/d5/d18, hard d7, easy d7) & visibleAtCap',
+        n4?.daysUntilSpawn === 1 && n4.nextSpawnDay === 5 && n4.nextPower === 957 &&
+        n5?.daysUntilSpawn === 5 && n5.nextSpawnDay === 10 && n5.nextPower === 1546 && n5.tierUnlock === 'ghost' &&
+        n18?.nextSpawnDay === 20 && n18.nextPower === 2591 && n18.tierUnlock === 'dragon' &&
+        h7?.daysUntilSpawn === 1 && h7.nextSpawnDay === 8 && h7.nextPower === 1480 && h7.tierUnlock === 'ghost' &&
+        e7?.nextSpawnDay === 14 && e7.nextPower === 1463 && e7.tierUnlock === 'ghost' &&
+        nCap?.visibleAtCap === true && eCap?.visibleAtCap === true && n5.visibleAtCap === false,
+        JSON.stringify({ n4, n5, n18, h7, e7, nCap: nCap?.visibleAtCap, eCap: eCap?.visibleAtCap }));
+    }
+
+    // p19-6: Primary action intercept & explore hazard avoidance
+    {
+      const powFn19 = makeP19Kit().armyPower;
+      const pHero = powFn19([{ type: 'pikeman', count: 100 }]);
+      const pOrc = powFn19([{ type: 'orc', count: 1 }]);
+      const c75 = Math.max(1, Math.round((pHero * 0.75) / pOrc));
+      const c110 = Math.max(1, Math.round((pHero * 1.10) / pOrc));
+
+      const ehRaid = { kind: 'enemyHero', x: 14, y: 10, data: { name: '黑暗骑士', stacks: [{ type: 'orc', count: c75 }] } };
+      const goldMine = { kind: 'mine', x: 18, y: 10, data: { mine: 'gold', owned: true } };
+      const mkInt = (eh, stOver = {}, heroOver = {}, midObj = null, diffKey = 'easy') => {
+        // easy chaseRange=6 -> wait dist=4 is inside chaseRange! Put hero far? No, need reachable today!
+        // Use easy with hero mp=10, dist=7 (>easy chaseRange=6), mine within 6 of eh
+        const h = { x: 7, y: 10, movePoints: 10, moveMax: 18, sleeping: false, queuedGoal: null, ...heroOver };
+        const objs = new Map([[`${eh.x},${eh.y}`, eh], [`${goldMine.x},${goldMine.y}`, goldMine]]);
+        const w = makeP19World({ hero: h, enemyHeroes: [eh], objects: objs });
+        const st = { mode: 'map', scenario: 'classic', day: 5, mutators: [], won: false, over: false, hero: { army: [{ type: 'pikeman', count: 100 }], _sleeping: false }, ...stOver };
+        return makeP19Kit({ diffKey, st, w, lang: 'zh' }).getUrgentEnemyInterceptAction(midObj);
+      };
+      const iaOk = mkInt(ehRaid);
+      const iaQg = mkInt(ehRaid, {}, { queuedGoal: { x: 20, y: 20 } });
+      const iaBoss = mkInt(ehRaid, {}, {}, { stage: 'boss' });
+      const iaDay3 = mkInt(ehRaid, { day: 3 });
+      const ehStrong = { ...ehRaid, data: { ...ehRaid.data, stacks: [{ type: 'orc', count: c110 }] } };
+      const iaStrong = mkInt(ehStrong);
+
+      // findBestDay3Exploration skips exposed strong-enemy tile (R >= 0.92) in favor of safe resource tile
+      const ehGuard = { kind: 'enemyHero', x: 15, y: 10, data: { name: '黑暗骑士', stacks: [{ type: 'orc', count: c110 }] } };
+      const riskyRes = { kind: 'pickup', x: 12, y: 10, data: { res: 'gold', amount: 2000 } }; // exposed to ehGuard (dist 3)
+      const safeRes = { kind: 'pickup', x: 5, y: 10, data: { res: 'gold', amount: 300 } };   // safe (dist 10 > 8+1)
+      const objsExp = new Map([['15,10', ehGuard], ['12,10', riskyRes], ['5,10', safeRes]]);
+      const wExp3 = makeP19World({ hero: { x: 8, y: 10, movePoints: 8, moveMax: 15, sleeping: false }, enemyHeroes: [ehGuard], objects: objsExp });
+      const stExp3 = { mode: 'map', scenario: 'classic', day: 4, mutators: [], hero: { army: [{ type: 'pikeman', count: 100 }], level: 3, _sleeping: false } };
+      const expPick = makeP19Kit({ diffKey: 'normal', st: stExp3, w: wExp3, lang: 'zh' }).findBestDay3Exploration();
+
+      check('p19-6', 'Primary action intercept (raid R=0.75 reachable -> fight+guard mine; blocked by queuedGoal/boss/day<=3/R=1.10) & explore skips strong-enemy exposure',
+        iaOk?.kind === 'fight' && iaOk.target?.x === 14 && iaOk.target?.y === 10 && /护住金矿/.test(iaOk.subText || '') &&
+        iaQg === null && iaBoss === null && iaDay3 === null && iaStrong === null &&
+        expPick?.target?.x === 5 && expPick?.target?.y === 10,
+        JSON.stringify({
+          iaOk: iaOk && { kind: iaOk.kind, t: iaOk.target, sub: iaOk.subText },
+          iaQg, iaBoss, iaDay3, iaStrong,
+          expPick: expPick && { kind: expPick.kind, t: expPick.target },
+        }));
+    }
+
+    // p19-7: Quest tracker single-line ranking, stale fallback guard & getMidgameCacheSig live invalidation
+    {
+      const mkQtUi = () => {
+        const qtBody = makeMockEl('qt-body');
+        const u = Object.create(UI19.prototype);
+        u.els = { qtBody };
+        u._hudMemo = {};
+        u._domPerfStats = { hudWrites: 0, hudSkips: 0 };
+        u.attachTooltips = () => {};
+        return { u, qtBody };
+      };
+      const mkEh = (x, y, name, orcs = 100) => ({ kind: 'enemyHero', x, y, data: { name, stacks: [{ type: 'orc', count: orcs }] } });
+      const ehPat = mkEh(2, 28, '暗影领主', 50);
+      const ehHold = mkEh(16, 11, '亡灵巫师', 2);
+      const ehSb = mkEh(27, 27, '野蛮人王', 100);
+      const ehChase = mkEh(22, 10, '黑暗骑士', 150);
+      const ehRaid1 = mkEh(25, 16, '亡灵巫师', 100);
+      const ehEng = mkEh(17, 14, '黑暗骑士', 150);
+      const mine1 = { kind: 'mine', x: 25, y: 12, data: { mine: 'gold', owned: true } };
+      const mine2 = { kind: 'mine', x: 25, y: 27, data: { mine: 'sawmill', owned: true } };
+      const stQt = { mode: 'map', scenario: 'classic', day: 6, mutators: [], obelisksVisited: 0, obeliskTotal: 3, hero: { army: [{ type: 'pikeman', count: 100 }], level: 3 }, res: {} };
+
+      const rankCheck = (list, standbyArr = [], extraObjs = []) => {
+        const objs = new Map([...extraObjs.map(o => [`${o.x},${o.y}`, o]), ...list.map(e => [`${e.x},${e.y}`, e])]);
+        const w = makeP19World({ hero: { x: 10, y: 10, movePoints: 12, moveMax: 15 }, enemyHeroes: list, objects: objs });
+        const kit = makeP19Kit({ diffKey: 'hard', st: stQt, w, standbySet: new Set(standbyArr) });
+        const top = kit.pickTopVisibleEnemyThreat();
+        const { u, qtBody } = mkQtUi();
+        i18n.setLang('zh');
+        u.updateQuestTracker(stQt, w, null, top);
+        const html = qtBody.innerHTML;
+        const warnCount = (html.match(/class="qt-item qt-warn-item/g) || []).length;
+        return { top, html, warnCount };
+      };
+
+      const rEng = rankCheck([ehPat, ehHold, ehSb, ehChase, ehRaid1, ehEng], [ehSb], [mine1]);
+      const rRaid1 = rankCheck([ehPat, ehHold, ehSb, ehChase, ehRaid1], [ehSb], [mine1]);
+      // Raid 2t vs chase/standby/hold/patrol using explicit serpentine path so stepsNeed=11 -> etaTurns=2
+      const ehRaid2 = mkEh(25, 22, '野蛮人王', 100);
+      const objsR2 = new Map([['25,22', ehRaid2], ['25,27', mine2], ['22,10', ehChase]]);
+      const wR2 = makeP19World({ hero: { x: 10, y: 10 }, enemyHeroes: [ehRaid2, ehChase], objects: objsR2 });
+      const origFpR2 = wR2.findPath.bind(wR2);
+      wR2.findPath = (sx, sy, tx, ty, pf) => {
+        if (sx === 25 && sy === 22 && tx === 25 && ty === 27) {
+          return { steps: Array.from({ length: 10 }, (_, i) => ({ x: 25, y: 23 + (i % 2), cost: 1 })).concat([{ x: 25, y: 26, cost: 1 }]), total: 11 };
+        }
+        return origFpR2(sx, sy, tx, ty, pf);
+      };
+      const kitR2 = makeP19Kit({ diffKey: 'hard', st: stQt, w: wR2 });
+      const rRaid2Top = kitR2.pickTopVisibleEnemyThreat();
+      const { u: uR2, qtBody: qtR2 } = mkQtUi();
+      uR2.updateQuestTracker(stQt, wR2, null, rRaid2Top);
+
+      const rChase = rankCheck([ehPat, ehHold, ehSb, ehChase], [ehSb]);
+      const rSb = rankCheck([ehPat, ehHold, ehSb], [ehSb]);
+      const rHold = rankCheck([ehPat, ehHold], []);
+      const rPat = rankCheck([ehPat], []);
+
+      // Stale dead enemy guard: explicit null skips fallback, and dead topEnemyThreat removed from world.objects is skipped
+      const ehDead = mkEh(15, 15, '黑暗骑士', 50);
+      const wDead = makeP19World({ enemyHeroes: [ehDead], objects: new Map() });
+      const { u: uDead, qtBody: qtDead } = mkQtUi();
+      uDead.updateQuestTracker(stQt, wDead, null, null);
+      const { u: uDeadTop, qtBody: qtDeadTop } = mkQtUi();
+      uDeadTop.updateQuestTracker(stQt, wDead, null, { eh: ehDead, forecast: { state: 'engage' } });
+      const staleSkipped = !qtDead.innerHTML.includes('qt-warn-item') && !qtDeadTop.innerHTML.includes('qt-warn-item');
+
+      // getMidgameCacheSig changes when visibility / position / power / standby changes
+      const sigFor = (visFlag, x, orcs, inSb) => {
+        const eh = mkEh(x, 10, '黑暗骑士', orcs);
+        const vis = Array.from({ length: 30 }, () => Array(30).fill(visFlag));
+        const w = makeP19World({ enemyHeroes: [eh], visible: vis });
+        return makeP19Kit({ diffKey: 'normal', st: stQt, w, standbySet: inSb ? new Set([eh]) : new Set() }).getMidgameCacheSig();
+      };
+      const sBase = sigFor(true, 15, 100, false);
+      const sFog = sigFor(false, 15, 100, false);
+      const sPos = sigFor(true, 16, 100, false);
+      const sPow = sigFor(true, 15, 120, false);
+      const sSb = sigFor(true, 15, 100, true);
+      const sigOk = sBase !== sFog && sBase !== sPos && sBase !== sPow && sBase !== sSb;
+
+      check('p19-7', 'Quest tracker single-line ranking (engage>raid1>raidN>chase>standby>hold>patrol), stale dead-enemy guard & live cache sig invalidation',
+        rEng.warnCount === 1 && rEng.top?.forecast?.state === 'engage' &&
+        rRaid1.warnCount === 1 && rRaid1.top?.forecast?.state === 'raid_mine' && rRaid1.top.forecast.etaTurns === 1 &&
+        rRaid2Top?.forecast?.state === 'raid_mine' && rRaid2Top.forecast.etaTurns === 2 && (qtR2.innerHTML.match(/qt-warn-item/g) || []).length === 1 &&
+        rChase.warnCount === 1 && rChase.top?.forecast?.state === 'chase' &&
+        rSb.warnCount === 1 && rSb.top?.forecast?.state === 'standby' &&
+        rHold.warnCount === 1 && rHold.top?.forecast?.state === 'hold' &&
+        rPat.warnCount === 1 && rPat.top?.forecast?.state === 'patrol' &&
+        staleSkipped && sigOk,
+        JSON.stringify({
+          order: [rEng.top?.forecast?.state, rRaid1.top?.forecast?.state, rRaid2Top?.forecast?.state, rChase.top?.forecast?.state, rSb.top?.forecast?.state, rHold.top?.forecast?.state, rPat.top?.forecast?.state],
+          warns: [rEng.warnCount, rRaid1.warnCount, rChase.warnCount, rSb.warnCount, rHold.warnCount, rPat.warnCount],
+          staleSkipped, sigOk,
+        }));
+    }
+
+    // p19-8: Strategic atlas vectors & 0 A* budget
+    {
+      const MW = MAP.W, MH = MAP.H;
+      const exp = Array.from({ length: MW }, () => Array(MH).fill(true));
+      const vis = Array.from({ length: MW }, () => Array(MH).fill(true));
+      // Mark far tile unexplored so clip/step guard is exercised
+      exp[20][10] = false;
+      const ehAct = { kind: 'enemyHero', x: 10, y: 10, data: { name: '黑暗骑士', stacks: [{ type: 'orc', count: 50 }] } };
+      const ehPat = { kind: 'enemyHero', x: 5, y: 5, data: { name: '亡灵巫师', stacks: [{ type: 'orc', count: 20 }] } };
+      const objs = new Map([['10,10', ehAct], ['5,5', ehPat]]);
+      let fpCalls = 0;
+      const wAtlas = {
+        built: true,
+        hero: { x: 2, y: 2, movePoints: 10, moveMax: 15, queuedGoal: null },
+        explored: exp, visible: vis, objects: objs, enemyHeroes: [ehAct, ehPat],
+        type: Array.from({ length: MW }, () => Array(MH).fill('grass')),
+        findPath: () => { fpCalls++; return null; },
+      };
+      const stAtlas = { mode: 'map', day: 5, scenario: 'classic', hero: { id: 'h0', level: 3, mp: 10, mpMax: 16 }, heroes: [] };
+      const forecasts = [
+        { x: 10, y: 10, name: '黑暗骑士', state: 'chase', cssCls: 'chase', etaTurns: 2, nextTurnSteps: [{ x: 11, y: 10 }, { x: 12, y: 10 }, { x: 20, y: 10 }] },
+        { x: 5, y: 5, name: '亡灵巫师', state: 'patrol', cssCls: 'patrol', etaTurns: null, nextTurnSteps: [{ x: 6, y: 5 }] },
+      ];
+      const passiveOnly = [
+        { x: 5, y: 5, name: '亡灵巫师', state: 'patrol', cssCls: 'patrol', etaTurns: null, nextTurnSteps: [{ x: 6, y: 5 }] },
+        { x: 6, y: 5, name: '野蛮人王', state: 'hold', cssCls: 'hold', etaTurns: null, nextTurnSteps: [{ x: 7, y: 5 }] },
+        { x: 7, y: 5, name: '暗影领主', state: 'standby', cssCls: 'standby', etaTurns: null, nextTurnSteps: [{ x: 8, y: 5 }] },
+      ];
+      const au = mkAtlasUi19();
+      const mmMock = { renderToCanvas: () => ({ width: 380, height: 380, atlasDpr: 2 }) };
+      let vecAll = 0, vecEnemy = 0, vecMine = 0, vecPassive = -1, vecPerfLow = -1, vecPlanning = -1;
+      let clipOk = false, cbOrangeOk = false, pillVisOk = false, pillHiddenOk = false, zeroFpOk = false;
+      try {
+        au.bindDoc();
+        i18n.setLang('zh');
+        au.u.openWorldMap(stAtlas, wAtlas, () => {}, mmMock, {
+          enemyForecasts: forecasts,
+          routePlanner: { getAvailability: () => ({ visible: true, ok: true }) },
+        });
+        fpCalls = 0;
+        vecAll = Number(au.canvasEl.dataset.enemyVectors || '0');
+        clipOk = au.canvasLog.some(e => e.op === 'clip');
+        // Hover visible enemyHero -> pill shown
+        au.canvasEl.__atlasClientToTile = () => ({ x: 10, y: 10 });
+        au.canvasEl.onmousemove({ clientX: 1, clientY: 1 });
+        pillVisOk = au.hoverBar.getRawHtml().includes('wm-enemy-intent-pill');
+        // Hide enemyHero -> move off then back to (10,10) so same-tile cache doesn't mask update -> pill suppressed
+        vis[10][10] = false;
+        au.canvasEl.__atlasClientToTile = () => ({ x: 1, y: 1 });
+        au.canvasEl.onmousemove({ clientX: 2, clientY: 2 });
+        au.canvasEl.__atlasClientToTile = () => ({ x: 10, y: 10 });
+        au.canvasEl.onmousemove({ clientX: 1, clientY: 1 });
+        pillHiddenOk = !au.hoverBar.getRawHtml().includes('wm-enemy-intent-pill');
+        vis[10][10] = true;
+        // Filter switches + ZH<->EN _modalRerender
+        au.modalBox.querySelectorAll('[data-wmf]').find(b => b.dataset.wmf === 'enemy')?.onclick?.();
+        vecEnemy = Number(au.canvasEl.dataset.enemyVectors || '0');
+        au.modalBox.querySelectorAll('[data-wmf]').find(b => b.dataset.wmf === 'mine')?.onclick?.();
+        vecMine = Number(au.canvasEl.dataset.enemyVectors || '0');
+        au.modalBox.querySelectorAll('[data-wmf]').find(b => b.dataset.wmf === 'all')?.onclick?.();
+        i18n.setLang('en');
+        au.u._modalRerender?.();
+        i18n.setLang('zh');
+        au.u._modalRerender?.();
+        // cb-mode color #D55E00
+        document.body.classList.add('cb-mode');
+        au.canvasLog.length = 0;
+        au.u._modalRerender?.();
+        cbOrangeOk = au.canvasLog.some(e => e.op === 'stroke' && e.strokeStyle === '#D55E00');
+        document.body.classList.remove('cb-mode');
+        // perf-low disables vectors
+        document.body.classList.add('perf-low');
+        au.u._modalRerender?.();
+        vecPerfLow = Number(au.canvasEl.dataset.enemyVectors || '-1');
+        document.body.classList.remove('perf-low');
+        // planSession?.planning hides vectors
+        au.modalBox.getButton('btn-wm-plan')?.onclick?.();
+        vecPlanning = Number(au.canvasEl.dataset.enemyVectors || '-1');
+        // passive-only forecasts draw 0 vectors
+        au.u.openWorldMap(stAtlas, wAtlas, () => {}, mmMock, { enemyForecasts: passiveOnly });
+        vecPassive = Number(au.canvasEl.dataset.enemyVectors || '-1');
+        zeroFpOk = fpCalls === 0;
+      } finally {
+        document.body.classList.toggle('cb-mode', prevBody19.cb);
+        document.body.classList.toggle('perf-low', prevBody19.perfLow);
+        au.restore();
+      }
+      check('p19-8', 'Strategic atlas enemy vectors: 0 findPath across filter/mousemove/lang-switch, passive=0, clip(), perf-low=0, cb-mode #D55E00, planning=0, hover pill fog-safe',
+        vecAll === 1 && vecEnemy === 1 && vecMine === 0 && vecPassive === 0 &&
+        vecPerfLow === 0 && vecPlanning === 0 && clipOk && cbOrangeOk && pillVisOk && pillHiddenOk && zeroFpOk,
+        JSON.stringify({ vecAll, vecEnemy, vecMine, vecPassive, vecPerfLow, vecPlanning, clipOk, cbOrangeOk, pillVisOk, pillHiddenOk, zeroFpOk, fpCalls }));
+    }
+
+    // p19-9: Bilingual 0-residual & hot switch (39 DICT keys, 4 ENEMY_NAME_EN, runtime strings, scout _modalRerender)
+    {
+      const p19Keys = [
+        'enemy.intent.chase', 'enemy.intent.defend', 'enemy.intent.raid1', 'enemy.intent.raidN',
+        'enemy.intent.standby', 'enemy.intent.patrol',
+        'enemy.short.engage', 'enemy.short.chase', 'enemy.short.defend', 'enemy.short.raid1',
+        'enemy.short.raidN', 'enemy.short.standby', 'enemy.short.hold', 'enemy.short.patrol',
+        'enemy.cmd.line', 'enemy.exposure.title', 'enemy.exposure.catch', 'enemy.exposure.wake',
+        'enemy.castle.tomorrow', 'enemy.castle.inDays', 'enemy.castle.unlockGhost', 'enemy.castle.unlockDragon',
+        'enemy.castle.atCap', 'enemy.alert.raid',
+        'qt.enemy.engage', 'qt.enemy.raid1', 'qt.enemy.raidN', 'qt.enemy.defend',
+        'qt.enemy.chase', 'qt.enemy.standby', 'qt.enemy.hold', 'qt.enemy.patrol',
+        'pa.intercept', 'pa.interceptRaidSub', 'pa.interceptRaidNow',
+        'pa.interceptStandbySub', 'pa.interceptStandbyNow', 'pa.interceptSub', 'pa.interceptNow',
+      ];
+      const phOf = (s) => [...String(s).matchAll(/\{[^}]+\}/g)].map(m => m[0]).sort().join(',');
+      const dictErrs = [];
+      for (const k of p19Keys) {
+        i18n.setLang('zh'); const zv = i18n.t(k);
+        i18n.setLang('en'); const ev = i18n.t(k);
+        if (!zv || zv === k || !ev || ev === k) dictErrs.push(`${k}:missing`);
+        if (CJK_RE.test(ev)) dictErrs.push(`${k}:cjk`);
+        if (phOf(zv) !== phOf(ev)) dictErrs.push(`${k}:ph`);
+      }
+      const names4 = ['血棘堡垒', '黑暗骑士', '亡灵巫师', '野蛮人王'];
+      const nameErrs = names4.filter(n => {
+        const enN = i18n.enemyNameLabel(n, '');
+        return !enN || CJK_RE.test(enN);
+      });
+
+      // Runtime strings through localizeRuntimeText in EN mode
+      i18n.setLang('en');
+      const mineNamesZh = ['金矿', '黄金矿', '伐木场', '锯木厂', '矿石坑', '矿坑', '铁矿', '矿场'];
+      const rtSamples = [
+        '⚔ 追击中 · 约 2 回合接战',
+        '🛡 回防要塞 · 约 3 回合',
+        '⏳ 新援待命（下回合解除）',
+        '🧭 巡逻游荡',
+        '下回合接战', '追击 2 回合', '回防 3 回合', '新援待命', '暂缓进攻', '巡逻',
+        '统帅 攻2 防2 · 魔18（会施法）',
+        '⚠ 停驻暴露预警',
+        '⏳ 明日破晓派援（第 5 天 · 预计战力 957）',
+        '⏳ 5 天后派援（第 10 天 · 预计战力 1546） · 解锁幽灵',
+        '⏳ 2 天后派援（第 20 天 · 预计战力 2591） · 解锁黑龙',
+        '🛡 在场敌将已满 (2/2) · 暂缓派援',
+        '敌将：黑暗骑士 · 下回合接战',
+        '敌将：亡灵巫师 · 2回合回防',
+        '敌将：野蛮人王 · 3回合追击',
+        '敌将：暗影领主 · 新援待命',
+        '敌将：黑暗骑士 · 暂缓进攻',
+        '敌将：黑暗骑士 · 巡逻中',
+        '拦截 黑暗骑士',
+        '移动 4.5 · 趁待命先手', '立即接战 · 趁待命先手',
+        '移动 3 · 先手歼敌', '立即接战 · 先手歼敌',
+      ];
+      for (const n of names4) {
+        rtSamples.push(`⚠ 今日停驻此格：下回合将被【${n}】追上接战`);
+        rtSamples.push(`⚠ 今日停驻此格：将惊动【${n}】回防接战`);
+        rtSamples.push(`⚠ 边防警报：敌将【${n}】正突袭我方【金矿】！`);
+      }
+      for (const mn of mineNamesZh) {
+        rtSamples.push(`⛏ 下回合劫掠【${mn}】`);
+        rtSamples.push(`⛏ 劫掠【${mn}】· 约 2 回合`);
+        rtSamples.push(`下回合劫${mn}`);
+        rtSamples.push(`劫${mn} 2回合`);
+        rtSamples.push(`护矿：黑暗骑士 · 下回合劫${mn}`);
+        rtSamples.push(`护矿：黑暗骑士 · 2回合劫${mn}`);
+        rtSamples.push(`移动 4.5 · 护住${mn}`);
+        rtSamples.push(`立即接战 · 护住${mn}`);
+      }
+      const rtBad = rtSamples
+        .map(s => [s, i18n.localizeRuntimeText(s)])
+        .filter(([, got]) => !got || CJK_RE.test(got) || /Imperial milestone/i.test(got));
+      const mineExactOk =
+        i18n.localizeRuntimeText('⛏ 下回合劫掠【锯木厂】').includes('Sawmill') &&
+        i18n.localizeRuntimeText('⛏ 下回合劫掠【矿坑】').includes('Ore Pit');
+
+      // openMapObjectInspect hot-switch _modalRerender preserves enemyForecast/commanderStats/castleSchedule & legacy enemyIntent compat
+      let lastHtml19 = '';
+      const prevClose19 = mockElements.get('btn-close-modal');
+      mockElements.set('btn-close-modal', makeMockEl('btn-close-modal'));
+      const sUi19 = Object.create(UI19.prototype);
+      sUi19._isRerenderingModal = true;
+      sUi19.openModal = (b) => { lastHtml19 = String(b || ''); };
+      sUi19.closeModal = () => {};
+      let scoutHotOk = false;
+      try {
+        const foeObj = { kind: 'enemyHero', x: 14, y: 10, data: { name: '黑暗骑士', stacks: [{ type: 'orc', count: 30 }], reward: 400 } };
+        const stSc = { day: 10, hero: { skills: {} } };
+        i18n.setLang('zh');
+        sUi19.openMapObjectInspect(foeObj, stSc, 1000, 1200, {
+          enemyForecast: { state: 'raid_mine', cssCls: 'raid', etaTurns: 1, mineKind: 'gold', mineName: '金矿' },
+          commanderStats: { atk: 2, def: 2, mp: 18, canCast: true },
+        });
+        const zhOk = lastHtml19.includes('scout-enemy-intent is-raid') && lastHtml19.includes('下回合劫掠') && lastHtml19.includes('scout-enemy-cmd') && lastHtml19.includes('攻2 防2');
+        i18n.setLang('en');
+        sUi19._modalRerender();
+        const enOk = lastHtml19.includes('scout-enemy-intent is-raid') && lastHtml19.includes('Gold Mine') && lastHtml19.includes('Lord ATK 2 DEF 2') &&
+          !CJK_RE.test(lastHtml19.match(/<div class="scout-enemy-intent[\s\S]*?<\/div>/)?.[0] || '') &&
+          !CJK_RE.test(lastHtml19.match(/<div class="scout-enemy-cmd[\s\S]*?<\/div>/)?.[0] || '');
+        // castleSchedule hot-switch
+        const ecObj = { kind: 'enemyCastle', x: 20, y: 20, data: { name: '血棘堡垒', stacks: [{ type: 'orc', count: 30 }], reward: 500 } };
+        i18n.setLang('zh');
+        sUi19.openMapObjectInspect(ecObj, stSc, 1000, 1200, {
+          castleSchedule: { daysUntilSpawn: 1, nextSpawnDay: 8, nextPower: 1480, tierUnlock: 'ghost', visibleEnemyCount: 0, maxHeroes: 3, visibleAtCap: false },
+        });
+        const cZhOk = lastHtml19.includes('明日破晓派援') && lastHtml19.includes('解锁幽灵');
+        i18n.setLang('en');
+        sUi19._modalRerender();
+        const cEnOk = lastHtml19.includes('Reinforces tomorrow') && lastHtml19.includes('Unlocks Ghosts') &&
+          !CJK_RE.test(lastHtml19.match(/<div class="scout-growth-line[\s\S]*?<\/div>/)?.[0] || '');
+        // legacy enemyIntent compat
+        sUi19.openMapObjectInspect(foeObj, stSc, 1000, 1200, { enemyIntent: { state: 'engage' } });
+        const legOk = lastHtml19.includes('scout-enemy-intent is-engage') && lastHtml19.includes('Can Engage Next Turn');
+        scoutHotOk = zhOk && enOk && cZhOk && cEnOk && legOk;
+      } finally {
+        if (prevClose19) mockElements.set('btn-close-modal', prevClose19); else mockElements.delete('btn-close-modal');
+      }
+
+      check('p19-9', 'Bilingual 0-residual & hot switch (39 DICT keys, 4 ENEMY_NAME_EN, runtime EN 0 CJK / no Imperial milestone, scout _modalRerender)',
+        dictErrs.length === 0 && nameErrs.length === 0 && rtBad.length === 0 && mineExactOk && scoutHotOk,
+        JSON.stringify({ dictCnt: p19Keys.length, dictErrs, nameErrs, rtTotal: rtSamples.length, rtBad: rtBad.slice(0, 5), mineExactOk, scoutHotOk }));
+    }
+
+    // p19-10: CSS / WCAG >= 4.5:1 / Phase 16+ tail / braces / refreshUI<=4200 / gpa->epa / README Phase 19
+    {
+      const p19CssIdx = css.indexOf('/* ---------- Phase 19:');
+      const p19Css = p19CssIdx >= 0 ? css.slice(p19CssIdx) : '';
+      const parseCol = (s) => {
+        const t = String(s || '').trim();
+        let m;
+        if ((m = t.match(/^#([0-9a-f]{3})$/i))) return [parseInt(m[1][0] + m[1][0], 16), parseInt(m[1][1] + m[1][1], 16), parseInt(m[1][2] + m[1][2], 16), 1];
+        if ((m = t.match(/^#([0-9a-f]{6})$/i))) return [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16), 1];
+        if ((m = t.match(/^rgba?\(([^)]+)\)$/i))) {
+          const p = m[1].split(',').map(x => parseFloat(x.trim()));
+          return [p[0], p[1], p[2], p.length >= 4 ? p[3] : 1];
+        }
+        return null;
+      };
+      const blendCol = (fg, bg) => {
+        const a = fg[3];
+        return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a), 1];
+      };
+      const relLum = (c) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+      };
+      const contrastRatio = (a, b) => {
+        const l1 = relLum(a), l2 = relLum(b);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      };
+      const baseBg = [15, 23, 42, 1];
+      const modeHits = { def: 0, cb: 0, perf: 0, both: 0 };
+      const wcagLow = [];
+      for (const m of p19Css.matchAll(/([^{}@]+)\{([^{}]+)\}/g)) {
+        const sel = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        const body = m[2];
+        const cm = body.match(/(?:^|;)\s*color:\s*([^;]+)/i);
+        const bm = body.match(/(?:^|;)\s*background:\s*([^;]+)/i);
+        if (!cm || !bm) continue;
+        const fg = parseCol(cm[1]);
+        if (!fg) continue;
+        const stops = [...bm[1].matchAll(/rgba?\([^)]+\)|#[0-9a-f]{3,6}/gi)].map(x => parseCol(x[0])).filter(Boolean);
+        for (const st of stops) {
+          const r = contrastRatio(fg, blendCol(st, baseBg));
+          if (sel.includes('body.perf-low.cb-mode')) modeHits.both++;
+          else if (sel.includes('body.perf-low')) modeHits.perf++;
+          else if (sel.includes('body.cb-mode')) modeHits.cb++;
+          else modeHits.def++;
+          if (r < 4.5) wcagLow.push({ sel: sel.replace(/\s+/g, ' '), fg: cm[1].trim(), r: +r.toFixed(2) });
+        }
+      }
+      const wcagModesOk = modeHits.def > 0 && modeHits.cb > 0 && modeHits.perf > 0 && modeHits.both > 0 && wcagLow.length === 0;
+
+      const p16Tail19 = css.slice(css.indexOf('/* ---------- Phase 16:'));
+      const tail19Ok = !/\binfinite\b/i.test(p16Tail19) && !/(?<![-\w])content\s*:/.test(p16Tail19) && !/outline\s*:\s*none/i.test(p16Tail19) &&
+        [...p16Tail19.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 160);
+      let dp19 = 0, min19 = 0, str19 = null, cmt19 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmt19) { if (ch === '*' && nx === '/') { cmt19 = false; i++; } continue; }
+        if (str19) { if (ch === '\\') { i++; continue; } if (ch === str19) str19 = null; continue; }
+        if (ch === '/' && nx === '*') { cmt19 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { str19 = ch; continue; }
+        if (ch === '{') dp19++;
+        else if (ch === '}') { dp19--; if (dp19 < min19) min19 = dp19; }
+      }
+      const refIdx19 = mainSrc.indexOf('function refreshUI(');
+      const updIdx19 = mainSrc.indexOf('ui.updateTopbar(state)', refIdx19);
+      const refDist19 = updIdx19 - refIdx19;
+      const gpaIdx19 = mainSrc.indexOf('function getPrimaryAction()');
+      const epaIdx19 = mainSrc.indexOf('function executePrimaryAction()');
+      const gpaOk19 = gpaIdx19 >= 0 && epaIdx19 > gpaIdx19;
+      const rm19 = read('README.md');
+      const readme19Ok = rm19.includes('Phase 19');
+
+      check('p19-10', 'CSS WCAG>=4.5:1 across default/cb-mode/perf-low/both, Phase 16+ tail (0 infinite/content/outline:none, <=160ms), braces {0,0}, refreshUI<=4200, gpa->epa & README Phase 19',
+        p19Css.length > 0 && wcagModesOk && tail19Ok && dp19 === 0 && min19 === 0 && refDist19 > 0 && refDist19 <= 4200 && gpaOk19 && readme19Ok,
+        JSON.stringify({ modeHits, wcagLow, tail19Ok, dp19, min19, refDist19, gpaOk19, readme19Ok }));
+    }
+  } finally {
+    setDifficulty(prevDiffP19);
+    document.body.classList.toggle('cb-mode', prevBody19.cb);
+    document.body.classList.toggle('perf-low', prevBody19.perfLow);
+    i18n.setLang(prevLangP19);
+  }
+}
+
+// ---------- (ah) Phase 20 "兵临城下 · 攻城前最后一眼" (p20-1..p20-10) ----------
+console.log('\n=== (ah) Phase 20 "兵临城下 · 攻城前最后一眼" (p20-1..p20-10) ===');
+{
+  const {
+    UI: UI20,
+    planSmartReinforce: planSR20,
+    getSiegeBattleSpellCost: getSpellCost20,
+    getSiegeSpellReadiness: getSpellReady20,
+    normalizeBuildQueue: normQueue20,
+    effectiveUnitCostFor: effCost20,
+  } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+  const { UNITS: U20, SPELLS: SP20, BARRACKS_COST: BC20 } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { TOWN_BUILDINGS: TB20, SCENARIOS: SC20, ARTIFACT_SETS: AS20 } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+
+  const extractFnP20 = (src, name) => {
+    const start = src.indexOf(`function ${name}(`);
+    if (start < 0) return '';
+    const pOpen = src.indexOf('(', start);
+    if (pOpen < 0) return '';
+    let pd = 0, pStr = null, pCmt = null, open = -1;
+    for (let i = pOpen; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (pCmt === 'line') { if (ch === '\n') pCmt = null; continue; }
+      if (pCmt === 'block') { if (ch === '*' && nx === '/') { pCmt = null; i++; } continue; }
+      if (pStr) { if (ch === '\\') { i++; continue; } if (ch === pStr) pStr = null; continue; }
+      if (ch === '/' && nx === '/') { pCmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { pCmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { pStr = ch; continue; }
+      if (ch === '(') pd++;
+      else if (ch === ')') { pd--; if (pd === 0) { open = src.indexOf('{', i + 1); break; } }
+    }
+    if (open < 0) return '';
+    let d = 0, str = null, cmt = null;
+    for (let i = open; i < src.length; i++) {
+      const ch = src[i], nx = src[i + 1];
+      if (cmt === 'line') { if (ch === '\n') cmt = null; continue; }
+      if (cmt === 'block') { if (ch === '*' && nx === '/') { cmt = null; i++; } continue; }
+      if (str) { if (ch === '\\') { i++; continue; } if (ch === str) str = null; continue; }
+      if (ch === '/' && nx === '/') { cmt = 'line'; i++; continue; }
+      if (ch === '/' && nx === '*') { cmt = 'block'; i++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+      if (ch === '{') d++;
+      else if (ch === '}') { d--; if (d === 0) return src.slice(start, i + 1); }
+    }
+    return '';
+  };
+
+  const deepFreeze20 = (obj) => {
+    if (!obj || typeof obj !== 'object' || Object.isFrozen(obj)) return obj;
+    Object.freeze(obj);
+    for (const k of Object.keys(obj)) deepFreeze20(obj[k]);
+    return obj;
+  };
+
+  const p20FnSrcs = [
+    'armyPower', 'computePowerRatio', 'canAffordCost', 'processDawnBuildQueue',
+    'isTileExploredIn', 'getSiegePowerAssessment', 'previewSiegeDawnState',
+    'previewSiegeReinforcement', 'getSiegeDecisionPreview', 'validateSiegeCommit',
+    'openSiegeDecision',
+  ].map(n => extractFnP20(mainSrc, n));
+
+  const makeShadowKeep = (overrides = {}) => ({
+    kind: 'enemyCastle',
+    x: 24,
+    y: 12,
+    data: {
+      name: '暗影要塞',
+      reward: 3000,
+      stacks: [
+        { type: 'orc', count: 12 },
+        { type: 'skeleton', count: 18 },
+        { type: 'wolf', count: 10 },
+        { type: 'ghost', count: 6 },
+      ],
+      ...(overrides.data || {}),
+    },
+    ...(overrides.x !== undefined ? { x: overrides.x } : {}),
+    ...(overrides.y !== undefined ? { y: overrides.y } : {}),
+  });
+
+  const makeSampleState20 = (over = {}) => {
+    const hero = {
+      id: 'ranger',
+      classId: 'ranger',
+      name: '格鲁 · 翡翠游侠',
+      army: [{ type: 'archer', count: 50 }],
+      skills: {},
+      artifacts: [],
+      passive: {},
+      mp: 4,
+      mpMax: 10,
+      movePoints: 8,
+      ...(over.hero || {}),
+    };
+    const heroes = over.heroes || [hero];
+    const activeHeroIdx = over.activeHeroIdx ?? 0;
+    return {
+      mode: 'map',
+      scenario: 'classic',
+      heroClass: 'ranger',
+      day: 2,
+      res: { gold: 400, wood: 0, ore: 0 },
+      mines: {},
+      buildings: {},
+      buildQueue: [],
+      barracksUpgraded: false,
+      capturedCastles: 0,
+      grailFound: false,
+      weekEvent: null,
+      mutators: [],
+      unlockedSpells: [],
+      garrison: [],
+      relicStash: [],
+      over: false,
+      arena: { active: false },
+      skirmish: false,
+      ...over,
+      heroes,
+      activeHeroIdx,
+      hero: heroes[activeHeroIdx],
+    };
+  };
+
+  const makeP20World = ({ size = 30, objects = new Map(), explored = null, visible = null, enemyHeroes = [], adjacent = true, moving = false, enemyTurn = false, built = true } = {}) => {
+    const expGrid = explored || Array.from({ length: size }, () => Array(size).fill(true));
+    const visGrid = visible || Array.from({ length: size }, () => Array(size).fill(true));
+    return {
+      built, moving, enemyTurn, enemyHeroes, objects,
+      explored: expGrid, visible: visGrid,
+      inBounds: (x, y) => x >= 0 && y >= 0 && x < size && y < size,
+      adjacentTo: (o) => (typeof adjacent === 'function' ? !!adjacent(o) : !!adjacent),
+    };
+  };
+
+  const makeP20Kit = ({
+    st, w, uiMock = null, gen = 1, planFn = planSR20, spellReadyFn = getSpellReady20,
+    armyPowerOverride = null, startBattle = () => {}, openCastleModal = () => {},
+    getEnemyCastleSchedule = () => null, applyTownBuildingEffects = () => {},
+    applyBarracksUpgradeEffects = () => {}, playUiSfx = () => {},
+    buildingName = (_id, fb) => fb,
+  } = {}) => {
+    const uiObj = uiMock || {
+      computeDailyIncome: (s) => UI20.prototype.computeDailyIncome.call({}, s),
+      openMapObjectInspect: () => {},
+    };
+    const stateRef = st;
+    const worldRef = w;
+    // Wrap _worldSessionGen dynamically via getter injection
+    const wrappedSrc = p20FnSrcs.join('\n')
+      .replace(/function validateSiegeCommit\([\s\S]*?\n\}/, (m) => m.replace(/_worldSessionGen/g, 'getGen()'))
+      .replace(/function openSiegeDecision\([\s\S]*?\n\}/, (m) => m.replace(/_worldSessionGen/g, 'getGen()'));
+    return new Function(
+      'UNITS', 'BARRACKS_COST', 'TOWN_BUILDINGS', 'state', 'world', 'ui',
+      'normalizeBuildQueue', 'planSmartReinforce', 'getSiegeSpellReadiness', 'getSiegeBattleSpellCost',
+      'applyTownBuildingEffects', 'applyBarracksUpgradeEffects', 'playUiSfx', 'buildingName',
+      'startBattle', 'openCastleModal', 'getEnemyCastleSchedule', 'getGen', 'armyPowerOverride',
+      `${wrappedSrc}
+      ${armyPowerOverride ? 'armyPower = armyPowerOverride;' : ''}
+      return {
+        armyPower, computePowerRatio, canAffordCost, processDawnBuildQueue, isTileExploredIn,
+        getSiegePowerAssessment, previewSiegeDawnState, previewSiegeReinforcement,
+        getSiegeDecisionPreview, validateSiegeCommit, openSiegeDecision,
+      };`
+    )(
+      U20, BC20, TB20, stateRef, worldRef, uiObj,
+      normQueue20, planFn, spellReadyFn, getSpellCost20,
+      applyTownBuildingEffects, applyBarracksUpgradeEffects, playUiSfx, buildingName,
+      startBattle, openCastleModal, getEnemyCastleSchedule, (typeof gen === 'function' ? gen : () => gen), armyPowerOverride
+    );
+  };
+
+  // Helper to run UI20.prototype.openMapObjectInspect and capture DOM/mock elements
+  const withMockSiegeDom = (fn) => {
+    const ids = ['btn-close-modal', 'btn-inspect-engage', 'btn-siege-recruit', 'siege-details', 'siege-details-summary'];
+    const prev = new Map(ids.map(id => [id, mockElements.get(id)]));
+    const els = new Map();
+    const listeners = new Map();
+    const makeBtn = (id) => {
+      const b = makeMockEl(id);
+      b.onclick = null;
+      b.addEventListener = (ev, cb) => {
+        const arr = listeners.get(`${id}:${ev}`) || [];
+        arr.push(cb);
+        listeners.set(`${id}:${ev}`, arr);
+      };
+      b.dispatch = (ev) => {
+        for (const cb of (listeners.get(`${id}:${ev}`) || [])) cb();
+      };
+      els.set(id, b);
+      mockElements.set(id, b);
+      return b;
+    };
+    const syncHtmlButtons = (html) => {
+      for (const id of ids) {
+        if (html.includes(`id="${id}"`)) {
+          if (!els.has(id)) makeBtn(id);
+          else mockElements.set(id, els.get(id));
+          if (id === 'siege-details') {
+            els.get(id).open = /<details[^>]*id="siege-details"[^>]*\bopen\b/.test(html);
+          }
+        } else {
+          mockElements.delete(id);
+        }
+      }
+    };
+    let lastHtml = '';
+    let closes = 0;
+    const uiInst = Object.create(UI20.prototype);
+    uiInst._isRerenderingModal = true;
+    uiInst.openModal = (h) => { lastHtml = String(h ?? ''); syncHtmlButtons(lastHtml); };
+    uiInst.closeModal = () => { closes++; };
+    uiInst.computeDailyIncome = (s) => UI20.prototype.computeDailyIncome.call({}, s);
+    try {
+      return fn({ uiInst, els, getHtml: () => lastHtml, getCloses: () => closes });
+    } finally {
+      for (const [id, p] of prev.entries()) {
+        if (p) mockElements.set(id, p); else mockElements.delete(id);
+      }
+    }
+  };
+
+  const prevDiffP20 = diffMod.getDifficultyKey();
+  const prevLangP20 = i18n.getLang();
+  const prevBody20 = {
+    cb: document.body.classList.contains('cb-mode'),
+    perfLow: document.body.classList.contains('perf-low'),
+  };
+  const i18nSrc20 = read('js/i18n.js');
+  const dictBlock20 = i18nSrc20.match(/const DICT = \{([\s\S]*?)\n\};/)?.[1] || '';
+  const siegeDict20 = {};
+  for (const m of dictBlock20.matchAll(/'(siege\.[^']+)':\s*\{\s*zh:\s*'((?:\\'|[^'])*)',\s*en:\s*'((?:\\'|[^'])*)'\s*\}/g)) {
+    siegeDict20[m[1]] = { zh: m[2], en: m[3] };
+  }
+
+  try {
+    setDifficulty('normal');
+    i18n.setLang('zh');
+
+    // p20-1: Save v:2 exact 35 keys, unchanged across open/close/rerender, 16 frozen paths 0-diff, zero new storage keys, p19+p20 exports, balance_sim sanity
+    {
+      const bspSrc20 = extractFnP20(mainSrc, 'buildSavePayload');
+      const saveSt = {
+        mode: 'map', over: false,
+        scenario: 'classic', heroClass: 'ranger', day: 2, res: { gold: 400, wood: 0, ore: 0 }, mines: {},
+        hero: { army: [{ type: 'archer', count: 50 }], skills: {}, artifacts: [] },
+        heroes: [{ army: [{ type: 'archer', count: 50 }], skills: {}, artifacts: [] }], activeHeroIdx: 0,
+        buildings: {}, warMachines: {}, weekEvent: null, obelisksVisited: 0, obeliskTotal: 3,
+        grailFound: false, landmarksVisited: {}, unlockedSpells: [], chronicle: [],
+        discoveredRegions: ['royal_heartland'], capturedCastles: 0, battleHistory: [],
+        battlesWon: 0, totalKills: 0, barracksUpgraded: false, won: false, buildQueue: [],
+      };
+      const mkSave = () => new Function('world', 'state', 'getDifficultyKey', 'normalizeBuildQueue', `${bspSrc20}\nreturn buildSavePayload;`)(
+        { playerHeroes: [], serialize: () => ({}) }, saveSt, () => 'normal', () => []
+      )();
+      const svBefore = mkSave();
+      const ec20 = makeShadowKeep();
+      const w20 = makeP20World({ objects: new Map([[`${ec20.x},${ec20.y}`, ec20]]) });
+      const ecSnap = JSON.stringify(ec20);
+      const stSnap = JSON.stringify(saveSt);
+      withMockSiegeDom(({ uiInst, els }) => {
+        const kit = makeP20Kit({ st: saveSt, w: w20, uiMock: uiInst });
+        kit.openSiegeDecision(ec20, { isAdjacent: true });
+        i18n.setLang('en');
+        uiInst._modalRerender();
+        i18n.setLang('zh');
+        uiInst._modalRerender();
+        els.get('btn-close-modal')?.onclick?.();
+      });
+      const svAfter = mkSave();
+      const expectedKeys20 = [
+        'day', 'scenario', 'heroClass', 'campaignChapter', 'mutators', 'res', 'mines', 'buildings',
+        'warMachines', 'hero', 'heroes', 'activeHeroIdx', 'garrison', 'relicStash', 'capturedCastles',
+        'chronicle', 'weekEvent', 'obelisksVisited', 'obeliskTotal', 'grailFound', 'landmarksVisited',
+        'unlockedSpells', 'discoveredRegions', 'battleHistory', 'marketArtifacts', 'marketSold',
+        '_marketRerollDay', '_summonWeek', '_seenEvents', 'battlesWon', 'totalKills',
+        'barracksUpgraded', 'buildQueue', '_day2InvestHandled', 'won',
+      ].sort();
+      const keysOk20 = svBefore.v === 2 && svAfter.v === 2 &&
+        JSON.stringify(Object.keys(svBefore.state).sort()) === JSON.stringify(expectedKeys20) &&
+        JSON.stringify(svBefore) === JSON.stringify(svAfter) &&
+        JSON.stringify(ec20) === ecSnap && JSON.stringify(saveSt) === stSnap;
+      const forbiddenFields = ['siegeTarget', 'siegePreview', 'siegeReady', 'siegeLastSeen', 'siegeForecast', 'siegeRecommendation', 'pendingSiege'];
+      const noPersistFields = forbiddenFields.every(f => !(f in saveSt) && !(f in ec20) && !(f in w20));
+      const p20MainSlice = mainSrc.slice(mainSrc.indexOf('Phase 20: 兵临城下'), mainSrc.indexOf('function makePrimaryAction('));
+      const noStorageAdd = !/localStorage|indexedDB|sessionStorage/.test(p20MainSlice);
+
+      const gameExp20 = mainSrc.slice(mainSrc.indexOf('window.__game ='));
+      const reqHooks20 = [
+        'getEnemyCommanderStats', 'getEnemyHeroForecast', 'resolveTodayLandingTile',
+        'evaluateTileEnemyExposure', 'getEnemyCastleSchedule', 'pickTopVisibleEnemyThreat',
+        'getUrgentEnemyInterceptAction',
+        'getSiegePowerAssessment', 'previewSiegeDawnState', 'previewSiegeReinforcement',
+        'getSiegeDecisionPreview', 'validateSiegeCommit', 'openSiegeDecision',
+        'getSiegeSpellReadiness', 'getSiegeBattleSpellCost',
+      ];
+      const missHooks20 = reqHooks20.filter(k => !new RegExp(`\\b${k}\\b`).test(gameExp20));
+
+      const frozen20 = [
+        'index.html', 'js/map.js', 'js/minimap.js', 'js/battle.js', 'js/arena.js', 'js/events.js',
+        'js/content.js', 'js/config.js', 'js/difficulty.js', 'js/assets', 'art', 'sw.js',
+        'scripts', 'js/achievements.js', 'js/utils.js', 'js/audio_ex.js',
+      ];
+      const frozen20Ok = runCmd('git', ['diff', '--exit-code', '--', ...frozen20]).status === 0;
+      const bsMod20 = await import(pathToFileURL(path.join(ROOT, 'tests/balance_sim.mjs')).href);
+      const bsOk20 = typeof bsMod20.createRng === 'function' && typeof bsMod20.simBattle === 'function' &&
+        bsMod20.createRng(673)() === bsMod20.createRng(673)();
+
+      check('p20-1', 'Save v:2 exact 35 keys unchanged across open/rerender/close, 16 frozen paths 0-diff, 0 new storage/fields, p19+p20 exports & balance_sim',
+        keysOk20 && noPersistFields && noStorageAdd && missHooks20.length === 0 && frozen20Ok && bsOk20,
+        JSON.stringify({ keysOk20, keyCount: Object.keys(svBefore.state).length, noPersistFields, noStorageAdd, missHooks20, frozen20Ok, bsOk20 }));
+    }
+
+    // p20-2: Entry & cancel flows (onEncounter, right-click, executePrimaryAction siege, non-adj, Hold Off/Esc, confirm 1x, Boss/monster untouched)
+    {
+      const encIdx = mainSrc.indexOf('onEncounter(obj)');
+      const encBody = mainSrc.slice(encIdx, encIdx + 650);
+      const encRoutesOk = /obj\?\.kind === 'monster' && obj\.data\?\.boss[\s\S]{0,120}openBossFinalConfirm\(obj, \{ isAdjacent: true \}\)/.test(encBody) &&
+        /obj\?\.kind === 'enemyCastle'[\s\S]{0,100}openSiegeDecision\(obj, \{ isAdjacent: true \}\)/.test(encBody);
+      const rcIdx = mainSrc.indexOf('if (hitObj) {');
+      const rcBody = mainSrc.slice(rcIdx, rcIdx + 600);
+      const rcRoutesOk = /if \(hitObj\.kind === 'enemyCastle'\) \{\s*openSiegeDecision\(hitObj, \{ isAdjacent: world\.adjacentTo\(hitObj\) \}\);/.test(rcBody) &&
+        rcBody.includes('ui.openMapObjectInspect(hitObj, state, myP, foeP,');
+      const epaIdx = mainSrc.indexOf('function executePrimaryAction()');
+      const epaBody = mainSrc.slice(epaIdx, epaIdx + 3500);
+      const epaSiegeOk = /action\.kind === 'siege'[\s\S]{0,120}world\.clickTile\(action\.target\.x, action\.target\.y\)/.test(epaBody);
+      const bossSrc = extractFnP20(mainSrc, 'openBossFinalConfirm');
+      const bossIntactOk = bossSrc.includes('isFinalBossConfirm: true') && !bossSrc.includes('siegePreview');
+
+      let battleCalls = [];
+      let recruitCalls = 0;
+      let endTurnCalls = 0;
+      const ec = makeShadowKeep();
+      const st = makeSampleState20();
+      const beforeRes = { ...st.res };
+      const beforeMp = st.hero.mp;
+      const beforeMove = st.hero.movePoints;
+      const wAdj = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]), adjacent: true });
+      const wFar = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]), adjacent: false });
+      const flowOk = withMockSiegeDom(({ uiInst, els, getHtml, getCloses }) => {
+        const kitAdj = makeP20Kit({
+          st, w: wAdj, uiMock: uiInst,
+          startBattle: (o) => battleCalls.push(o),
+          openCastleModal: (tab) => { if (tab === 'recruit') recruitCalls++; },
+        });
+        // Hold Off
+        const opened1 = kitAdj.openSiegeDecision(ec, { isAdjacent: true });
+        els.get('btn-close-modal').onclick();
+        const holdClean = opened1 && getCloses() === 1 && battleCalls.length === 0 && recruitCalls === 0 && endTurnCalls === 0 &&
+          st.res.gold === beforeRes.gold && st.hero.mp === beforeMp && st.hero.movePoints === beforeMove;
+        // Non-adjacent
+        const kitFar = makeP20Kit({ st, w: wFar, uiMock: uiInst, startBattle: (o) => battleCalls.push(o) });
+        kitFar.openSiegeDecision(ec, { isAdjacent: false });
+        const farNoEngage = !getHtml().includes('btn-inspect-engage') && !getHtml().includes('btn-siege-recruit') && getHtml().includes('btn-close-modal');
+        // Confirm Engage once + double click guard
+        kitAdj.openSiegeDecision(ec, { isAdjacent: true });
+        els.get('btn-inspect-engage').onclick();
+        els.get('btn-inspect-engage').onclick();
+        const engageOnce = battleCalls.length === 1 && battleCalls[0] === ec;
+        return holdClean && farNoEngage && engageOnce;
+      });
+      // No fake undo promise in siege.* copy
+      const siegeCopyAll = Object.entries(siegeDict20).map(([, v]) => `${v.zh} ${v.en}`).join(' ');
+      const noFakeUndo = Object.keys(siegeDict20).length >= 38 && !/撤销|退回|返还移动|undo|refund/i.test(siegeCopyAll);
+
+      check('p20-2', 'Entry & cancel flows (onEncounter/right-click/EPA siege, non-adj, Hold Off clean, confirm 1x, Boss/monster intact, no fake undo)',
+        encRoutesOk && rcRoutesOk && epaSiegeOk && bossIntactOk && flowOk && noFakeUndo,
+        JSON.stringify({ encRoutesOk, rcRoutesOk, epaSiegeOk, bossIntactOk, flowOk, noFakeUndo }));
+    }
+
+    // p20-3: Power tiers & strict < 0.92 boundaries, 920/1000 gap===1, unrounded floats, live stacks, hero switch, empty/invalid safety, honest copy
+    {
+      const ec = makeShadowKeep();
+      const st = makeSampleState20();
+      const w = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]) });
+      const mkAssess = (myP, foeP) => makeP20Kit({
+        st, w,
+        armyPowerOverride: (stacks) => (stacks === ec.data.stacks ? foeP : myP),
+      }).getSiegePowerAssessment(ec.data.stacks, st.hero.army);
+      const b4999 = mkAssess(10000, 4999);
+      const b5000 = mkAssess(10000, 5000);
+      const b9199 = mkAssess(10000, 9199);
+      const b9200 = mkAssess(1000, 920);
+      const b13799 = mkAssess(10000, 13799);
+      const b13800 = mkAssess(10000, 13800);
+      const bFloat = mkAssess(1000.4, 920.3); // ratio = 0.919932 -> ready true (unrounded!)
+      const bFloatNo = mkAssess(1000.4, 920.4); // ratio = 0.920032 -> ready false, gap 1
+      const boundsOk =
+        b4999.tier === 'easy' && b4999.ready && b4999.gap === 0 &&
+        b5000.tier === 'even' && b5000.ready && b5000.gap === 0 &&
+        b9199.tier === 'even' && b9199.ready && b9199.gap === 0 &&
+        b9200.tier === 'hard' && !b9200.ready && b9200.gap === 1 &&
+        b13799.tier === 'hard' && !b13799.ready &&
+        b13800.tier === 'deadly' && !b13800.ready &&
+        bFloat.ready === true && bFloatNo.ready === false && bFloatNo.gap === 1;
+
+      // Live stacks across classic / dual / ashen / elite_vanguard
+      const realKit = makeP20Kit({ st, w });
+      const baseStacks = [{ type: 'orc', count: 12 }, { type: 'skeleton', count: 18 }, { type: 'wolf', count: 10 }, { type: 'ghost', count: 6 }];
+      const scaleStacks = (diffKey, scenKey, elite = false) => {
+        setDifficulty(diffKey);
+        const bm = getLiveDiff().bossScale * (SC20[scenKey].bossGuardMult || 1);
+        return baseStacks.map(s => {
+          let c = Math.max(1, Math.round(s.count * bm));
+          if (elite) c = Math.max(1, Math.round(c * 1.25));
+          return { type: s.type, count: c };
+        });
+      };
+      const classicP = realKit.getSiegePowerAssessment(scaleStacks('normal', 'classic'), st.hero.army).foePow;
+      const dualP = realKit.getSiegePowerAssessment(scaleStacks('normal', 'twin_crowns'), st.hero.army).foePow;
+      const ashenP = realKit.getSiegePowerAssessment(scaleStacks('normal', 'ashen'), st.hero.army).foePow;
+      const eliteP = realKit.getSiegePowerAssessment(scaleStacks('normal', 'classic', true), st.hero.army).foePow;
+      setDifficulty('normal');
+      const liveMultOk = classicP > 0 && dualP > classicP && ashenP > dualP && eliteP > classicP;
+
+      // Hero switch updates independently
+      const heroA = { army: [{ type: 'archer', count: 10 }] };
+      const heroB = { army: [{ type: 'angel', count: 10 }] };
+      const aRes = realKit.getSiegePowerAssessment(baseStacks, heroA.army);
+      const bRes = realKit.getSiegePowerAssessment(baseStacks, heroB.army);
+      const heroSwitchOk = !aRes.ready && bRes.ready && bRes.myPow > aRes.myPow;
+
+      // Empty army / invalid foe safety
+      const emptyArmy = realKit.getSiegePowerAssessment(baseStacks, []);
+      const emptyFoe = realKit.getSiegePowerAssessment([], st.hero.army);
+      const badFoe = realKit.getSiegePowerAssessment([{ type: 'nonexistent', count: 0 }], st.hero.army);
+      const safeOk = emptyArmy.valid && emptyArmy.myPow === 0 && !emptyArmy.ready && Number.isFinite(emptyArmy.ratio) && Number.isFinite(emptyArmy.gap) &&
+        !emptyFoe.valid && !emptyFoe.ready && !badFoe.valid && !badFoe.ready;
+
+      // Zero win-rate % or casualty guarantee promises in siege.* copy
+      const honestBad = [];
+      for (const [k, v] of Object.entries(siegeDict20)) {
+        if (/胜率|必胜|稳赢|预计战损|伤亡\s*\d|\d+\s*%|win\s*rate|guaranteed|zero\s*loss/i.test(`${v.zh} ${v.en}`)) {
+          honestBad.push(k);
+        }
+      }
+
+      check('p20-3', 'Power tiers, strict <0.92 boundaries (920/1000->gap 1, unrounded floats), live stacks, hero switch, empty/invalid safety & honest copy',
+        boundsOk && liveMultOk && heroSwitchOk && safeOk && honestBad.length === 0,
+        JSON.stringify({ boundsOk, liveMultOk, heroSwitchOk, safeOk, honestBad }));
+    }
+
+    // p20-4: Today planSmartReinforce parity & exact 50-archer 400g Shadow Keep sample (+78, gap 55, not totalPower=32)
+    {
+      const ec = makeShadowKeep();
+      const st = makeSampleState20();
+      const w = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]) });
+      const kit = makeP20Kit({ st, w });
+      const pv = kit.getSiegeDecisionPreview(ec);
+      const rawPlan = planSR20(st);
+      const sampleOk = pv.assessment.gap === 133 &&
+        pv.today.canExecute === true &&
+        pv.today.items.length === 1 && pv.today.items[0].type === 'archer' && pv.today.items[0].count === 2 &&
+        pv.today.cost.gold === 200 &&
+        Math.round(pv.today.strategicPower) === 78 &&
+        rawPlan.totalPower !== 78 &&
+        pv.today.afterGap === 55 &&
+        pv.today.reachesTarget === false;
+
+      // Queue head reserve
+      const stQ = makeSampleState20({ res: { gold: 400, wood: 0, ore: 0 }, buildQueue: ['tavern'] });
+      const qPrev = kit.previewSiegeReinforcement(stQ, ec.data.stacks);
+      const qReserveOk = !qPrev.canExecute && qPrev.reason === 'reserved_for_queue';
+
+      // Wood/ore shortage (7 slots filled so angel is sole candidate; plenty of gold, 0 wood/ore -> insufficient_resources) + gold shortage
+      const stLowWood = makeSampleState20({
+        res: { gold: 20000, wood: 0, ore: 0 },
+        barracksUpgraded: true,
+        buildings: { grail_shrine: true },
+        hero: {
+          classId: 'paladin',
+          army: [
+            { type: 'angel', count: 1 },
+            { type: 'wolf', count: 1 }, { type: 'orc', count: 1 }, { type: 'skeleton', count: 1 },
+            { type: 'ghost', count: 1 }, { type: 'dragon', count: 1 }, { type: 'wolf', count: 2 },
+          ],
+        },
+      });
+      const stLowGold = makeSampleState20({ res: { gold: 50, wood: 0, ore: 0 } });
+      const lowResOk = !kit.previewSiegeReinforcement(stLowWood, ec.data.stacks).canExecute &&
+        kit.previewSiegeReinforcement(stLowWood, ec.data.stacks).reason === 'insufficient_resources' &&
+        !kit.previewSiegeReinforcement(stLowGold, ec.data.stacks).canExecute &&
+        kit.previewSiegeReinforcement(stLowGold, ec.data.stacks).reason === 'insufficient_resources';
+
+      // 7-slot mergeable vs unmergeable full army
+      const merge7 = makeSampleState20({
+        res: { gold: 2000, wood: 10, ore: 10 },
+        hero: { army: [{ type: 'archer', count: 5 }, { type: 'pikeman', count: 5 }, { type: 'wolf', count: 5 }, { type: 'orc', count: 5 }, { type: 'skeleton', count: 5 }, { type: 'ghost', count: 5 }, { type: 'dragon', count: 1 }] },
+      });
+      const fullNoMerge = makeSampleState20({
+        res: { gold: 2000, wood: 10, ore: 10 },
+        barracksUpgraded: true,
+        hero: { army: [{ type: 'wolf', count: 5 }, { type: 'orc', count: 5 }, { type: 'skeleton', count: 5 }, { type: 'ghost', count: 5 }, { type: 'dragon', count: 1 }, { type: 'wolf', count: 2 }, { type: 'orc', count: 2 }] },
+      });
+      const pMerge7 = kit.previewSiegeReinforcement(merge7, ec.data.stacks);
+      const pFull = kit.previewSiegeReinforcement(fullNoMerge, ec.data.stacks);
+      const slotsOk = pMerge7.canExecute && pMerge7.items.some(i => i.type === 'archer') &&
+        !pFull.canExecute && pFull.reason === 'army_full';
+
+      // Elite barracks & angel unlock
+      const stElite = makeSampleState20({
+        res: { gold: 20000, wood: 20, ore: 20 },
+        barracksUpgraded: true,
+        buildings: { grail_shrine: true },
+        hero: { army: [{ type: 'archer2', count: 5 }, { type: 'angel', count: 1 }] },
+      });
+      const pElite = kit.previewSiegeReinforcement(stElite, ec.data.stacks);
+      const eliteOk = pElite.canExecute && pElite.items.some(i => i.type === 'archer2') && pElite.items.some(i => i.type === 'angel');
+
+      // Discounts: capturedCastles 1 (5%) & 2 (10%), stables_town on champion, griffin week on griffin
+      const cBase = effCost20(makeSampleState20({ capturedCastles: 0 }), 'archer').gold;
+      const c5 = effCost20(makeSampleState20({ capturedCastles: 1 }), 'archer').gold;
+      const c10 = effCost20(makeSampleState20({ capturedCastles: 2 }), 'archer').gold;
+      const chBase = effCost20(makeSampleState20({ buildings: {} }), 'champion').gold;
+      const chStab = effCost20(makeSampleState20({ buildings: { stables_town: true } }), 'champion').gold;
+      const grBase = effCost20(makeSampleState20({ weekEvent: null }), 'griffin').gold;
+      const grWk = effCost20(makeSampleState20({ weekEvent: { id: 'griffin' } }), 'griffin').gold;
+      const discOk = c5 < cBase && c10 < c5 && chStab === Math.round(chBase * 0.9) && grWk === Math.round(grBase * 0.8);
+
+      // Secondary hero active
+      const secHero = { id: 'elena', classId: 'mage', army: [{ type: 'pikeman', count: 10 }], skills: {}, artifacts: [], passive: {}, mp: 10, mpMax: 10 };
+      const stSec = makeSampleState20({
+        res: { gold: 1000, wood: 0, ore: 0 },
+        heroes: [makeSampleState20().hero, secHero],
+        activeHeroIdx: 1,
+      });
+      const pSec = kit.previewSiegeReinforcement(stSec, ec.data.stacks);
+      const rawSec = planSR20(stSec);
+      const secOk = pSec.canExecute === rawSec.canExecute && pSec.totalCount === rawSec.totalCount &&
+        Math.round(pSec.strategicPower) === Math.round(rawSec.strategicPower);
+
+      check('p20-4', 'Today planSmartReinforce parity (50-archer 400g: 2 archers/200g/+78/gap 55, queue reserve, low res, 7-slot, elite/angel, discounts, secondary hero)',
+        sampleOk && qReserveOk && lowResOk && slotsOk && eliteOk && discOk && secOk,
+        JSON.stringify({ sampleOk, gap: pv.assessment.gap, today: { count: pv.today.items[0]?.count, cost: pv.today.cost.gold, sp: Math.round(pv.today.strategicPower), tp: rawPlan.totalPower, afterGap: pv.today.afterGap }, qReserveOk, lowResOk, slotsOk, eliteOk, discOk, secOk }));
+    }
+
+    // p20-5: Tomorrow dawn clone & build queue + deep Object.freeze zero mutation + zero side effects
+    {
+      const ec = makeShadowKeep();
+      const st = makeSampleState20();
+      const w = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]) });
+      let sfxCalls = 0, bldCalls = 0, barCalls = 0;
+      const kit = makeP20Kit({
+        st, w,
+        applyTownBuildingEffects: () => { bldCalls++; },
+        applyBarracksUpgradeEffects: () => { barCalls++; },
+        playUiSfx: () => { sfxCalls++; },
+      });
+      const pv = kit.getSiegeDecisionPreview(ec);
+      const sampleDawnOk = pv.tomorrow.uncertain === false &&
+        pv.tomorrow.canExecute === true &&
+        pv.tomorrow.items.length === 1 && pv.tomorrow.items[0].type === 'archer' && pv.tomorrow.items[0].count === 4 &&
+        pv.tomorrow.cost.gold === 400 &&
+        Math.round(pv.tomorrow.strategicPower) === 155 &&
+        pv.tomorrow.reachesTarget === true &&
+        pv.tomorrow.afterGap === 0 &&
+        pv.tomorrow.afterRatio < 0.92;
+
+      // Queue head affordable deducts cost before recruit + barracks upgrade + mage_guild_2/3 mpBonus
+      const stBar = makeSampleState20({
+        res: { gold: 3000, wood: 20, ore: 20 },
+        buildQueue: ['barracks'],
+      });
+      const dBar = kit.previewSiegeDawnState(stBar);
+      const barPoolOk = dBar.simState.barracksUpgraded === true &&
+        dBar.simState.res.gold === 3000 + dBar.dailyIncome.gold - (BC20.gold || 0) &&
+        kit.previewSiegeReinforcement(dBar.simState, ec.data.stacks).items.some(i => i.type === 'archer2');
+
+      const stMg2 = makeSampleState20({
+        res: { gold: 3000, wood: 20, ore: 20 },
+        buildQueue: ['mage_guild_2'],
+        hero: { mp: 2, mpMax: 10, army: [{ type: 'archer', count: 50 }] },
+      });
+      const dMg2 = kit.previewSiegeDawnState(stMg2);
+      const mg2Ok = dMg2.simState.buildings.mage_guild_2 === true &&
+        dMg2.simState.hero.mpMax === 13 && dMg2.simState.hero.mp === 13;
+
+      const stMg3 = makeSampleState20({
+        res: { gold: 5000, wood: 20, ore: 20 },
+        buildings: { mage_guild_2: true },
+        buildQueue: ['mage_guild_3'],
+        hero: { mp: 2, mpMax: 13, army: [{ type: 'archer', count: 50 }] },
+      });
+      const dMg3 = kit.previewSiegeDawnState(stMg3);
+      const mg3Ok = dMg3.simState.buildings.mage_guild_3 === true &&
+        dMg3.simState.hero.mpMax === 17 && dMg3.simState.hero.mp === 17;
+
+      // Shared reference + deep Object.freeze zero mutation + zero side effects
+      const frozenSt = deepFreeze20(makeSampleState20({
+        res: { gold: 3000, wood: 20, ore: 20 },
+        buildQueue: ['mage_guild_2'],
+        weekEvent: { id: 'arcane', mpTemp: 5 },
+      }));
+      const frozenSnap = JSON.stringify(frozenSt);
+      const dFrozen = kit.previewSiegeDawnState(frozenSt);
+      const sharedRefOk = dFrozen.simState.hero === dFrozen.simState.heroes[dFrozen.simState.activeHeroIdx];
+      const zeroMutOk = JSON.stringify(frozenSt) === frozenSnap && sfxCalls === 0 && bldCalls === 0 && barCalls === 0;
+
+      check('p20-5', 'Tomorrow dawn clone (900g->4 archers/400g/+155/reachesTarget), barracks & mage_guild_2/3 queue, shared hero ref, deep Object.freeze 0-mutation & 0 SFX',
+        sampleDawnOk && barPoolOk && mg2Ok && mg3Ok && sharedRefOk && zeroMutOk,
+        JSON.stringify({ sampleDawnOk, tm: { count: pv.tomorrow.items[0]?.count, cost: pv.tomorrow.cost.gold, sp: Math.round(pv.tomorrow.strategicPower), ratio: +pv.tomorrow.afterRatio.toFixed(4) }, barPoolOk, mg2Ok, mg3Ok, sharedRefOk, zeroMutOk }));
+    }
+
+    // p20-6: Cross-week (7/14/21, 0 Math.random), growMonsters excludes enemyCastle, spawn schedule parity, dual no double-count, dynamic primary btn
+    {
+      const ec = makeShadowKeep();
+      const origRand = Math.random;
+      let randCalls = 0;
+      Math.random = () => { randCalls++; return 0.5; };
+      let weekOk = false;
+      try {
+        weekOk = [7, 14, 21].every(d => {
+          const st = makeSampleState20({ day: d });
+          const w = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]) });
+          const pv = makeP20Kit({ st, w }).getSiegeDecisionPreview(ec);
+          return pv.tomorrow.uncertain === true && pv.spell === null && pv.tomorrow.reason === 'new_week';
+        }) && randCalls === 0;
+      } finally {
+        Math.random = origRand;
+      }
+
+      // growMonsters never mutates enemyCastle
+      const mapSrc20 = read('js/map.js');
+      const gmBody = mapSrc20.slice(mapSrc20.indexOf('growMonsters()'), mapSrc20.indexOf('growMonsters()') + 260);
+      const gmSafeOk = /if \(o\.kind !== 'monster'\) continue;/.test(gmBody);
+
+      // Spawn warning parity (normal day 4, hard day 7, visibleAtCap, dual castles share same count)
+      const ecsSrc = extractFnP20(mainSrc, 'getEnemyCastleSchedule');
+      const mkSched20 = (diffKey, day, visCount, extraCastle = false) => {
+        setDifficulty(diffKey);
+        const ec2 = makeShadowKeep({ x: 10, y: 20 });
+        const foes = Array.from({ length: visCount }, (_, i) => ({ kind: 'enemyHero', x: 5 + i, y: 5, data: { stacks: [{ type: 'orc', count: 10 }] } }));
+        const objs = new Map([[`${ec.x},${ec.y}`, ec], ...(extraCastle ? [[`${ec2.x},${ec2.y}`, ec2]] : []), ...foes.map(h => [`${h.x},${h.y}`, h])]);
+        const w = makeP20World({ objects: objs, enemyHeroes: foes });
+        const sFn = new Function('state', 'world', 'DIFF', 'isTileExploredIn', 'isEnemyHeroVisibleLive', 'isEnemyForecastGated', 'armyPower', `${ecsSrc}\nreturn getEnemyCastleSchedule;`)(
+          { mode: 'map', scenario: 'classic', day }, w, getLiveDiff(),
+          (wd, x, y) => !!wd.explored?.[x]?.[y],
+          (h, wd) => !!wd.visible?.[h.x]?.[h.y],
+          () => false,
+          () => 500
+        );
+        return extraCastle ? [sFn(ec), sFn(ec2)] : sFn(ec);
+      };
+      const scN4 = mkSched20('normal', 4, 0);
+      const scH7 = mkSched20('hard', 7, 0);
+      const scCap = mkSched20('normal', 4, 2);
+      const [dc1, dc2] = mkSched20('normal', 4, 1, true);
+      setDifficulty('normal');
+      const schedOk = scN4?.daysUntilSpawn === 1 && scH7?.daysUntilSpawn === 1 && scCap?.visibleAtCap === true &&
+        dc1?.visibleEnemyCount === 1 && dc2?.visibleEnemyCount === 1 && dc1?.nextPower === dc2?.nextPower;
+
+      // Dynamic primary button & strictly <= 1 .btn-primary & <= 1 .is-recommended across all 4 states
+      const btnCheck = (pv, expectId) => withMockSiegeDom(({ uiInst, getHtml }) => {
+        uiInst.openMapObjectInspect(ec, makeSampleState20(), pv.assessment.myPow, pv.assessment.foePow, {
+          isAdjacent: true, siegePreview: pv, onEngage: () => {}, onRecruit: () => {},
+        });
+        const html = getHtml();
+        const primMatches = html.match(/btn-primary/g) || [];
+        const recMatches = html.match(/is-recommended/g) || [];
+        const targetHit = new RegExp(`id="${expectId}"[^>]*btn-primary`).test(html);
+        return primMatches.length === 1 && recMatches.length <= 1 && targetHit;
+      });
+      const pvReady = { assessment: { myPow: 3000, foePow: 1800, ratio: 0.6, tier: 'even', ready: true, gap: 0, valid: true }, today: { canExecute: false }, tomorrow: { uncertain: false }, spell: null, rewardGold: 3000, hasFlyingTroops: false };
+      const pvToday = { assessment: { myPow: 1900, foePow: 1898, ratio: 0.999, tier: 'hard', ready: false, gap: 164, valid: true }, today: { canExecute: true, strategicPower: 200, afterGap: 0, reachesTarget: true, reason: '' }, tomorrow: { uncertain: false, canExecute: true, strategicPower: 300, afterGap: 0, reachesTarget: true, reason: '' }, spell: null, rewardGold: 3000, hasFlyingTroops: false };
+      const pvHoldTm = { assessment: { myPow: 1931, foePow: 1898, ratio: 0.983, tier: 'hard', ready: false, gap: 133, valid: true }, today: { canExecute: true, strategicPower: 78, afterGap: 55, reachesTarget: false, reason: '' }, tomorrow: { uncertain: false, canExecute: true, strategicPower: 155, afterGap: 0, reachesTarget: true, reason: '' }, spell: null, rewardGold: 3000, hasFlyingTroops: false };
+      const pvHoldEmpty = { assessment: { myPow: 1000, foePow: 1898, ratio: 1.898, tier: 'deadly', ready: false, gap: 1064, valid: true }, today: { canExecute: false, reason: 'insufficient_resources' }, tomorrow: { uncertain: false, canExecute: false, reason: 'insufficient_resources' }, spell: null, rewardGold: 3000, hasFlyingTroops: false };
+      const primOk = btnCheck(pvReady, 'btn-inspect-engage') &&
+        btnCheck(pvToday, 'btn-siege-recruit') &&
+        btnCheck(pvHoldTm, 'btn-close-modal') &&
+        btnCheck(pvHoldEmpty, 'btn-close-modal');
+
+      check('p20-6', 'Cross-week (7/14/21, 0 Math.random), growMonsters safe, spawn schedule parity/dual, dynamic sole .btn-primary & .is-recommended <= 1',
+        weekOk && gmSafeOk && schedOk && primOk,
+        JSON.stringify({ weekOk, randCalls, gmSafeOk, schedOk, primOk }));
+    }
+
+    // p20-7: All 12 spell/artifact/mana cases from Astra table + priority max 1 + newlyUnlocked + no fake spell power
+    {
+      const c1 = getSpellCost20('fireball', { skills: {}, artifacts: [] }, []);
+      const c2 = getSpellCost20('fireball', { skills: { sorcery: 3 }, artifacts: [] }, []);
+      const c3 = getSpellCost20('fireball', { skills: {}, artifacts: ['book', 'staff_archmage'] }, []);
+      const c4 = getSpellCost20('fireball', { skills: { sorcery: 3 }, artifacts: ['book', 'staff_archmage'] }, ['arcane_surge']);
+      const c5 = getSpellCost20('haste', { skills: { sorcery: 3 }, artifacts: ['book', 'staff_archmage'] }, ['arcane_surge']);
+      const c6Stash = getSpellCost20('fireball', { skills: {}, artifacts: [], relicStash: ['book', 'staff_archmage'] }, []);
+      const c7Dup = getSpellCost20('fireball', { skills: {}, artifacts: ['book', 'book'] }, []);
+      const sp8 = getSpellReady20(
+        { day: 3, buildings: {}, unlockedSpells: [], mutators: [], hero: { mp: 0, mpMax: 15, skills: {}, artifacts: [] } },
+        { day: 4, buildings: {}, unlockedSpells: [], mutators: [], hero: { mp: 15, mpMax: 15, skills: {}, artifacts: [] } }
+      );
+      const sp9 = getSpellReady20(
+        { day: 3, buildings: {}, unlockedSpells: ['prayer'], mutators: [], hero: { mp: 5, mpMax: 15, skills: {}, artifacts: [] } },
+        { day: 4, buildings: {}, unlockedSpells: ['prayer'], mutators: [], hero: { mp: 15, mpMax: 15, skills: {}, artifacts: [] } }
+      );
+      const ec = makeShadowKeep();
+      const w = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]) });
+      const kit = makeP20Kit({ st: makeSampleState20(), w });
+      const dOver = kit.previewSiegeDawnState(makeSampleState20({ day: 3, hero: { mp: 20, mpMax: 10, army: [{ type: 'archer', count: 50 }] } }));
+      const dArc = kit.previewSiegeDawnState(makeSampleState20({ day: 3, weekEvent: { id: 'arcane', mpTemp: 5 }, hero: { mp: 2, mpMax: 10, army: [{ type: 'archer', count: 50 }] } }));
+      const sp12 = getSpellReady20(
+        { day: 7, buildings: { mage_guild_3: true }, unlockedSpells: [], mutators: [], hero: { mp: 0, mpMax: 15, skills: {}, artifacts: [] } },
+        { day: 8, buildings: { mage_guild_3: true }, unlockedSpells: [], mutators: [], hero: { mp: 15, mpMax: 15, skills: {}, artifacts: [] } }
+      );
+      const spNewUnlock = getSpellReady20(
+        { day: 3, buildings: { mage_guild_2: true }, unlockedSpells: [], mutators: [], hero: { mp: 15, mpMax: 15, skills: {}, artifacts: [] } },
+        { day: 4, buildings: { mage_guild_2: true, mage_guild_3: true }, unlockedSpells: [], mutators: [], hero: { mp: 19, mpMax: 19, skills: {}, artifacts: [] } }
+      );
+      const noPowerInflate = kit.getSiegePowerAssessment(ec.data.stacks, [{ type: 'archer', count: 50 }]).myPow ===
+        kit.getSiegePowerAssessment(ec.data.stacks, [{ type: 'archer', count: 50 }]).myPow &&
+        getSpellCost20('unknown_spell', { skills: {}, artifacts: [] }, []) === 99;
+
+      const casesOk = c1 === 6 && c2 === 5 && c3 === 5 && c4 === 3 && c5 === 1 &&
+        c6Stash === 6 && c7Dup === 6 &&
+        sp8?.key !== 'prayer' && sp8?.key === 'fireball' &&
+        sp9?.key === 'prayer' && sp9.newlyUnlocked === false &&
+        dOver.simState.hero.mp === 20 &&
+        dArc.simState.hero.mp === 15 &&
+        sp12 === null &&
+        spNewUnlock?.key === 'prayer' && spNewUnlock.newlyUnlocked === true &&
+        noPowerInflate;
+
+      check('p20-7', 'All 12 spell/artifact/mana cases (fireball 6/5/5/3, haste 1, stash/dup 0, tier gate, unlockedSpells, overcharge, arcane +5, day7 null, newlyUnlocked)',
+        casesOk,
+        JSON.stringify({ c1, c2, c3, c4, c5, c6Stash, c7Dup, sp8: sp8?.key, sp9: sp9?.key, dOverMp: dOver.simState.hero.mp, dArcMp: dArc.simState.hero.mp, sp12, spNew: spNewUnlock }));
+    }
+
+    // p20-8: Zero fog leak, scenario==='skirmish' allowed, stale callback invalidation, double-click + post-rerender lock, ironman no rollback
+    {
+      const ec = makeShadowKeep();
+      const size = 30;
+      const expOff = Array.from({ length: size }, () => Array(size).fill(true));
+      expOff[ec.x][ec.y] = false;
+      const visOff = Array.from({ length: size }, () => Array(size).fill(true));
+      visOff[ec.x][ec.y] = false;
+      const st = makeSampleState20();
+      const wFog = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]), explored: expOff });
+      const wExploredNotVis = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]), visible: visOff });
+      const fogNull = makeP20Kit({ st, w: wFog }).getSiegeDecisionPreview(ec) === null;
+      const staticOk = makeP20Kit({ st, w: wExploredNotVis }).getSiegeDecisionPreview(ec) !== null;
+
+      // Hidden enemyHero changes do not alter preview output
+      const hiddenA = { kind: 'enemyHero', x: 1, y: 1, data: { stacks: [{ type: 'dragon', count: 5 }] } };
+      const hiddenB = { kind: 'enemyHero', x: 2, y: 2, data: { stacks: [{ type: 'dragon', count: 50 }] } };
+      const expH = Array.from({ length: size }, () => Array(size).fill(true));
+      expH[1][1] = false; expH[2][2] = false;
+      const visH = Array.from({ length: size }, () => Array(size).fill(true));
+      visH[1][1] = false; visH[2][2] = false;
+      const pNoH = makeP20Kit({ st, w: makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]), explored: expH, visible: visH }) }).getSiegeDecisionPreview(ec);
+      const pWithHA = makeP20Kit({ st, w: makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec], ['1,1', hiddenA]]), enemyHeroes: [hiddenA], explored: expH, visible: visH }) }).getSiegeDecisionPreview(ec);
+      const pWithHB = makeP20Kit({ st, w: makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec], ['2,2', hiddenB]]), enemyHeroes: [hiddenB], explored: expH, visible: visH }) }).getSiegeDecisionPreview(ec);
+      const noHiddenLeak = JSON.stringify(pNoH) === JSON.stringify(pWithHA) && JSON.stringify(pNoH) === JSON.stringify(pWithHB);
+
+      // scenario === 'skirmish' allowed; state.skirmish / arena.active blocked
+      const wBase = makeP20World({ objects: new Map([[`${ec.x},${ec.y}`, ec]]) });
+      const scenOk = makeP20Kit({ st: makeSampleState20({ scenario: 'skirmish', skirmish: false }), w: wBase }).getSiegeDecisionPreview(ec) !== null &&
+        makeP20Kit({ st: makeSampleState20({ skirmish: true }), w: wBase }).getSiegeDecisionPreview(ec) === null &&
+        makeP20Kit({ st: makeSampleState20({ arena: { active: true } }), w: wBase }).getSiegeDecisionPreview(ec) === null;
+
+      // Stale callback invalidation (all invariants)
+      let gen = 10;
+      const stVal = makeSampleState20();
+      const origHero = stVal.hero;
+      const objsVal = new Map([[`${ec.x},${ec.y}`, ec]]);
+      const wVal = makeP20World({ objects: objsVal, adjacent: true });
+      const kVal = makeP20Kit({ st: stVal, w: wVal, gen: () => gen });
+      const snap = { gen: 10, heroIdx: 0, heroRef: origHero };
+      const valBaseline = kVal.validateSiegeCommit(ec, snap, { requireAdjacent: true });
+      gen = 11; const valGen = !kVal.validateSiegeCommit(ec, snap); gen = 10;
+      objsVal.delete(`${ec.x},${ec.y}`); const valRm = !kVal.validateSiegeCommit(ec, snap);
+      objsVal.set(`${ec.x},${ec.y}`, makeShadowKeep()); const valRepl = !kVal.validateSiegeCommit(ec, snap);
+      objsVal.set(`${ec.x},${ec.y}`, ec);
+      stVal.activeHeroIdx = 1; const valHIdx = !kVal.validateSiegeCommit(ec, snap); stVal.activeHeroIdx = 0;
+      stVal.hero = { ...origHero }; const valHRef = !kVal.validateSiegeCommit(ec, snap); stVal.hero = origHero;
+      stVal.mode = 'town'; const valMode = !kVal.validateSiegeCommit(ec, snap); stVal.mode = 'map';
+      wVal.moving = true; const valMov = !kVal.validateSiegeCommit(ec, snap); wVal.moving = false;
+      wVal.enemyTurn = true; const valEt = !kVal.validateSiegeCommit(ec, snap); wVal.enemyTurn = false;
+      stVal.over = true; const valOver = !kVal.validateSiegeCommit(ec, snap); stVal.over = false;
+      const valOk = valBaseline && valGen && valRm && valRepl && valHIdx && valHRef && valMode && valMov && valEt && valOver;
+
+      // Double-click + post ZH->EN rerender single-shot lock
+      let engCnt = 0, recCnt = 0;
+      const lockOk = withMockSiegeDom(({ uiInst, els }) => {
+        const kLock = makeP20Kit({ st: makeSampleState20(), w: wBase, uiMock: uiInst, startBattle: () => engCnt++, openCastleModal: () => recCnt++ });
+        kLock.openSiegeDecision(ec, { isAdjacent: true });
+        const staleEngage = els.get('btn-inspect-engage').onclick;
+        i18n.setLang('en');
+        uiInst._modalRerender();
+        staleEngage();
+        els.get('btn-inspect-engage').onclick();
+        els.get('btn-siege-recruit').onclick();
+        return engCnt === 1 && recCnt === 0;
+      });
+      i18n.setLang('zh');
+
+      // Ironman has no rollback path
+      const ironOk = withMockSiegeDom(({ uiInst, getHtml }) => {
+        makeP20Kit({ st: makeSampleState20({ mutators: ['ironman'] }), w: wBase, uiMock: uiInst }).openSiegeDecision(ec, { isAdjacent: true });
+        return !/rollback|undo|回滚|撤销/i.test(getHtml());
+      });
+
+      check('p20-8', 'Zero fog leak (unexplored null, static allowed, hidden hero invariant), skirmish scenario allowed, stale commit guards, rerender single-shot lock & ironman safe',
+        fogNull && staticOk && noHiddenLeak && scenOk && valOk && lockOk && ironOk,
+        JSON.stringify({ fogNull, staticOk, noHiddenLeak, scenOk, valOk, lockOk, ironOk }));
+    }
+
+    // p20-9: All siege.* i18n keys, EN 0 CJK, ZH->EN->ZH preserves detailsOpen, focus trap summary, runtime EN, legacy castleSchedule compat
+    {
+      const siegeKeys = Object.keys(siegeDict20);
+      const i18nErrs20 = [];
+      const phOf = (s) => [...String(s || '').matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
+      for (const k of siegeKeys) {
+        const e = siegeDict20[k];
+        if (!e?.zh || !e?.en) i18nErrs20.push(`${k}:missing`);
+        if (CJK_RE.test(e?.en || '')) i18nErrs20.push(`${k}:en-cjk`);
+        if (phOf(e?.zh) !== phOf(e?.en)) i18nErrs20.push(`${k}:ph`);
+      }
+      i18n.setLang('en');
+      const nameKeepOk = i18n.enemyNameLabel('暗影要塞', 'Fallback') === 'Shadow Keep';
+      const rtReady = i18n.localizeRuntimeText('⚔ 兵力已占优 · 留意守城箭塔');
+      const rtShort = i18n.localizeRuntimeText('⚔ 距攻城参考线 133 · 箭塔与护城河');
+      const rtOk = !CJK_RE.test(rtReady) && !CJK_RE.test(rtShort) && rtShort.includes('133');
+
+      const ec = makeShadowKeep();
+      const pvFull = {
+        assessment: { myPow: 1931.25, foePow: 1898.27, ratio: 0.983, tier: 'hard', ready: false, gap: 133, valid: true },
+        today: { canExecute: true, strategicPower: 78, afterGap: 55, reachesTarget: false, reason: '' },
+        tomorrow: { uncertain: false, canExecute: true, strategicPower: 155, afterGap: 0, reachesTarget: true, reason: '' },
+        spell: { key: 'fireball', currentMp: 4, dawnMp: 10, cost: 6, mpDeficit: 2, newlyUnlocked: false },
+        rewardGold: 3000,
+        hasFlyingTroops: true,
+      };
+      const hotOk = withMockSiegeDom(({ uiInst, els, getHtml }) => {
+        i18n.setLang('zh');
+        uiInst.openMapObjectInspect(ec, makeSampleState20(), 1931, 1898, {
+          isAdjacent: true, siegePreview: pvFull,
+          castleSchedule: { daysUntilSpawn: 1, nextSpawnDay: 3, nextPower: 957, tierUnlock: null, visibleEnemyCount: 0, maxHeroes: 2, visibleAtCap: false },
+          onEngage: () => {}, onRecruit: () => {},
+        });
+        const zhOk = getHtml().includes('siege-brief') && getHtml().includes('暗影要塞') && getHtml().includes('烈火火球') && getHtml().includes('飞行部队可避开护城河伤害');
+        const det = els.get('siege-details');
+        det.open = true;
+        det.dispatch('toggle');
+        i18n.setLang('en');
+        uiInst._modalRerender();
+        const enHtml = getHtml();
+        const enOk = enHtml.includes('Shadow Keep') && enHtml.includes('Fireball') && enHtml.includes('Flying Troops Avoid Moat Damage') &&
+          !CJK_RE.test(enHtml) && /<details[^>]*id="siege-details"[^>]*\bopen\b/.test(enHtml);
+        i18n.setLang('zh');
+        uiInst._modalRerender();
+        const backZhOpen = /<details[^>]*id="siege-details"[^>]*\bopen\b/.test(getHtml()) && getHtml().includes('暗影要塞');
+        // New week + newlyUnlocked spell EN 0 CJK
+        i18n.setLang('en');
+        uiInst.openMapObjectInspect(ec, makeSampleState20({ day: 7 }), 1931, 1898, {
+          isAdjacent: false,
+          siegePreview: { ...pvFull, tomorrow: { uncertain: true, reason: 'new_week' }, spell: { key: 'prayer', currentMp: 15, dawnMp: 19, cost: 9, mpDeficit: 0, newlyUnlocked: true } },
+        });
+        const nwEnOk = getHtml().includes('New Week') && getHtml().includes('Unlocks') && !CJK_RE.test(getHtml());
+        // Legacy without siegePreview keeps Phase 19 castleSchedule format
+        uiInst.openMapObjectInspect(ec, makeSampleState20(), 1931, 1898, {
+          castleSchedule: { daysUntilSpawn: 1, nextSpawnDay: 8, nextPower: 1480, tierUnlock: 'ghost', visibleEnemyCount: 0, maxHeroes: 3, visibleAtCap: false },
+        });
+        const legOk = !getHtml().includes('siege-brief') && getHtml().includes('Reinforces tomorrow') && getHtml().includes('Unlocks Ghosts') && !CJK_RE.test(getHtml());
+        return zhOk && enOk && backZhOpen && nwEnOk && legOk;
+      });
+      i18n.setLang('zh');
+
+      const uiSrc20 = read('js/ui.js');
+      const trapIdx = uiSrc20.indexOf('handleOverlayFocusTrap');
+      const trapBody = uiSrc20.slice(trapIdx, trapIdx + 1200);
+      const trapSummaryOk = /\bsummary\b/.test(trapBody);
+
+      check('p20-9', 'Bilingual siege.* (38 keys, 0 EN CJK, Shadow Keep, runtime EN), ZH->EN->ZH detailsOpen persistence, focus trap summary & legacy castleSchedule intact',
+        siegeKeys.length >= 38 && i18nErrs20.length === 0 && nameKeepOk && rtOk && hotOk && trapSummaryOk,
+        JSON.stringify({ keyCnt: siegeKeys.length, i18nErrs20, nameKeepOk, rtOk, hotOk, trapSummaryOk }));
+    }
+
+    // p20-10: Hover 0 findPath/planSmartReinforce, <=2 recruit plans/open, CSS 4-mode WCAG>=4.5:1, Phase 16+ tail, braces {0,0}, refDist<=4200, README Phase 20
+    {
+      const hoverSrc20 = mainSrc.match(/function buildMapHoverHtml\(obj\) \{[\s\S]*?\n\}/)?.[0] || '';
+      const hoverPureOk = !!hoverSrc20 &&
+        !/\b(findPath|planSmartReinforce|previewSiegeDawnState|getSiegeDecisionPreview|Math\.random)\b/.test(hoverSrc20) &&
+        hoverSrc20.includes('tt-siege-line');
+      const armyPow20 = extractFnP20(mainSrc, 'armyPower');
+      const gpSrc20 = extractFnP20(mainSrc, 'getMonsterGrowthPreview');
+      const hoverFn20 = new Function(
+        'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'artifactSetName', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+        `${armyPow20}\n${gpSrc20}\n${hoverSrc20}\nreturn buildMapHoverHtml;`
+      );
+      const ec20 = makeShadowKeep();
+      const callHv20 = (army, lang) => {
+        i18n.setLang(lang);
+        return hoverFn20(
+          U20, {}, getLiveDiff(),
+          { day: 2, mutators: [], hero: { army, artifacts: [] }, relicStash: [] },
+          () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+          i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel,
+          i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName,
+          i18n.landmarkName, i18n.landmarkDesc, {}, {}, {}, {}
+        )(ec20);
+      };
+      const hvShortZh = callHv20([{ type: 'archer', count: 50 }], 'zh');
+      const hvShortEn = callHv20([{ type: 'archer', count: 50 }], 'en');
+      const hvReadyEn = callHv20([{ type: 'angel', count: 10 }], 'en');
+      i18n.setLang('zh');
+      const hoverOutOk = hvShortZh.includes('tt-siege-line') && hvShortZh.includes('133') && !hvShortZh.includes('tt-growth') &&
+        hvShortEn.includes('tt-siege-line') && hvShortEn.includes('133') && !CJK_RE.test(hvShortEn) &&
+        hvReadyEn.includes('tt-siege-line') && hvReadyEn.includes('Troop advantage') && !CJK_RE.test(hvReadyEn);
+
+      // <= 2 planSmartReinforce calls on normal day, 1 on day 7
+      let planCalls = 0;
+      const w20 = makeP20World({ objects: new Map([[`${ec20.x},${ec20.y}`, ec20]]) });
+      const countingPlan = (s) => { planCalls++; return planSR20(s); };
+      makeP20Kit({ st: makeSampleState20({ day: 2 }), w: w20, planFn: countingPlan }).getSiegeDecisionPreview(ec20);
+      const callsD2 = planCalls;
+      planCalls = 0;
+      makeP20Kit({ st: makeSampleState20({ day: 7 }), w: w20, planFn: countingPlan }).getSiegeDecisionPreview(ec20);
+      const callsD7 = planCalls;
+      const budgetOk = callsD2 <= 2 && callsD7 === 1;
+
+      // CSS Phase 20 4-mode WCAG >= 4.5:1, responsive, reduced-motion, Phase 16+ tail, braces {0,0}
+      const p20Idx = css.indexOf('/* ---------- Phase 20:');
+      const p20Css = p20Idx >= 0 ? css.slice(p20Idx) : '';
+      const parseCol20 = (s) => {
+        const t = String(s || '').trim();
+        let m;
+        if ((m = t.match(/^#([0-9a-f]{3})$/i))) return [parseInt(m[1][0] + m[1][0], 16), parseInt(m[1][1] + m[1][1], 16), parseInt(m[1][2] + m[1][2], 16), 1];
+        if ((m = t.match(/^#([0-9a-f]{6})$/i))) return [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16), 1];
+        if ((m = t.match(/^rgba?\(([^)]+)\)$/i))) {
+          const p = m[1].split(',').map(x => parseFloat(x.trim()));
+          return [p[0], p[1], p[2], p.length >= 4 ? p[3] : 1];
+        }
+        return null;
+      };
+      const blendCol20 = (fg, bg) => {
+        const a = fg[3];
+        return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a), 1];
+      };
+      const relLum20 = (c) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+      };
+      const cr20 = (a, b) => {
+        const l1 = relLum20(a), l2 = relLum20(b);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      };
+      const baseBg20 = [15, 23, 42, 1];
+      const modeHits20 = { def: 0, cb: 0, perf: 0, both: 0 };
+      const wcagLow20 = [];
+      for (const m of p20Css.matchAll(/([^{}@]+)\{([^{}]+)\}/g)) {
+        const sel = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        const body = m[2];
+        const cm = body.match(/(?:^|;)\s*color:\s*([^;]+)/i);
+        const bm = body.match(/(?:^|;)\s*background:\s*([^;]+)/i);
+        if (!cm || !bm) continue;
+        const fg = parseCol20(cm[1]);
+        if (!fg) continue;
+        const stops = [...bm[1].matchAll(/rgba?\([^)]+\)|#[0-9a-f]{3,6}/gi)].map(x => parseCol20(x[0])).filter(Boolean);
+        for (const st of stops) {
+          const r = cr20(fg, blendCol20(st, baseBg20));
+          if (sel.includes('body.perf-low.cb-mode')) modeHits20.both++;
+          else if (sel.includes('body.perf-low')) modeHits20.perf++;
+          else if (sel.includes('body.cb-mode')) modeHits20.cb++;
+          else modeHits20.def++;
+          if (r < 4.5) wcagLow20.push({ sel: sel.replace(/\s+/g, ' '), r: +r.toFixed(2) });
+        }
+      }
+      const wcagOk20 = modeHits20.def > 0 && modeHits20.cb > 0 && modeHits20.perf > 0 && modeHits20.both > 0 && wcagLow20.length === 0;
+      const respOk20 = p20Css.includes('max-width: 820px') && p20Css.includes('max-height: 460px') && p20Css.includes('prefers-reduced-motion: reduce');
+      const p16Tail20 = css.slice(css.indexOf('/* ---------- Phase 16:'));
+      const tailOk20 = !/\binfinite\b/i.test(p16Tail20) && !/(?<![-\w])content\s*:/.test(p16Tail20) && !/outline\s*:\s*none/i.test(p16Tail20) &&
+        [...p16Tail20.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].every(m => (m[2] === 's' ? parseFloat(m[1]) * 1000 : parseFloat(m[1])) <= 160);
+      let dp20 = 0, min20 = 0, str20 = null, cmt20 = false;
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i], nx = css[i + 1];
+        if (cmt20) { if (ch === '*' && nx === '/') { cmt20 = false; i++; } continue; }
+        if (str20) { if (ch === '\\') { i++; continue; } if (ch === str20) str20 = null; continue; }
+        if (ch === '/' && nx === '*') { cmt20 = true; i++; continue; }
+        if (ch === '"' || ch === "'") { str20 = ch; continue; }
+        if (ch === '{') dp20++;
+        else if (ch === '}') { dp20--; if (dp20 < min20) min20 = dp20; }
+      }
+      const refIdx20 = mainSrc.indexOf('function refreshUI(');
+      const updIdx20 = mainSrc.indexOf('ui.updateTopbar(state)', refIdx20);
+      const refDist20 = updIdx20 - refIdx20;
+      const gpaIdx20 = mainSrc.indexOf('function getPrimaryAction()');
+      const epaIdx20 = mainSrc.indexOf('function executePrimaryAction()');
+      const gpaOk20 = gpaIdx20 >= 0 && epaIdx20 > gpaIdx20;
+      const readme20Ok = read('README.md').includes('Phase 20');
+
+      check('p20-10', 'Hover 0 findPath/planSmartReinforce, <=2 plans/open, CSS 4-mode WCAG>=4.5:1, responsive/reduced-motion, Phase 16+ tail, braces {0,0}, refDist<=4200 & README Phase 20',
+        hoverPureOk && hoverOutOk && budgetOk && p20Css.length > 0 && wcagOk20 && respOk20 && tailOk20 && dp20 === 0 && min20 === 0 && refDist20 > 0 && refDist20 <= 4200 && gpaOk20 && readme20Ok,
+        JSON.stringify({ hoverPureOk, hoverOutOk, callsD2, callsD7, modeHits20, wcagLow20, respOk20, tailOk20, dp20, min20, refDist20, gpaOk20, readme20Ok }));
+    }
+
+    // p20-w3: Wave 3 refinements (keyboard summary/Enter, hover parity & state classes, openSiegeDecision guards, right-click cleanup, UI cb/invalid, CSS Wave 3 selectors)
+    {
+      // 1) Keyboard summary early-return & Enter priority (execute real keydown snippet from js/main.js)
+      const kdStart = mainSrc.indexOf("const inModalBtn = tag === 'BUTTON'");
+      const kdEnd = mainSrc.indexOf('if (e.code === \'Space\')', kdStart);
+      const kdSpaceEnd = mainSrc.indexOf('if (dismissBtn) triggerEl(dismissBtn);', kdEnd);
+      const kdClose = kdSpaceEnd >= 0 ? mainSrc.indexOf('}', kdSpaceEnd) + 1 : -1;
+      const kdSnippet = (kdStart >= 0 && kdClose > kdStart) ? mainSrc.slice(kdStart, kdClose) : '';
+      const runKd = (tag, code, repeat, queryMap) => {
+        const clicked = [];
+        let prevented = false;
+        let guarded = 0;
+        const actEl = { closest: (sel) => (sel === '#modal-box' ? {} : null) };
+        const e = { code, repeat: !!repeat, preventDefault: () => { prevented = true; } };
+        const docMock = {
+          querySelector: (sel) => queryMap[sel] || null,
+        };
+        const fn = new Function('tag', 'actEl', 'e', 'document', 'armEndTurnKeyGuard', 'MouseEvent',
+          `${kdSnippet}`);
+        const makeBtnHit = (name) => ({ click: () => clicked.push(name) });
+        const q = {};
+        for (const [k, v] of Object.entries(queryMap)) q[k] = v ? makeBtnHit(v) : null;
+        docMock.querySelector = (sel) => q[sel] || null;
+        fn(tag, actEl, e, docMock, () => { guarded++; }, class MockME {});
+        return { clicked, prevented, guarded };
+      };
+      const primSel = '#modal-box .modal-btns .btn-primary:not([disabled])';
+      const closeSel = '#modal-box #btn-close-modal:not([disabled])';
+      const kdSumEnt = runKd('SUMMARY', 'Enter', false, { [primSel]: 'recruit', [closeSel]: 'close' });
+      const kdSumSpc = runKd('SUMMARY', 'Space', false, { [primSel]: 'recruit', [closeSel]: 'close' });
+      const kdSumRep = runKd('SUMMARY', 'Enter', true, { [primSel]: 'recruit', [closeSel]: 'close' });
+      const kdEntPrim = runKd('DIV', 'Enter', false, { [primSel]: 'recruit', [closeSel]: 'close' });
+      const kdEntFb = runKd('DIV', 'Enter', false, { [closeSel]: 'close' });
+      const kbdOk = !!kdSnippet &&
+        kdSumEnt.clicked.length === 0 && !kdSumEnt.prevented &&
+        kdSumSpc.clicked.length === 0 && !kdSumSpc.prevented &&
+        kdSumRep.clicked.length === 0 && kdSumRep.prevented &&
+        kdEntPrim.clicked[0] === 'recruit' && kdEntPrim.prevented &&
+        kdEntFb.clicked[0] === 'close' && kdEntFb.prevented;
+
+      // 2) buildMapHoverHtml enemyCastle parity & state classes
+      const hoverSrcW3 = mainSrc.match(/function buildMapHoverHtml\(obj\) \{[\s\S]*?\n\}/)?.[0] || '';
+      const armyPowW3 = extractFnP20(mainSrc, 'armyPower');
+      const gpSrcW3 = extractFnP20(mainSrc, 'getMonsterGrowthPreview');
+      const mkHvW3 = (army, lang) => {
+        i18n.setLang(lang);
+        return new Function(
+          'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'artifactSetName', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+          `${armyPowW3}\n${gpSrcW3}\n${hoverSrcW3}\nreturn buildMapHoverHtml;`
+        )(
+          U20, {}, getLiveDiff(), { day: 2, mutators: [], hero: { army, artifacts: [] }, relicStash: [] },
+          () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+          i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel,
+          i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName,
+          i18n.landmarkName, i18n.landmarkDesc, {}, {}, {}, {}
+        );
+      };
+      const ecEmpty = makeShadowKeep({ data: { name: '暗影要塞', stacks: [], reward: 3000 } });
+      const ecWeak = makeShadowKeep({ data: { name: '暗影要塞', stacks: [{ type: 'skeleton', count: 10 }], reward: 3000 } });
+      const ecKeep = makeShadowKeep();
+      const hvEmptyEn = mkHvW3([{ type: 'archer', count: 50 }], 'en')(ecEmpty);
+      const hvEmptyZh = mkHvW3([{ type: 'archer', count: 50 }], 'zh')(ecEmpty);
+      const hvMy0En = mkHvW3([], 'en')(ecWeak);
+      const kitMy0 = makeP20Kit({ st: makeSampleState20({ hero: { army: [] } }), w: makeP20World({ objects: new Map([[`${ecWeak.x},${ecWeak.y}`, ecWeak]]) }) });
+      const expGapMy0 = kitMy0.getSiegePowerAssessment(ecWeak.data.stacks, []).gap;
+      const hvReadyEn = mkHvW3([{ type: 'angel', count: 10 }], 'en')(ecKeep);
+      const hvShortEn = mkHvW3([{ type: 'archer', count: 50 }], 'en')(ecKeep);
+      const hvDangerEn = mkHvW3([{ type: 'pikeman', count: 5 }], 'en')(ecKeep);
+      i18n.setLang('zh');
+      const hoverW3Ok =
+        hvEmptyEn.includes('tt-siege-line is-danger') && !hvEmptyEn.includes('Troop advantage') && !CJK_RE.test(hvEmptyEn) && !hvEmptyEn.includes('tt-growth') &&
+        hvEmptyZh.includes('tt-siege-line is-danger') && !hvEmptyZh.includes('兵力已占优') &&
+        hvMy0En.includes('tt-siege-line is-danger') && hvMy0En.includes(String(expGapMy0)) && !CJK_RE.test(hvMy0En) &&
+        hvReadyEn.includes('tt-siege-line is-ready') && !CJK_RE.test(hvReadyEn) &&
+        /class="tt-warn tt-siege-line">/.test(hvShortEn) && hvShortEn.includes('133') && !CJK_RE.test(hvShortEn) &&
+        hvDangerEn.includes('tt-siege-line is-danger') && !CJK_RE.test(hvDangerEn);
+
+      // 3) openSiegeDecision early return false on invalid state/world flags
+      const guardCases = [
+        { mode: 'town' }, { mode: 'battle' }, { over: true },
+        { wOver: { built: false } }, { wOver: { moving: true } }, { wOver: { enemyTurn: true } },
+      ];
+      const osdGuardOk = guardCases.every(c => {
+        let opened = 0;
+        const stG = makeSampleState20(c.mode ? { mode: c.mode } : (c.over ? { over: true } : {}));
+        const wG = makeP20World({ objects: new Map([[`${ecKeep.x},${ecKeep.y}`, ecKeep]]), ...(c.wOver || {}) });
+        const kitG = makeP20Kit({ st: stG, w: wG, uiMock: { computeDailyIncome: (s) => UI20.prototype.computeDailyIncome.call({}, s), openMapObjectInspect: () => { opened++; } } });
+        return kitG.openSiegeDecision(ecKeep, { isAdjacent: true }) === false && opened === 0;
+      });
+
+      // 4) Right-click else branch clean of dead enemyCastle / castleSchedule clauses
+      const rcStart = mainSrc.indexOf("if (hitObj.kind === 'enemyCastle') {");
+      const rcElse = mainSrc.indexOf('} else {', rcStart);
+      const rcEnd = mainSrc.indexOf("} else if (state.mode === 'battle'", rcElse);
+      const rcElseBody = (rcElse >= 0 && rcEnd > rcElse) ? mainSrc.slice(rcElse, rcEnd) : '';
+      const rcCleanOk = !!rcElseBody && !rcElseBody.includes('enemyCastle') && !rcElseBody.includes('castleSchedule');
+
+      // 5) js/ui.js semantic .siege-pow-ally / .siege-pow-foe & !isValid omits duplicate .siege-verdict-gap
+      const uiW3Ok = withMockSiegeDom(({ uiInst, getHtml }) => {
+        i18n.setLang('en');
+        uiInst.openMapObjectInspect(ecKeep, makeSampleState20(), 1931, 1898, {
+          isAdjacent: true,
+          siegePreview: { assessment: { myPow: 1931, foePow: 1898, ratio: 0.983, tier: 'hard', ready: false, gap: 133, valid: true }, today: { canExecute: false, reason: 'insufficient_resources' }, tomorrow: { uncertain: true, reason: 'new_week' }, spell: null, rewardGold: 3000, hasFlyingTroops: false },
+          onEngage: () => {}, onRecruit: () => {},
+        });
+        const vHtml = getHtml();
+        const validOk = vHtml.includes('class="siege-pow-ally"') && vHtml.includes('class="siege-pow-foe"') &&
+          !vHtml.includes('#93c5fd') && !vHtml.includes('#fca5a5') && vHtml.includes('class="siege-verdict-gap"');
+        uiInst.openMapObjectInspect(ecEmpty, makeSampleState20(), 1931, 0, {
+          isAdjacent: false,
+          siegePreview: { assessment: { myPow: 1931, foePow: 0, ratio: 0, tier: 'deadly', ready: false, gap: 0, valid: false }, today: { canExecute: false }, tomorrow: { uncertain: true, reason: 'new_week' }, spell: null, rewardGold: 3000, hasFlyingTroops: false },
+        });
+        const invHtml = getHtml();
+        const invOk = !invHtml.includes('class="siege-verdict-gap"') && invHtml.includes('Reinforce First');
+        return validOk && invOk;
+      });
+      i18n.setLang('zh');
+
+      // 6) CSS Wave 3 selectors present inside Phase 20 section
+      const p20CssW3 = css.slice(css.indexOf('/* ---------- Phase 20:'));
+      const cssW3Ok =
+        p20CssW3.includes('.siege-brief .siege-pow-ally') &&
+        p20CssW3.includes('.siege-brief .siege-pow-foe') &&
+        p20CssW3.includes('body.cb-mode .siege-brief .siege-pow-foe') &&
+        p20CssW3.includes('body.perf-low .siege-brief #inspect-pow-bar') &&
+        p20CssW3.includes('body.perf-low.cb-mode .siege-brief #inspect-pow-bar') &&
+        /\.siege-brief \.siege-details \.army-manage-row[\s\S]{0,120}margin-bottom:\s*0/.test(p20CssW3) &&
+        p20CssW3.includes('body.perf-low .siege-brief .siege-details .army-manage-row') &&
+        p20CssW3.includes('body.perf-low.cb-mode .siege-brief .siege-details .army-manage-row') &&
+        p20CssW3.includes('.siege-brief .modal-title') &&
+        p20CssW3.includes('body.perf-low .siege-actions button') &&
+        p20CssW3.includes('body.perf-low.cb-mode .siege-actions button') &&
+        p20CssW3.includes('.siege-compare-label');
+
+      check('p20-w3', 'Wave 3 fixes: summary Enter/Space native, Enter->btn-primary priority, hover parity/states, openSiegeDecision guards, rc cleanup, UI cb/!isValid & CSS W3',
+        kbdOk && hoverW3Ok && osdGuardOk && rcCleanOk && uiW3Ok && cssW3Ok,
+        JSON.stringify({ kbdOk, hoverW3Ok, expGapMy0, osdGuardOk, rcCleanOk, uiW3Ok, cssW3Ok }));
+    }
+  } finally {
+    setDifficulty(prevDiffP20);
+    document.body.classList.toggle('cb-mode', prevBody20.cb);
+    document.body.classList.toggle('perf-low', prevBody20.perfLow);
+    i18n.setLang(prevLangP20);
   }
 }
 

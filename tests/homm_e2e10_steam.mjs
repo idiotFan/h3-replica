@@ -279,7 +279,7 @@ async function main() {
   const cntBeforeAutoRec = await evl(`__game.state.hero.army.reduce((s, a) => s + a.count, 0)`);
   await evl(`document.getElementById('btn-auto-recruit')?.click()`);
   await sleep(120);
-  check('城堡【一键均衡补兵】自动按配比扩编麾下各兵种', await evl(`__game.state.hero.army.reduce((s, a) => s + a.count, 0) > ${cntBeforeAutoRec}`));
+  check('城堡【一键补兵】自动按配比扩编麾下各兵种', await evl(`__game.state.hero.army.reduce((s, a) => s + a.count, 0) > ${cntBeforeAutoRec}`));
 
   // 切到城镇建设，修建议会大厅、内城堡垒、魔法塔2、酒馆、市场、铁匠铺
   await evl(`document.querySelector('[data-tab="build"]').click()`);

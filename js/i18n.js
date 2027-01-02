@@ -24,6 +24,7 @@ const DICT = {
   'start.hard':     { zh: '困难', en: 'Hard' },
   'start.hardSub':  { zh: '硬核策略', en: 'Hardcore' },
   'start.continue': { zh: '继续上次征程', en: 'Continue Campaign' },
+  'start.entering': { zh: '正在进入…', en: 'Entering…' },
   'start.campaign': { zh: '⚔ 剧情战役', en: '⚔ Campaign' },
   'start.arena':    { zh: '🗼 无尽试炼塔', en: '🗼 Arena Tower' },
   'start.codex':    { zh: '图鉴百科', en: 'Codex' },
@@ -379,6 +380,8 @@ const DICT = {
   'skill.tier.exp':       { zh: '宗师', en: 'Expert' },
   'skill.gmTag':          { zh: '✦ 宗师质变', en: '✦ Grandmaster' },
   'skill.gmReady':        { zh: '✦ 本次解锁宗师质变', en: '✦ Unlocks Grandmaster Perk' },
+  'skill.classRec':       { zh: '★ 职业推荐', en: '★ Class Pick' },
+  'choice.recBadge':      { zh: '★ 推荐', en: '★ Recommended' },
   'camp.stepper.ch1':     { zh: '第一章 翡翠破晓', en: 'Ch.1 Emerald Dawn' },
   'camp.stepper.ch2':     { zh: '第二章 双王之影', en: 'Ch.2 Twin Crowns' },
   'camp.stepper.ch3':     { zh: '终章 焦土终焉', en: 'Finale Ashen Throne' },
@@ -453,10 +456,39 @@ const DICT = {
   'wm.leg.obelisk':       { zh: '方尖碑', en: 'Obelisk' },
   'wm.leg.hero':          { zh: '英雄', en: 'Hero' },
   'wm.close':             { zh: '关闭沙盘', en: 'Close Atlas' },
+  // Phase 18: 远征测绘（世界沙盘路线规划）
+  'wm.plan.open':         { zh: '规划路线', en: 'Plan Route' },
+  'wm.plan.exit':         { zh: '退出规划', en: 'Exit Planning' },
+  'wm.plan.pick':         { zh: '选择目的地', en: 'Choose Destination' },
+  'wm.plan.direct':       { zh: '直达', en: 'Direct' },
+  'wm.plan.detour':       { zh: '探索绕行', en: 'Scout Detour' },
+  'wm.plan.cost':         { zh: '耗{n}', en: 'Cost {n}' },
+  'wm.plan.reveal':       { zh: '新探{n}格', en: 'Reveal {n} tiles' },
+  'wm.plan.extra':        { zh: '多探{n}格', en: '+{n} tiles' },
+  'wm.plan.remaining':    { zh: '余{n}', en: '{n} left' },
+  'wm.plan.next':         { zh: '试算下一站', en: 'Check Next Stop' },
+  'wm.plan.nextPick':     { zh: '点选下一站', en: 'Pick Next Stop' },
+  'wm.plan.nextClear':    { zh: '清除下一站', en: 'Clear Next' },
+  'wm.plan.nextOk':       { zh: '下一站可达', en: 'Next stop in reach' },
+  'wm.plan.nextShort':    { zh: '下一站差{n}点', en: '{n} short' },
+  'wm.plan.nextGuard':    { zh: '下一站有守军', en: 'Next stop guarded' },
+  'wm.plan.nextUnknown':  { zh: '下一站待确认', en: 'Next stop uncertain' },
+  'wm.plan.guard':        { zh: '路线有守军', en: 'Guarded Route' },
+  'wm.plan.unknown':      { zh: '路线待确认', en: 'Route Uncertain' },
+  'wm.plan.todayOnly':    { zh: '今日无法抵达', en: 'Out of Reach Today' },
+  'wm.plan.queuedLock':   { zh: '已有跨日路线', en: 'Queued route active' },
+  'wm.plan.busy':         { zh: '当前无法规划路线', en: 'Planning unavailable right now' },
+  'wm.plan.invalid':      { zh: '此目标暂不支持规划', en: 'Target unavailable for planning' },
+  'wm.plan.go':           { zh: '按此路线出发', en: 'March' },
+  'wm.plan.changed':      { zh: '路况已变，请重新规划', en: 'Route changed. Plan again.' },
+  'wm.plan.ariaRoute':    { zh: '切换为{route}路线，{cost}，{reveal}', en: 'Switch to {route} route, {cost}, {reveal}' },
   'scout.title':          { zh: '地图目标侦察', en: 'World Target Scout' },
   'scout.close':          { zh: '关闭侦察', en: 'Close Scout' },
   'scout.engage':         { zh: '⚔ 立即强袭迎战', en: '⚔ Engage Now' },
   'scout.enterCastle':    { zh: '🏰 进入城堡', en: '🏰 Enter Castle' },
+  'scout.bossFinalNotice':{ zh: '⚔ 终局决战预告：击败即通关，之后可继续漫游', en: '⚔ Final Battle: Defeating the Black Dragon clears the campaign; you can continue roaming afterward.' },
+  'scout.bossStart':      { zh: '⚔ 开始决战', en: '⚔ Begin Final Battle' },
+  'scout.bossPrepare':    { zh: '先整军', en: 'Prepare First' },
 
   // 第十八轮 Wave 16 战略沙盘悬停测绘条、行动队列战术卡片与横幅金丝装饰
   'wm.hoverIdle':         { zh: '🧭 移动鼠标测绘地块 · 点击瞬移镜头', en: '🧭 Hover atlas to survey tile · Click to glide camera' },
@@ -476,6 +508,41 @@ const DICT = {
   'army.power':           { zh: '总战力', en: 'Power' },
   'army.garrisonPower':   { zh: '驻防战力', en: 'Garrison' },
   'army.sortedToast':     { zh: '军团已合并同系兵种并按阶位战力整编完成', en: 'Army stacks consolidated & sorted by tier and power' },
+  // Phase 17: 军队编成与兵种管理简练
+  'army.smartTidyToast':       { zh: '✦ 一键整编：已合并同系并匹配【{form}】（战力 {pwr}）', en: '✦ Smart Sort: merged duplicates & matched [{form}] (Power {pwr})' },
+  'hero.btn.tidyTip':          { zh: '合并同系兵种、按战力阶位智能排槽并匹配推荐阵型', en: 'Merge duplicate stacks, smart-sort by tier & power, and match recommended formation' },
+  'army.specBadge':            { zh: '★专长', en: '★Spec' },
+  'army.remnantBadge':         { zh: '残兵 {pct}%', en: 'Remnant {pct}%' },
+  'army.btn.merge':            { zh: '合并', en: 'Merge' },
+  'army.btn.mergeTip':         { zh: '合并所有同名兵种至首个槽位', en: 'Merge all duplicate stacks of this unit into the first slot' },
+  'army.btn.garrison':         { zh: '🐎寄驻', en: '🐎Garrison' },
+  'army.btn.garrisonTip':      { zh: '0 金币无损寄驻至城堡驻军（皇家马厩）', en: 'Send stack losslessly to Castle Garrison for 0 Gold (Royal Stables)' },
+  'army.btn.dismiss':          { zh: '遣散', en: 'Dismiss' },
+  'army.btn.dismissTip':       { zh: '再次点击确认永久遣散该编队', en: 'Click again to confirm dismissing this stack permanently' },
+  'army.btn.confirmDismiss':   { zh: '确认?', en: 'Confirm?' },
+  'army.btn.clearRemnants':    { zh: '🐎驿寄残兵({k})', en: '🐎Send Remnants ({k})' },
+  'army.btn.clearRemnantsTip': { zh: '借助皇家马厩将所有残兵无损寄驻至城堡（保留至少 1 队护卫）', en: 'Send all remnant stacks losslessly to Castle Garrison via Royal Stables (keeps at least 1 guard stack)' },
+  'army.btn.transferPick':     { zh: '调【{unit}×{n}】给{ally}', en: 'Send [{unit} ×{n}] to {ally}' },
+  'army.btn.transferOnlyOne':  { zh: '仅剩1队不可调往{ally}', en: 'Keep 1 stack (cannot send to {ally})' },
+  'army.btn.transferFull':     { zh: '{ally}栏位已满', en: '{ally} slots full' },
+  'army.btn.evictHire':        { zh: '⇄ 腾退【{weak}×{m}】招募', en: '⇄ Evict [{weak} ×{m}] & Hire' },
+  'army.btn.evictHireGarrisonTip': { zh: '皇家马厩：将【{weak}×{m}】无损寄驻城堡驻军并立即招募新兵', en: 'Royal Stables: move [{weak} ×{m}] to Castle Garrison losslessly and hire immediately' },
+  'army.btn.evictHireDismissTip':  { zh: '再次点击确认遣散【{weak}×{m}】并招募新兵', en: 'Click again to dismiss [{weak} ×{m}] and hire the new stack' },
+  'army.btn.confirmReplace':   { zh: '确认替换?', en: 'Confirm Replace?' },
+  'army.btn.rallyTo':          { zh: '⚔ 主力集结至{hero}', en: '⚔ Rally Main Army to {hero}' },
+  'army.btn.rallyTip':         { zh: '跨双英雄合并去重，前 7 强栈归主将并智能匹配阵型，副将保留最弱护卫栈', en: 'Merge both armies, give top 7 stacks with matched formation to target hero, and leave weakest guard stack with ally' },
+  'army.toast.merged':         { zh: '已合并同名兵种【{unit}】（共 {n} 名）', en: 'Merged duplicate [{unit}] stacks ({n} total)' },
+  'army.toast.garrisonedStack':{ zh: '🐎 已将【{unit}×{n}】无损寄驻至城堡驻军', en: '🐎 Sent [{unit} ×{n}] losslessly to Castle Garrison' },
+  'army.toast.dismissedStack': { zh: '已遣散【{unit}×{n}】', en: 'Dismissed [{unit} ×{n}]' },
+  'army.toast.sentRemnants':   { zh: '🐎 已驿寄 {k} 队残兵至城堡驻军', en: '🐎 Sent {k} remnant stack(s) to Castle Garrison' },
+  'army.toast.replaceHire':    { zh: '⇄ 招募 {new}×{n}（已遣散【{old}×{m}】）', en: '⇄ Recruited {new} ×{n} (dismissed [{old} ×{m}])' },
+  'army.toast.rallyDone':      { zh: '⚔ 主力已集结至【{hero}】（战力 {p0}→{p1}）', en: '⚔ Main army rallied to [{hero}] (Power {p0}→{p1})' },
+  'castle.stockEvict':         { zh: '可腾退募 {n}', en: 'Swap Hire {n}' },
+  'castle.stockEvictTip':      { zh: '军团已满 7/7，但新兵强于最弱残兵：招募时自动将残兵转入城防驻军', en: 'Army full (7/7), but new stack beats your weakest remnant: recruiting moves it to Garrison' },
+  'castle.btn.evictRemnants':    { zh: '🏰残兵入驻({k})', en: '🏰 Garrison Remnants ({k})' },
+  'castle.btn.evictRemnantsTip': { zh: '将残兵一键转入城防驻军以腾出招募槽位（保留至少 1 队护卫）', en: 'Move all remnant stacks to Castle Garrison to free slots (keeps at least 1 guard stack)' },
+  'castle.toast.evictedRemnants':{ zh: '🏰 已将 {k} 队残兵转入城防驻军', en: '🏰 Moved {k} remnant stack(s) to Castle Garrison' },
+  'castle.toast.evictRecruit':   { zh: '⚔ 招募 {new}×{n}（残兵【{old}×{m}】已转城防驻军）', en: '⚔ Recruited {new} ×{n} (moved [{old} ×{m}] to Garrison)' },
 
   // 第二十轮 Wave 18 战报军团输出账簿、英雄典藏升级弹窗与全系统 EN 终极清扫
   'br.ledgerTitle':       { zh: '参战军团战绩与输出占比', en: 'Army Performance & Damage Share' },
@@ -492,6 +559,15 @@ const DICT = {
   'lv.pickAria':          { zh: '英雄升级专精选择', en: 'Hero Level-Up Mastery Choices' },
   'lv.keyHint':           { zh: '按 1 / 2 / 3 或 ← / → + 回车快捷择定专精', en: 'Press 1 / 2 / 3 or ← / → + Enter to pick mastery' },
   'lv.mythicDelta':       { zh: '满级 → ★+1', en: 'MAX → ★+1' },
+  'lv.spendTitle':        { zh: '分配技能点 · 剩余{n}', en: 'Spend Points · {n} left' },
+  'lv.ptsLeft':           { zh: '剩余 {n}', en: '{n} left' },
+  'lv.rec.mastery':       { zh: '解锁宗师', en: 'Unlock Mastery' },
+  'lv.rec.deepen':        { zh: '延续专精', en: 'Deepen Build' },
+  'lv.rec.class':         { zh: '职业推荐', en: 'Class Pick' },
+  'lv.summaryPrefix':     { zh: '成长完成', en: 'Growth complete' },
+  'lv.mythicTag':         { zh: '神话进阶 · 永久突破', en: 'Mythic Ascension · Permanent' },
+  'lv.forestMastery':     { zh: '森林消耗 2 → 1.3', en: 'Forest Cost 2 → 1.3' },
+  'lv.learnSpells':       { zh: '领悟{spells}', en: 'Learn {spells}' },
 
   // 第二十一轮 Wave 19 战场操作战术悬停提示
   'btip.wait.t':          { zh: '等待回合', en: 'Wait Turn' },
@@ -543,6 +619,19 @@ const DICT = {
   'hero.set.stripEmpty':  { zh: '◇ 装备 2 件同系传奇神器即可激活套装共鸣', en: '◇ Equip 2 matching relics to activate Legendary Set Resonance' },
   'hero.set.activeShort': { zh: '已激活', en: 'Active' },
   'hero.set.missing':     { zh: '缺', en: 'Need' },
+  // Phase 15: 宝物套装装备
+  'hero.set.inKingdom':   { zh: '在行囊/副将 · 按 H 凑齐', en: 'in Stash/Ally · Press H' },
+  'hero.set.completes':   { zh: '拾取即激活', en: 'Completes' },
+  'hero.set.pull':        { zh: '调来凑套', en: 'Pull' },
+  'hero.set.equipOne':    { zh: '✦ 一键凑齐【{set}】', en: '✦ Complete [{set}]' },
+  'hero.set.equipMany':   { zh: '✦ 一键激活 {n} 套', en: '✦ Activate {n} Sets' },
+  'hero.set.activeBadge': { zh: '★{n}套', en: '★{n} Sets' },
+  'hero.set.activeBadgeOne': { zh: '★{n}套', en: '★{n} Set' },
+  'hero.set.stashTag':    { zh: '行囊', en: 'Stash' },
+  'hero.bagActive':       { zh: '随身生效', en: 'Active' },
+  'hero.stashSetBadge':   { zh: '凑套', en: 'Set!' },
+  'market.sellStashTag':  { zh: '行囊', en: 'Stash' },
+  'market.breaksSet':     { zh: '拆套', en: 'Breaks Set' },
 
   // 第二十三轮 Wave 21 多英雄快捷队列、攻城投石车城防完整度悬停卡与仪式音效
   'hero.rosterTabHint':   { zh: '点击切换或按 Tab / N / 1–3 轮换英雄', en: 'Click or press Tab / N / 1–3 to cycle heroes' },
@@ -610,6 +699,16 @@ const DICT = {
   'hero.wakeBtn':         { zh: '☀ 唤醒 (Z)', en: '☀ Wake (Z)' },
   'qt.grailAtlas':        { zh: '圣杯坐标已破译 · 沙盘定位 [T]', en: 'Grail Revealed · View Atlas [T]' },
   'qt.grailAtlasTip':     { zh: '点击直达战略沙盘查看八芒鎏金圣杯印记', en: 'Click to open Strategic Atlas spotlighting the Grail Seal' },
+  'qt.stageBoss':         { zh: '黑龙决战 · 战力就绪', en: 'Final Battle · Ready' },
+  'qt.stageSiege':        { zh: '夺取据点 · 攻占{name}', en: 'Seize Fort · {name}' },
+  'qt.stageHard':         { zh: '黑龙：劲敌 · 建议整军', en: 'Dragon: Rival · Build Army' },
+  'qt.stageDeadly':       { zh: '黑龙：极危 · 优先补兵', en: 'Dragon: Deadly · Reinforce' },
+  'qt.stageScout':        { zh: '向{dir}探路 · 搜寻黑龙巢穴', en: 'Scout {dir} · Find Dragon Lair' },
+  'qt.stageBuildup':      { zh: '整军推进 · 集结备战', en: 'Build Up · Rally Forces' },
+  'qt.stageRoam':         { zh: '已通关 · 自由探索', en: 'Cleared · Free Roam' },
+  'qt.sideShow':          { zh: '支线目标 ({done}/{total})', en: 'Side Goals ({done}/{total})' },
+  'qt.sideHide':          { zh: '收起支线 ({done}/{total})', en: 'Hide Side ({done}/{total})' },
+  'qt.locateOnlyTip':     { zh: '点击仅定位目标（左下主行动负责执行）', en: 'Click to locate only (bottom-left action executes)' },
   'bat.tip.wait':         { zh: '等待 (W)：暂缓行动至本回合后段，按速度逆序后手反制', en: 'Wait (W): Defer action until later this round in reverse SPD order' },
   'bat.tip.defend':       { zh: '防御 (D)：结束本回合行动，防御力 +20% 直至下次行动', en: 'Defend (D): End turn early and gain +20% DEF until next action' },
   'bat.tip.spell':        { zh: '魔法书 (S)：展开四系元素法术书（1–6 键快速施放）', en: 'Spells (S): Open 4-school spellbook (Keys 1–6 quick-cast)' },
@@ -710,10 +809,29 @@ const DICT = {
   'dim.barTitle':         { zh: '次元之门', en: 'Dimension Door' },
   'dim.barHint':          { zh: '点击紫环内 6 格可通行陆地穿障瞬移', en: 'Click any passable tile within 6 hexes to blink' },
   'dim.barCancel':        { zh: '取消 (ESC)', en: 'Cancel (ESC)' },
-  'modal.eventHint':      { zh: '按 1–3 或 ← / → + 回车抉择 · ESC 关闭', en: 'Press 1–3 or ← / → + Enter to decide · Esc to close' },
+  'modal.eventHint':      { zh: '按 1–3 或 ← / → + 回车抉择', en: 'Press 1–3 or ← / → + Enter to decide' },
+  'modal.mustPickChoice': { zh: '请择定一项奖励（按 1/2/3）', en: 'Choose a reward first (press 1/2/3)' },
+  'choice.keyHint':       { zh: '1–{n} 选择 · ← / → + 回车', en: '1–{n} Choose · ← / → + Enter' },
+  'choice.keyHintOne':    { zh: '1 选择 · 回车确认', en: '1 Choose · Enter to confirm' },
+  'choice.mustPickRange': { zh: '请先择定一项（按 1–{n}）', en: 'Choose an option first (press 1–{n})' },
+  'ev.free':              { zh: '免费', en: 'Free' },
+  'ev.armyFull':          { zh: '军团已满', en: 'Army full' },
+  'ev.needGold':          { zh: '还差{n}金', en: 'Need {n} more Gold' },
+  'ev.needWood':          { zh: '还差{n}木材', en: 'Need {n} more Wood' },
+  'ev.needOre':           { zh: '还差{n}矿石', en: 'Need {n} more Ore' },
+  'ev.unavailable':       { zh: '条件不足', en: 'Unavailable' },
+  'dip.recruit':          { zh: '招安', en: 'Recruit' },
+  'dip.flee':             { zh: '放行', en: 'Let Flee' },
+  'dip.fight':            { zh: '开战', en: 'Fight' },
+  'dip.noFight':          { zh: '免战、0经验', en: 'No fight, 0 XP' },
+  'dip.casualtyRisk':     { zh: '可能战损', en: 'Casualty risk' },
   'br.relicLoot':         { zh: '宝物', en: 'Relic' },
-  'modal.retryHint':      { zh: '按回车键重战本场 · ESC 关闭', en: 'Press Enter to Retry Battle · Esc to close' },
-  'modal.restartHint':    { zh: '按回车键重新启程 · ESC 关闭', en: 'Press Enter for New Campaign · Esc to close' },
+  'modal.retryHint':      { zh: '按回车键重战本场', en: 'Press Enter to Retry Battle' },
+  'modal.restartHint':    { zh: '按回车键重新启程', en: 'Press Enter for New Campaign' },
+  'modal.defeatBackHint': { zh: '按回车或 ESC 退回战前地图', en: 'Press Enter or Esc to Return to Map' },
+  'end.backPrebattle':    { zh: '↩ 退回战前地图', en: '↩ Return to Map' },
+  'end.retryShort':       { zh: '⚔ 再战本场', en: '⚔ Retry Battle' },
+  'end.returnedMapToast': { zh: '已退回战前地图，兵力与魔力已完全恢复。', en: 'Returned to map before battle — army & mana restored.' },
   'tavern.ready':         { zh: '可立即招募', en: 'Can Hire' },
   'tavern.needGold':      { zh: '还差 {n} 金', en: 'Need +{n}g' },
   'tavern.full':          { zh: '英雄满编 3/3', en: 'Roster Full 3/3' },
@@ -944,6 +1062,22 @@ const DICT = {
   'pa.moveFmt':           { zh: '移动 {mp}/{max}', en: 'Move {mp}/{max}' },
   'pa.heroesLeft':        { zh: '{n} 位英雄可动', en: '{n} hero(es) left' },
   'pa.incomeFmt':         { zh: '+{n}g', en: '+{n}g' },
+  'pa.boss':              { zh: '决战黑龙巢穴', en: 'Face Black Dragon' },
+  'pa.bossSub':           { zh: '移动 {cost} · 击败即通关', en: 'Move {cost} · Final Battle' },
+  'pa.bossSubNow':        { zh: '立即接战 · 击败即通关', en: 'Engage · Final Battle' },
+  'pa.siege':             { zh: '攻占{name}', en: 'Siege {name}' },
+  'pa.siegeDefault':      { zh: '暗黑堡垒', en: 'Enemy Fort' },
+  'pa.siegeSub':          { zh: '移动 {cost} · 日增500金', en: 'Move {cost} · +500g/d' },
+  'pa.siegeSubNow':       { zh: '立即攻城 · 日增500金', en: 'Siege Now · +500g/d' },
+  'pa.reinforce':         { zh: '回城整军补兵', en: 'Reinforce Army' },
+  'pa.reinforceSub':      { zh: '0 步 · 城堡招兵增援', en: '0 MP · Recruit Troops' },
+  'pa.threatHardSub':     { zh: '劲敌 · 建议整军', en: 'Rival · Build Army' },
+  'pa.threatDeadlySub':   { zh: '极危 · 优先补兵', en: 'Deadly · Reinforce' },
+  'pa.clearGuard':        { zh: '清除沿途守军', en: 'Clear Route Guard' },
+  'pa.clearGuardSub':     { zh: '移动 {cost} · 战利+{n}金', en: 'Move {cost} · +{n}g' },
+  'pa.clearGuardBuildSub':{ zh: '移动 {cost} · 整军练兵', en: 'Move {cost} · Build Army' },
+  'pa.scoutLair':         { zh: '向{dir}探路龙巢', en: 'Scout {dir} · Lair' },
+  'pa.scoutSub':          { zh: '移动 {cost} · 探索迷雾', en: 'Move {cost} · Clear Fog' },
   'bat.firstTip':         { zh: '圣光号令 E · 全军祝福 2 回合，留 4 魔力', en: 'Light Command E · Bless for 2 rounds, save 4 MP' },
   'bat.firstAttackTip':   { zh: '点击敌人攻击', en: 'Click an enemy to attack' },
   'set.grp.quick':        { zh: '快捷入口', en: 'Quick Access' },
@@ -955,12 +1089,51 @@ const DICT = {
   'adv.recommended':      { zh: '推荐补救', en: 'Recommended' },
   'br.shareMeta':         { zh: '剧本 {scen} · {diff} · 种子 {seed}', en: '{scen} · {diff} · Seed {seed}' },
   'br.challengeIsle673':  { zh: '挑战同款种子：你能不靠疾风行军双收金矿与宝箱吗？', en: 'Same seed challenge: Can you take both Gold Mine & Chest without Wind March?' },
+  'br.copyBtn':           { zh: '📋 复制战报与同图链接', en: '📋 Copy Report & Map Link' },
+  'br.shareLink':         { zh: '👉 同图开战：{url}', en: '👉 Play same map: {url}' },
+  'share.victoryTpl':     { zh: '🏆【英雄无敌3D·王座纪元】{day}天通关《{scen}》· {score}分（{rank}）\n👉 挑战同款种子 {seed}：{url}', en: '🏆 [HoMM 3D · Age of Thrones] Cleared {scen} in {day}d · Score {score} ({rank})\n👉 Beat my seed {seed}: {url}' },
+  'share.kingdomSeed':    { zh: '🎲《王座纪元》同图种子 {seed}（{scen}·{diff}）：{url}', en: '🎲 [HoMM 3D] Map Seed {seed} ({scen} · {diff}): {url}' },
+  'start.inboundSub':     { zh: '🎲 同种挑战：{seed} · {scen} · {diff} · {hero}', en: '🎲 Seed Challenge: {seed} · {scen} · {diff} · {hero}' },
+  'start.inboundNote':    { zh: '🎲 已载入好友种子 {seed}，点下方难度即刻开战', en: "🎲 Friend's seed {seed} loaded — pick difficulty below to start" },
   'bat.aux':              { zh: '辅助', en: 'More' },
   'bat.auxAuto':          { zh: '自动接管中', en: 'AI Active' },
   'bat.auxPending':       { zh: '接管中', en: 'Taking over' },
   'bat.auxTip':           { zh: '展开/收起辅助战斗操作（自动/快速演算/倍速/撤退）', en: 'Toggle auxiliary combat actions (Auto / Quick Resolve / Speed / Retreat)' },
   'town.pillsToggle':     { zh: '建筑导览', en: 'Buildings' },
-  'town.pillsToggleTip':  { zh: '展开/收起 3D 建筑快捷导览', en: 'Toggle 3D building quick-jump pills' },
+  'town.pillsToggleTip':  { zh: '展开/收起 3D 建筑快捷导览、镜头预设与纯景模式', en: 'Toggle 3D building guide, camera presets & showcase mode' },
+
+  // Phase 4: 城镇决策简练（专长推荐 / 折叠基础兵 / 智能补兵 / 建造队列）
+  'town.rec.specialtyTag':      { zh: '主将专长', en: 'Specialty' },
+  'town.rec.showBase':          { zh: '▸ 展开基础兵种 (5)', en: '▸ Show Base Units (5)' },
+  'town.rec.hideBase':          { zh: '▾ 收起基础兵种 (5)', en: '▾ Hide Base Units (5)' },
+  'town.rec.smartBtn':          { zh: '⚡ 一键补兵', en: '⚡ Smart Reinforce' },
+  'town.rec.smartTipQueue':     { zh: '智能补兵（保留【{head}】所需资源，专长加权）· 预计 +{pwr} 战力 · 耗 {cost}', en: 'Smart Reinforce (reserves [{head}], favors specialty) · Est. +{pwr} PWR · Cost {cost}' },
+  'town.rec.smartTipHalf':      { zh: '智能补兵（最多动用 50% 库存，专长加权）· 预计 +{pwr} 战力 · 耗 {cost}', en: 'Smart Reinforce (spends up to 50% stock, favors specialty) · Est. +{pwr} PWR · Cost {cost}' },
+  'town.rec.smartDisQueue':     { zh: '剩余资源已全部预留给队列【{head}】', en: 'Remaining resources reserved for queue [{head}]' },
+  'town.rec.smartDisFull':      { zh: '军团 7/7 已满编，请先存入驻防或进阶现有兵种', en: 'Army full (7/7) — garrison a stack or upgrade existing troops' },
+  'town.rec.smartDisRes':       { zh: '当前可用预算不足以招募 1 名兵种', en: 'Available budget insufficient for 1 unit' },
+  'town.rec.smartPreviewQueue': { zh: '⚡ 补兵 +{pwr}战力 · 耗{cost}（已留【{head}】）', en: '⚡ Reinforce +{pwr} PWR · {cost} (Reserved [{head}])' },
+  'town.rec.smartPreviewHalf':  { zh: '⚡ 补兵 +{pwr}战力 · 耗{cost}（留 50% 库存）', en: '⚡ Reinforce +{pwr} PWR · {cost} (50% kept)' },
+  'town.rec.smartDone':         { zh: '⚡ 智能补兵完成：{items}（+{pwr} 战力）', en: '⚡ Smart Reinforce: {items} (+{pwr} PWR)' },
+  'town.rec.reserveWarn':       { zh: '（将动用队列预留）', en: '(Uses queue reserve)' },
+  'town.queue.title':           { zh: '建造队列', en: 'Build Queue' },
+  'town.queue.autoHint':        { zh: '破晓达标自动建成队首', en: 'Auto-builds #1 at dawn when ready' },
+  'town.queue.add':             { zh: '+ 排入队列', en: '+ Queue' },
+  'town.queue.queuedAt':        { zh: '已排 #{n} ×', en: 'Queued #{n} ×' },
+  'town.queue.addTip':          { zh: '将【{name}】排入建造队列，破晓资源达标自动建成', en: 'Queue [{name}] — auto-builds at dawn once affordable' },
+  'town.queue.addChainTip':     { zh: '将自动按序排入前置：{chain}', en: 'Queues prerequisites in order: {chain}' },
+  'town.queue.rmTip':           { zh: '将【{name}】移出建造队列（连同依赖项）', en: 'Remove [{name}] from Build Queue (with dependents)' },
+  'town.queue.fullTip':         { zh: '建造队列容量不足（需 {need} 格，剩 {free} 格）', en: 'Queue full (needs {need} slot(s), {free} free)' },
+  'town.queue.fullToast':       { zh: '队列已满（需 {need} 格，剩 {free} 格），请先移出已有项目', en: 'Build Queue full (needs {need} slot(s), {free} free) — remove an item first' },
+  'town.queue.cantAddToast':    { zh: '当前项目无法排入建造队列', en: 'Cannot add this item to the Build Queue' },
+  'town.queue.addedToast':      { zh: '已排入建造队列：{chain}', en: 'Queued for construction: {chain}' },
+  'town.queue.removedToast':    { zh: '已从队列移出：{items}', en: 'Removed from queue: {items}' },
+  'town.queue.removedCascadeToast': { zh: '已移出队列（含依赖项）：{items}', en: 'Removed from queue (with dependents): {items}' },
+  'town.queue.readyNow':        { zh: '资源已备 · 可立即建造', en: 'Ready · Build now' },
+  'town.queue.eta':             { zh: '缺 {short} · 约 {d} 天可建', en: 'Need {short} · ~{d}d ETA' },
+  'town.queue.noIncome':        { zh: '缺 {short}（暂无日产）', en: 'Need {short} (no daily income)' },
+  'town.queue.blockedMat':      { zh: '⚠ 缺{short}（无日产，需市场配平或占矿）', en: '⚠ Need {short} (no daily income — balance in Market or flag mines)' },
+  'town.queue.barracks':        { zh: '升级兵营', en: 'Upgrade Barracks' },
 
   // Wave 2: ⑤ 趁夜突袭成长预警 & ④ 第一笔王国投资
   'growth.tomorrow':      { zh: '🌙 趁夜突袭：明日成长 +{n} 兵（战力 {now}→{next}，+{pct}%）', en: '🌙 Night Raid: Tomorrow +{n} troops (Power {now}→{next}, +{pct}%)' },
@@ -975,6 +1148,170 @@ const DICT = {
   'invest.barracksMeta':  { zh: '解锁精锐 · 即时战力', en: 'Unlock Elites · Instant Power' },
   'invest.buildNow':      { zh: '立即建造', en: 'Build Now' },
   'invest.upgradeNow':    { zh: '立即升级', en: 'Upgrade Now' },
+
+  // Phase 5: 顺路拾取 / 周常地标状态 / 第3天+探索建议
+  'map.enRoute':          { zh: '顺路 {items}', en: 'En route: {items}' },
+  'map.enRouteGold':      { zh: '+{n}金', en: '+{n}g' },
+  'map.enRouteWood':      { zh: '+{n}木', en: '+{n} Wood' },
+  'map.enRouteOre':       { zh: '+{n}矿', en: '+{n} Ore' },
+  'map.enRouteChest':     { zh: '宝箱×{n}', en: 'Chest ×{n}' },
+  'map.weeklyUsed':       { zh: '本周已用', en: 'Used this week' },
+  'map.windmillReady':    { zh: '✦ 本周可领：+250金 · +1木 · +1矿', en: '✦ Available: +250g · +1 Wood · +1 Ore' },
+  'map.stablesReady':     { zh: '✦ 本周可用：今日移动力 +4', en: '✦ Available this week: +4 Move today' },
+  'map.stablesMultiDay':  { zh: '本周可用（抵达当日 +4 移动力）', en: 'Available this week (+4 Move on arrival day)' },
+  'map.stablesNetGain':   { zh: '耗{cost} · 今日净赚{net}移动力', en: 'Cost {cost} · Net +{net} Move today' },
+  'map.stablesNetEven':   { zh: '耗{cost} · 今日移动持平', en: 'Cost {cost} · Break-even Move today' },
+  'map.stablesNetLoss':   { zh: '耗{cost} · 今日净亏{loss}移动力', en: 'Cost {cost} · Net -{loss} Move today' },
+  'pa.exploreEnRouteSub': { zh: '耗{cost} · 顺收{n}处', en: 'Cost {cost} · +{n} en route' },
+  'pa.exploreGoldSub':    { zh: '耗{cost} · +{n}金', en: 'Cost {cost} · +{n}g' },
+  'pa.exploreWoodSub':    { zh: '耗{cost} · +{n}木', en: 'Cost {cost} · +{n} Wood' },
+  'pa.exploreOreSub':     { zh: '耗{cost} · +{n}矿', en: 'Cost {cost} · +{n} Ore' },
+  'pa.exploreChestSub':   { zh: '耗{cost} · 金/经验', en: 'Cost {cost} · Gold/XP' },
+  'pa.exploreMineSub':    { zh: '耗{cost} · {inc}', en: 'Cost {cost} · {inc}' },
+  'pa.exploreWindmillSub':{ zh: '耗{cost} · +250金+1木+1矿', en: 'Cost {cost} · +250g +1W +1O' },
+  'pa.exploreTowerSub':   { zh: '耗{cost} · 驱散迷雾', en: 'Cost {cost} · Clear Fog' },
+
+  // Phase 8: 启动阶段进度与离线缓存自检
+  'boot.models':                  { zh: '准备模型 {done}/{total}', en: 'Preparing models {done}/{total}' },
+  'boot.world':                   { zh: '准备模型 {ok}/{total} → 构建地图', en: 'Models {ok}/{total} → Building map' },
+  'boot.ready':                   { zh: '准备模型 {ok}/{total} → 构建地图 → 就绪', en: 'Models {ok}/{total} → Map Built → Ready' },
+  'boot.readyDegraded':           { zh: '就绪 · 部分模型使用简化外观', en: 'Ready · Some models use simplified visuals' },
+  'boot.degradedToast':           { zh: '部分模型使用简化外观', en: 'Some models use simplified visuals' },
+  'set.grp.offline':              { zh: '离线游玩与缓存自检', en: 'Offline Play & Cache Check' },
+  'set.offline.status':           { zh: '离线核心状态', en: 'Offline Core Status' },
+  'set.offline.prepare':          { zh: '准备离线游戏', en: 'Prepare Offline' },
+  'set.offline.retry':            { zh: '重试准备', en: 'Retry Prepare' },
+  'set.offline.recheck':          { zh: '自检', en: 'Check' },
+  'set.offline.optNote':          { zh: '音乐、音效与在线字体为可选，不计入核心就绪', en: 'Music, SFX & web fonts are optional and excluded from core readiness' },
+  'set.offline.st.uncontrolled':  { zh: '未接管', en: 'Not Controlled' },
+  'set.offline.st.preparing':     { zh: '准备中', en: 'Preparing' },
+  'set.offline.st.ready':         { zh: '已就绪', en: 'Ready' },
+  'set.offline.st.missing':       { zh: '缺少资源', en: 'Missing Assets' },
+  'set.offline.desc.uncontrolled':{ zh: 'Service Worker 未接管（需 HTTPS 或 localhost?sw=1 后刷新）', en: 'Service Worker not active (requires HTTPS or localhost?sw=1, then reload)' },
+  'set.offline.desc.waitingSw':   { zh: '正在等待 Service Worker 接管…', en: 'Waiting for Service Worker control…' },
+  'set.offline.desc.checking':    { zh: '正在核验当前版本离线缓存…', en: 'Verifying current version cache…' },
+  'set.offline.desc.fetching':    { zh: '正在补齐缺失资源 {done}/{total}…', en: 'Caching missing assets {done}/{total}…' },
+  'set.offline.desc.verifying':   { zh: '正在复查离线缓存完整性…', en: 'Re-verifying offline cache…' },
+  'set.offline.desc.ready':       { zh: '核心已就绪：外壳 {shellOk}/{shellTotal} · 引擎 {cdnOk}/{cdnTotal} · 模型 {glbOk}/{glbTotal}', en: 'Core ready: Shell {shellOk}/{shellTotal} · Engine {cdnOk}/{cdnTotal} · Models {glbOk}/{glbTotal}' },
+  'set.offline.desc.missing':     { zh: '缺少 {missing} 项（外壳 {shellOk}/{shellTotal} · 引擎 {cdnOk}/{cdnTotal} · 模型 {glbOk}/{glbTotal}）', en: 'Missing {missing} (Shell {shellOk}/{shellTotal} · Engine {cdnOk}/{cdnTotal} · Models {glbOk}/{glbTotal})' },
+  'set.offline.desc.noCache':     { zh: '无法读取当前 SW 缓存版本，请稍后重试', en: 'Could not read active SW cache version — please retry' },
+  'set.offline.toastReady':       { zh: '✔ 离线核心资源已全部就绪', en: '✔ All offline core assets are ready' },
+  'set.offline.toastMissing':     { zh: '⚠ 仍有 {missing} 项离线资源缺失，可联网后重试', en: '⚠ {missing} offline assets still missing — retry when online' },
+  'set.offline.toastUncontrolled':{ zh: '⚠ Service Worker 尚未接管当前页面', en: '⚠ Service Worker is not controlling this page yet' },
+
+  // Phase 10 Astra High ④: 可预判的威胁（敌军意图与边防警报）
+  'enemy.intent.engage':          { zh: '⚔ 下回合可接战', en: '⚔ Can Engage Next Turn' },
+  'enemy.intent.hold':            { zh: '🛡 暂缓进攻', en: '🛡 Holding Attack' },
+  'enemy.alert.engage':           { zh: '⚠ 边防警报：敌将【{name}】下回合可接战！', en: '⚠ Border Alert: [{name}] can engage next turn!' },
+  'enemy.alert.approach':         { zh: '⚠ 边防警报：敌将【{name}】已逼近我方防线！', en: '⚠ Border Alert: Enemy commander [{name}] approaching!' },
+
+  // Phase 19: 敌方英雄与 AI 压力可读性
+  'enemy.intent.chase':           { zh: '⚔ 追击中 · 约 {n} 回合接战', en: '⚔ Chasing · ETA {n} turns' },
+  'enemy.intent.defend':          { zh: '🛡 回防要塞 · 约 {n} 回合', en: '🛡 Returning to Fort · ETA {n}t' },
+  'enemy.intent.raid1':           { zh: '⛏ 下回合劫掠【{mine}】', en: '⛏ Raiding [{mine}] next turn' },
+  'enemy.intent.raidN':           { zh: '⛏ 劫掠【{mine}】· 约 {n} 回合', en: '⛏ Raiding [{mine}] · ETA {n}t' },
+  'enemy.intent.standby':         { zh: '⏳ 新援待命（下回合解除）', en: '⏳ New Garrison Standby (1t)' },
+  'enemy.intent.patrol':          { zh: '🧭 巡逻游荡', en: '🧭 Patrolling' },
+  'enemy.short.engage':           { zh: '下回合接战', en: 'Engage Next' },
+  'enemy.short.chase':            { zh: '追击 {n} 回合', en: 'Chase {n}t' },
+  'enemy.short.defend':           { zh: '回防 {n} 回合', en: 'Defend {n}t' },
+  'enemy.short.raid1':            { zh: '下回合劫{mine}', en: 'Raid {mine} 1t' },
+  'enemy.short.raidN':            { zh: '劫{mine} {n}回合', en: 'Raid {mine} {n}t' },
+  'enemy.short.standby':          { zh: '新援待命', en: 'Standby' },
+  'enemy.short.hold':             { zh: '暂缓进攻', en: 'Holding' },
+  'enemy.short.patrol':           { zh: '巡逻', en: 'Patrol' },
+  'enemy.cmd.line':               { zh: '统帅 攻{atk} 防{def} · 魔{mp}（会施法）', en: 'Lord ATK {atk} DEF {def} · MP {mp} (Casts)' },
+  'enemy.exposure.title':         { zh: '⚠ 停驻暴露预警', en: '⚠ Exposure Warning' },
+  'enemy.exposure.catch':         { zh: '⚠ 今日停驻此格：下回合将被【{name}】追上接战', en: '⚠ Ending turn here: [{name}] can engage next turn' },
+  'enemy.exposure.wake':          { zh: '⚠ 今日停驻此格：将惊动【{name}】回防接战', en: '⚠ Ending turn here: wakes [{name}] to engage' },
+  'enemy.castle.tomorrow':        { zh: '⏳ 明日破晓派援（第 {day} 天 · 预计战力 {pow}）', en: '⏳ Reinforces tomorrow (Day {day} · Est. Power {pow})' },
+  'enemy.castle.inDays':          { zh: '⏳ {days} 天后派援（第 {day} 天 · 预计战力 {pow}）', en: '⏳ Reinforces in {days}d (Day {day} · Est. Power {pow})' },
+  'enemy.castle.unlockGhost':     { zh: ' · 解锁幽灵', en: ' · Unlocks Ghosts' },
+  'enemy.castle.unlockDragon':    { zh: ' · 解锁黑龙', en: ' · Unlocks Black Dragon' },
+  'enemy.castle.atCap':           { zh: '🛡 在场敌将已满 ({vis}/{max}) · 暂缓派援', en: '🛡 Enemy lords at cap ({vis}/{max}) · Hold spawn' },
+  'enemy.alert.raid':             { zh: '⚠ 边防警报：敌将【{name}】正突袭我方【{mine}】！', en: '⚠ Border Alert: [{name}] raiding your [{mine}]!' },
+  'qt.enemy.engage':              { zh: '敌将：{name} · 下回合接战', en: 'Enemy: {name} · Engage next' },
+  'qt.enemy.raid1':               { zh: '护矿：{name} · 下回合劫{mine}', en: 'Guard: {name} · Raids {mine} 1t' },
+  'qt.enemy.raidN':               { zh: '护矿：{name} · {n}回合劫{mine}', en: 'Guard: {name} · {mine} in {n}t' },
+  'qt.enemy.defend':              { zh: '敌将：{name} · {n}回合回防', en: 'Enemy: {name} · Defends in {n}t' },
+  'qt.enemy.chase':               { zh: '敌将：{name} · {n}回合追击', en: 'Enemy: {name} · Chases in {n}t' },
+  'qt.enemy.standby':             { zh: '敌将：{name} · 新援待命', en: 'Enemy: {name} · Standby' },
+  'qt.enemy.hold':                { zh: '敌将：{name} · 暂缓进攻', en: 'Enemy: {name} · Holding' },
+  'qt.enemy.patrol':              { zh: '敌将：{name} · 巡逻中', en: 'Enemy: {name} · Patrolling' },
+  'pa.intercept':                 { zh: '拦截 {name}', en: 'Intercept {name}' },
+  'pa.interceptRaidSub':          { zh: '移动 {cost} · 护住{mine}', en: 'Move {cost} · Guard {mine}' },
+  'pa.interceptRaidNow':          { zh: '立即接战 · 护住{mine}', en: 'Engage · Guard {mine}' },
+  'pa.interceptStandbySub':       { zh: '移动 {cost} · 趁待命先手', en: 'Move {cost} · First Strike' },
+  'pa.interceptStandbyNow':       { zh: '立即接战 · 趁待命先手', en: 'Engage · First Strike' },
+  'pa.interceptSub':              { zh: '移动 {cost} · 先手歼敌', en: 'Move {cost} · Strike First' },
+  'pa.interceptNow':              { zh: '立即接战 · 先手歼敌', en: 'Engage · Strike First' },
+
+  // Phase 20: 兵临城下 · 攻城前最后一眼
+  'siege.title':                  { zh: '攻城军议', en: 'Siege Briefing' },
+  'siege.verdict.easy':           { zh: '兵力压倒', en: 'Overwhelming Force' },
+  'siege.verdict.even':           { zh: '兵力占优', en: 'Troop Advantage' },
+  'siege.verdict.hard':           { zh: '有战损风险', en: 'Risk of Losses' },
+  'siege.verdict.deadly':         { zh: '建议先整军', en: 'Reinforce First' },
+  'siege.gapShort':               { zh: '距参考线 {n}', en: '{n} Power Short' },
+  'siege.targetMet':              { zh: '兵力已达参考线', en: 'Power Target Met' },
+  'siege.powerNote':              { zh: '仅比较兵力 · 守将攻3 防3 · 有箭塔', en: 'Troop Power Only · Defender 3 ATK / 3 DEF · Tower' },
+  'siege.readyNoWait':            { zh: '兵力已达参考线 · 无需为补兵等待', en: 'Power target met · No need to wait for troops' },
+  'siege.sameAsToday':            { zh: '等一天不会增加可补兵力', en: 'Waiting adds no extra reinforcements' },
+  'siege.today':                  { zh: '今日补兵', en: 'Reinforce Today' },
+  'siege.tomorrow':               { zh: '明早补兵', en: 'Reinforce Tomorrow' },
+  'siege.powerDelta':             { zh: '+{n} 战力', en: '+{n} Power' },
+  'siege.stillShort':             { zh: '仍差 {n}', en: '{n} Short' },
+  'siege.reachesTarget':          { zh: '可达参考线', en: 'Reaches Target' },
+  'siege.tomorrowReaches':        { zh: '再等一天可达线', en: 'Target Within Reach Tomorrow' },
+  'siege.reason.reserved':        { zh: '资源已预留', en: 'Resources Reserved' },
+  'siege.reason.budget':          { zh: '可用预算不足', en: 'Insufficient Budget' },
+  'siege.reason.full':            { zh: '无可用编队位', en: 'No Available Army Slot' },
+  'siege.newWeek':                { zh: '明早新周 · 收入与援军待定', en: 'New Week · Income & Reinforcements May Change' },
+  'siege.holdOff':                { zh: '暂缓', en: 'Hold Off' },
+  'siege.recruit':                { zh: '去补兵', en: 'Recruit' },
+  'siege.attack':                 { zh: '攻城', en: 'Attack' },
+  'siege.spell.manaTomorrow':     { zh: '明早魔力 {now} → {next}', en: 'Mana Tomorrow {now} → {next}' },
+  'siege.spell.needsMp':          { zh: '{spell}还差 {n} 魔力', en: '{spell} Needs {n} More MP' },
+  'siege.spell.availableTomorrow':{ zh: '明早可施放{spell}', en: '{spell} Available Tomorrow' },
+  'siege.spell.unlocksTomorrow':  { zh: '明早解锁{spell}', en: '{spell} Unlocks Tomorrow' },
+  'siege.spell.ready':            { zh: '魔力已充足', en: 'Mana Ready' },
+  'siege.detailsTitle':           { zh: '守军编成与战场规则', en: 'Garrison & Siege Rules' },
+  'siege.defenderLine':           { zh: '守将 攻3 防3 · 魔14（会施法）', en: 'Defender ATK 3 DEF 3 · MP 14 (Casts)' },
+  'siege.rules.round2':           { zh: '第 2 回合起，箭塔与投石车开始运作', en: 'Tower and Catapult Fire from Round 2' },
+  'siege.rules.moatFly':          { zh: '飞行部队可避开护城河伤害', en: 'Flying Troops Avoid Moat Damage' },
+  'siege.rules.moatGround':       { zh: '地面部队涉入护城河会受伤', en: 'Ground Troops Take Moat Damage' },
+  'siege.rules.targetNote':       { zh: '参考线按现有攻城兵力条件计算，未计入英雄、法术、城防与实际战损', en: 'Target compares troop power only; hero stats, spells, walls, and actual losses are excluded' },
+  'siege.reward':                 { zh: '攻占 +{gold} 金 · 每日 +500 金', en: 'Capture +{gold} Gold · +500/day' },
+  'siege.hover.short':            { zh: '⚔ 距攻城参考线 {n} · 箭塔与护城河', en: '⚔ {n} power short of target · Tower & Moat' },
+  'siege.hover.ready':            { zh: '⚔ 兵力已占优 · 留意守城箭塔', en: '⚔ Troop advantage · Watch the defense tower' },
+  'siege.castle.tomorrowShort':   { zh: '明日可能派援', en: 'Reinforcements May Arrive Tomorrow' },
+
+  // Phase 13: 存档可靠与重玩
+  'save.restoredBackup':          { zh: '🛡 主存档异常，已自动恢复至上一安全存档（第 {day} 天）', en: '🛡 Save corrupted — auto-restored last safe backup (Day {day})' },
+  'save.corruptedReset':          { zh: '⚠ 自动存档已损坏，已安全重置（手动槽位不受影响）', en: '⚠ Auto-save corrupted — safely reset (manual slots intact)' },
+  'save.importedLoaded':          { zh: '📥 存档已导入并载入（第 {day} 天）', en: '📥 Save imported & loaded (Day {day})' },
+  'save.townMapOnly':             { zh: '仅可在大地图或主城模式下保存', en: 'Saving is only available on the World Map or in Castle' },
+  'start.saveBriefActive':        { zh: '🏰 {scen} · {diff} · {hero} · 💰{gold}金', en: '🏰 {scen} · {diff} · {hero} · 💰{gold}g' },
+  'start.saveBriefWon':           { zh: '👑 本局已凯旋（{scen} · {day}天）· 点「自定义」或「其他玩法」开启新征程', en: '👑 Run Cleared ({scen} · {day}d) · Open Custom or More Modes for a new run' },
+  'start.savesBtn':               { zh: '💾 存档档案 ({n}/3)', en: '💾 Save Archives ({n}/3)' },
+  'start.crownSummary':           { zh: '👑 大陆 {s}/4 · 统帅 {c}/4', en: '👑 Realms {s}/4 · Heroes {c}/4' },
+  'start.overwriteTitle':         { zh: '开启新征程前备份当前进度？', en: 'Backup current progress before starting?' },
+  'start.overwriteDesc':          { zh: '当前存档为《{scen}》第 {day} 天（{diff} · 胜 {wins} 场）。开启新局将覆盖自动存档，建议先转存至手动槽位 {slot}。', en: 'Current run: [{scen}] Day {day} ({diff} · {wins} wins). Starting a new run overwrites the auto-save — back it up to Slot {slot} first?' },
+  'start.overwriteIronDesc':      { zh: '当前处于☠铁人模式（《{scen}》第 {day} 天），不支持转存手动槽位。开启新局将直接放弃并覆盖当前自动存档。', en: '☠ Ironman run active ([{scen}] Day {day}). Manual backup is locked — starting a new run will permanently replace this save.' },
+  'start.overwriteBackupBtn':     { zh: '💾 备份至槽位 {slot} 并开局', en: '💾 Backup to Slot {slot} & Start' },
+  'start.overwriteDirectBtn':     { zh: '⚔ 直接开启新局', en: '⚔ Start New Run' },
+  'start.overwriteCancelBtn':     { zh: '保留当前存档', en: 'Keep Current Save' },
+  'start.archiveTitle':           { zh: '存档档案与导入导出', en: 'Save Archives & Transfer' },
+  'start.archiveSub':             { zh: '点击任意手动槽位直接载入，或导入 JSON 文件立即进入大地图。', en: 'Load any manual slot directly, or import a JSON save to jump right into the map.' },
+  'start.archiveEmpty':           { zh: '空存档槽位', en: 'Empty Archive' },
+  'cg.nextRecScen':               { zh: '🎯 下一战推荐：征服《{scen}》（大陆皇冠 {done}/4）', en: '🎯 Next Goal: Conquer [{scen}] (Realms {done}/4)' },
+  'cg.nextRecHard':               { zh: '🎯 下一战推荐：进阶【困难】难度（大陆皇冠 4/4）', en: '🎯 Next Goal: Conquer [Hard] Difficulty (Realms 4/4)' },
+  'cg.nextRecDragon':             { zh: '🎯 下一战推荐：挑战【巨龙狂潮】词条（大陆皇冠 4/4）', en: '🎯 Next Goal: Beat [Dragon Fury] Mutator (Realms 4/4)' },
+  'cg.restartScen':               { zh: '⚔ 挑战《{scen}》（{hero}）', en: '⚔ Play {scen} ({hero})' },
+  'cg.restartHard':               { zh: '🔥 进阶【困难】新征程', en: '🔥 New Hard Campaign' },
+  'cg.restartDragon':             { zh: '⚡ 挑战【巨龙狂潮】', en: '⚡ Dragon Fury Run' },
+  'cg.badgeFirst':                { zh: '👑 首次征服《{scen}》（{done}/4）', en: '👑 First Conquest of [{scen}] ({done}/4)' },
+  'cg.badgeSpeedrun':             { zh: '⚡ 新速通纪录！提前 {delta} 天（原 {prev} 天）', en: '⚡ New Speedrun Record! -{delta}d faster (was {prev}d)' },
 };
 
 const UNIT_EN = {
@@ -1036,10 +1373,15 @@ const BUILDING_EN = {
   grail_shrine: { name: 'Grail Shrine', desc: 'Houses the Grail: +2,500 Gold/day, 2× growth, +2 all hero stats, unlocks T6 Archangels!' },
 };
 
+const LANDMARK_DESC_ZH = {
+  windmill: '每周一次，固定补给 +250 金币、+1 木材、+1 矿石',
+  stables:  '每周一次，今日移动力 +4',
+};
+
 const LANDMARK_EN = {
-  windmill:           { name: 'Windmill', desc: 'Visit weekly to collect a random resource gift.' },
+  windmill:           { name: 'Windmill', desc: 'Once per week: collect +250 Gold, +1 Wood, and +1 Ore.' },
   well:               { name: 'Magic Well', desc: "Fully restores your hero's Mana (once daily)." },
-  stables:            { name: 'Waystation Stables', desc: 'Grants +4 daily Movement Points for the rest of the week.' },
+  stables:            { name: 'Waystation Stables', desc: 'Once per week: +4 Movement Points today.' },
   arena:              { name: 'Royal Arena', desc: 'Permanently grants +2 Attack or +2 Defense (once per hero).' },
   tower:              { name: 'Watchtower', desc: 'Clears a 10-tile fog of war radius around the tower.' },
   shrine:             { name: 'Arcane Shrine', desc: 'Teaches a powerful spell and permanently increases Max MP by +3.' },
@@ -1278,7 +1620,12 @@ const ENEMY_NAME_EN = {
   '暗影亲王': 'Shadow Prince',
   '焦土领主': 'Ashen Warlord',
   '暗影堡垒': 'Shadow Fortress',
+  '暗影要塞': 'Shadow Keep',
   '暗黑堡垒': 'Dark Fortress',
+  '血棘堡垒': 'Bloodthorn Keep',
+  '黑暗骑士': 'Dark Knight',
+  '亡灵巫师': 'Necromancer',
+  '野蛮人王': 'Barbarian King',
   '敌方城堡': 'Enemy Castle',
   '光复要塞': 'Liberated Bastion',
   '远古宝库守护军团': 'Ancient Vault Guardians',
@@ -1478,14 +1825,119 @@ export function battleQuoteLabel(speaker, quote) {
   return { speaker: spk, quote: q };
 }
 
+const ART_NAME_ZH_EN = {
+  '攻击之剑': ARTIFACT_EN.sword.name,
+  '防御之盾': ARTIFACT_EN.shield.name,
+  '速度之靴': ARTIFACT_EN.boots.name,
+  '魔法之书': ARTIFACT_EN.book.name,
+  '屠龙圣剑': ARTIFACT_EN.dragon_blade.name,
+  '泰坦胸甲': ARTIFACT_EN.titan_cuirass.name,
+  '王者金冠': ARTIFACT_EN.crown_kings.name,
+  '疾风指环': ARTIFACT_EN.ring_haste.name,
+  '星界护符': ARTIFACT_EN.amulet_mana.name,
+  '四叶幸运草': ARTIFACT_EN.clover_luck.name,
+  '雄狮勇气旗': ARTIFACT_EN.lion_banner.name,
+  '龙鳞宝盾': ARTIFACT_EN.dragon_scale.name,
+  '大法师星杖': ARTIFACT_EN.staff_archmage.name,
+  '疾风羽翼披风': ARTIFACT_EN.wind_cloak.name,
+  '炽天使光环': ARTIFACT_EN.halo_angel.name,
+  '破晓圣杯': ARTIFACT_EN.chalice_dawn.name,
+  '翡翠精灵长弓': ARTIFACT_EN.elven_bow.name,
+  '永恒星羽箭袋': ARTIFACT_EN.quiver_eternal.name,
+};
+const SET_NAME_ZH_EN = {
+  '皇室联盟套装': ARTIFACT_SET_EN.royal.name,
+  '屠龙尊者套装': ARTIFACT_SET_EN.dragon.name,
+  '星界秘法套装': ARTIFACT_SET_EN.arcane.name,
+  '疾风远征套装': ARTIFACT_SET_EN.wind.name,
+  '圣光奇迹套装': ARTIFACT_SET_EN.divine.name,
+  '神射追风套装': ARTIFACT_SET_EN.marksman.name,
+};
+const WM_NAME_ZH_EN = {
+  '重型攻城弩车': 'Heavy Ballista',
+  '重型弩车': 'Heavy Ballista',
+  '战地急救帐篷': 'First Aid Tent',
+  '急救帐篷': 'First Aid Tent',
+  '军需弹药车': 'Ammo Cart',
+  '弹药车': 'Ammo Cart',
+};
+const EVENT_SPELL_ZH_EN = {
+  '寒冰之环': SPELL_EN.frost,
+  '失明术': SPELL_EN.blind,
+  '天界祈祷': SPELL_EN.prayer,
+  '神圣复活': SPELL_EN.resurrect,
+  '地狱火海': SPELL_EN.inferno,
+  '陨石风暴': SPELL_EN.meteor,
+};
+const UNIT_NAME_ZH_EN = {
+  '枪兵': UNIT_EN.pikeman,
+  '精锐枪兵': UNIT_EN.pikeman2,
+  '弓箭手': UNIT_EN.archer,
+  '神射手': UNIT_EN.archer2,
+  '狮鹫': UNIT_EN.griffin,
+  '皇家狮鹫': UNIT_EN.griffin2,
+  '剑士': UNIT_EN.swordsman,
+  '十字军': UNIT_EN.swordsman2,
+  '骑士': UNIT_EN.champion,
+  '精英骑士': UNIT_EN.champion2,
+  '圣殿天使': UNIT_EN.angel,
+  '恶狼': UNIT_EN.wolf,
+  '骷髅兵': UNIT_EN.skeleton,
+  '兽人': UNIT_EN.orc,
+  '幽灵': UNIT_EN.ghost,
+  '黑龙': UNIT_EN.dragon,
+};
+const resolveArtifactNameEn = (raw) => {
+  const txt = String(raw || '').trim();
+  if (!txt) return '';
+  if (ART_NAME_ZH_EN[txt]) return ART_NAME_ZH_EN[txt];
+  if (ARTIFACT_EN[txt]?.name) return ARTIFACT_EN[txt].name;
+  const hit = Object.values(ARTIFACT_EN).find(v => v?.name === txt);
+  if (hit) return hit.name;
+  return /[\u4e00-\u9fff]/.test(txt) ? '' : txt;
+};
+const translateEventDeficitToast = (raw) => {
+  const parts = String(raw || '').split(/\s*·\s*/).map(p => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const out = [];
+  for (const p of parts) {
+    let pm;
+    if ((pm = p.match(/^还差\s*(\d+)\s*金(?:币)?$/))) out.push(`Need ${pm[1]} more Gold`);
+    else if ((pm = p.match(/^还差\s*(\d+)\s*木材?$/))) out.push(`Need ${pm[1]} more Wood`);
+    else if ((pm = p.match(/^还差\s*(\d+)\s*矿石?$/))) out.push(`Need ${pm[1]} more Ore`);
+    else if (p === '军团已满') out.push('Army full');
+    else if (p === '条件不足') out.push('Unavailable');
+    else return null;
+  }
+  return out.join(' · ');
+};
+
 /** 运行时英文保底翻译器：安全承接 battle.js / map.js / 边角 toast 与横幅，确保 EN 零残留汉字 */
 export function localizeRuntimeText(msg) {
   const s = String(msg ?? '');
   if (currentLang !== 'en' || !s || !/[\u4e00-\u9fff]/.test(s)) return s;
+  const bldNameZhToEn = (nm) => {
+    const map = {
+      '议会大厅': 'City Hall',
+      '皇家皇宫': 'Royal Capitol', '皇家宫殿': 'Royal Capitol',
+      '内城堡垒': 'Inner Citadel', '内城工事': 'Inner Citadel',
+      '皇家巨城': 'Grand Castle', '巨城要塞': 'Grand Castle',
+      '魔法塔 II 级': 'Mage Guild Lv.2', '魔法塔 II': 'Mage Guild Lv.2',
+      '魔法塔 III 级': 'Mage Guild Lv.3', '魔法塔 III': 'Mage Guild Lv.3',
+      '英雄酒馆': 'Heroes Tavern',
+      '王国市场': 'Royal Marketplace',
+      '皇家铁匠铺': 'Royal Blacksmith',
+      '皇家马厩': 'Royal Stables',
+      '圣杯神殿': 'Grail Shrine',
+      '精锐兵营': 'Elite Barracks', '升级兵营': 'Upgrade Barracks',
+    };
+    return map[nm] || String(nm || '').replace(/[\u4e00-\u9fff]+/g, 'Structure');
+  };
   let m;
   if ((m = s.match(/^第\s*(\d+)\s*回合$/))) return `Round ${m[1]}`;
-  if ((m = s.match(/^第\s*(\d+)\s*天[：:]\s*金币\+(\d+)\s*木材\+(\d+)\s*矿石\+(\d+)$/))) {
-    return `Day ${m[1]}: Gold +${m[2]} · Wood +${m[3]} · Ore +${m[4]}`;
+  if ((m = s.match(/^第\s*(\d+)\s*天[：:]\s*金币\+(\d+)\s*木材\+(\d+)\s*矿石\+(\d+)(?:\s*·\s*🏰\s*队列建成【(.+?)】)?$/))) {
+    const base = `Day ${m[1]}: Gold +${m[2]} · Wood +${m[3]} · Ore +${m[4]}`;
+    return m[5] ? `${base} · 🏰 Queue built [${bldNameZhToEn(m[5])}]` : base;
   }
   if ((m = s.match(/^战斗速度[：:]\s*([\d.]+)[x×]$/))) return `Speed: ${m[1]}×`;
   if ((m = s.match(/^👁\s*全局敌军危险域已开启（已标出\s*(\d+)\s*格敌军可达域/))) return `👁 Enemy Threat Overlay: ON (${m[1]} danger hexes · blue = safe)`;
@@ -1524,6 +1976,305 @@ export function localizeRuntimeText(msg) {
   if (s.includes('城堡中可招募部队')) return 'Recruit troops, build town structures, and hire a 2nd Hero in the Tavern!';
   if (s.includes('次元之门已开启')) return '✦ Dimension Door Active: Click any passable land tile within 6 hexes to teleport! (ESC to cancel)';
   if (s.includes('移动力不足') && s.includes('G')) return 'Out of movement — press Space for next day, then G to resume route';
+  // Phase 16: 事件缺口警示、选项范围提示与外交交涉结果（置于模糊 includes 兜底前防误拦）
+  {
+    const deficitEn = translateEventDeficitToast(s);
+    if (deficitEn) return deficitEn;
+  }
+  if ((m = s.match(/^请先择定一项[（(]按\s*1[）)]$/))) {
+    return 'Choose an option first (press 1)';
+  }
+  if ((m = s.match(/^请先择定一项[（(]按\s*1[–-](\d+)[）)]$/))) {
+    return DICT['choice.mustPickRange'].en.replace('{n}', m[1]);
+  }
+  if ((m = s.match(/^招安成功[！!]\s*(.+?)\s*[x×](\d+)\s*归顺麾下[，,]\s*另获金币\s*\+(\d+)$/))) {
+    const uEn = UNIT_NAME_ZH_EN[m[1].trim()] || (/[\u4e00-\u9fff]/.test(m[1]) ? 'Creatures' : m[1].trim());
+    return `Diplomacy Success! ${uEn} ×${m[2]} joined your army (+${m[3]} Gold)!`;
+  }
+  if ((m = s.match(/^弱敌望风而逃[，,]\s*捡取遗落金币\s*\+(\d+)$/))) {
+    return `Outmatched foes fled! Collected +${m[1]} abandoned Gold`;
+  }
+  if ((m = s.match(/^威震敌胆[：:]\s*放行\s*(.+?)[（(]\s*\+(\d+)\s*金(?:币)?\s*[）)]$/))) {
+    const rawFoe = m[1].trim();
+    const um = rawFoe.match(/^(.+?)\s*[x×]\s*(\d+)$/);
+    const foeEn = rawFoe === '弱敌'
+      ? 'weak foes'
+      : um
+        ? `${UNIT_NAME_ZH_EN[um[1].trim()] || (/[\u4e00-\u9fff]/.test(um[1]) ? 'Creatures' : um[1].trim())} ×${um[2]}`
+        : (UNIT_NAME_ZH_EN[rawFoe] || (/[\u4e00-\u9fff]/.test(rawFoe) ? 'weak foes' : rawFoe));
+    return `Outmatched foes let flee: ${foeEn} (+${m[2]} Gold)`;
+  }
+  if ((m = s.match(/^威震敌胆[：:]\s*招安\s*(.+?)\s*[x×]\s*(\d+)(?:[（(]\s*\+(\d+)\s*金(?:币)?\s*[）)])?$/))) {
+    const uEn = UNIT_NAME_ZH_EN[m[1].trim()] || (/[\u4e00-\u9fff]/.test(m[1]) ? 'Creatures' : m[1].trim());
+    return `Diplomacy: recruited ${uEn} ×${m[2]}${m[3] ? ` (+${m[3]} Gold)` : ''}`;
+  }
+  // Phase 17: 军队编成与兵种管理运行时文本（置于通用兜底前防误拦）
+  {
+    const unitZhToEn = (nm) => {
+      const k = String(nm || '').trim();
+      return UNIT_NAME_ZH_EN[k] || (/[\u4e00-\u9fff]/.test(k) ? 'Troops' : k);
+    };
+    const heroZhToEn = (nm) => {
+      const raw = heroShortName({ name: String(nm || '').trim() });
+      return /[\u4e00-\u9fff]/.test(raw) ? 'Hero' : raw;
+    };
+    if ((m = s.match(/^✦\s*驻军\s*\+(.+?)\s*[x×]\s*(\d+)$/))) {
+      return `✦ Garrison +${unitZhToEn(m[1])} ×${m[2]}`;
+    }
+    if ((m = s.match(/^✦\s*召唤\s*(.+?)\s*[x×]\s*(\d+)$/))) {
+      return `✦ Summon ${unitZhToEn(m[1])} ×${m[2]}`;
+    }
+    if ((m = s.match(/^施放【圣殿召唤】[：:]\s*(.+?)\s*[x×]\s*(\d+)\s*已增援至城堡驻军[！!]?$/))) {
+      return `Cast [Summon Guard]: ${unitZhToEn(m[1])} ×${m[2]} sent to Castle Garrison!`;
+    }
+    if ((m = s.match(/^施放【圣殿召唤】[：:]\s*(.+?)\s*[x×]\s*(\d+)\s*跨越空间加入麾下[！!]?$/))) {
+      return `Cast [Summon Guard]: ${unitZhToEn(m[1])} ×${m[2]} reinforced your army!`;
+    }
+    if ((m = s.match(/^已将\s*(.+?)\s*[x×]\s*(\d+)\s*调遣给\s*(.+)$/))) {
+      return `Transferred ${unitZhToEn(m[1])} ×${m[2]} to ${heroZhToEn(m[3])}`;
+    }
+    if (s === '军团已合并同系兵种并按阶位战力整编完成') {
+      return DICT['army.sortedToast'].en;
+    }
+    if ((m = s.match(/^✦\s*一键整编[：:]已合并同系并匹配【([^】]+)】[（(]战力\s*(\d+)[）)]$/))) {
+      return `✦ Smart Sort: merged duplicates & matched [${formationName(m[1])}] (Power ${m[2]})`;
+    }
+    if ((m = s.match(/^⚔\s*招募\s*(.+?)\s*[x×]\s*(\d+)[（(]残兵【(.+?)\s*[x×]\s*(\d+)】已转城防驻军[）)]$/))) {
+      return `⚔ Recruited ${unitZhToEn(m[1])} ×${m[2]} (moved [${unitZhToEn(m[3])} ×${m[4]}] to Garrison)`;
+    }
+    if ((m = s.match(/^⚔\s*一键满募完成[：:](.+?)[（(]残兵【(.+?)】已转城防驻军[）)]$/))) {
+      const hiredEn = m[1].split(/\s*·\s*/).map(p => {
+        const hm = p.match(/^(.+?)\+(\d+)$/);
+        return hm ? `${unitZhToEn(hm[1])}+${hm[2]}` : unitZhToEn(p);
+      }).join(' · ');
+      const evEn = m[2].split(/\s*·\s*/).map(p => {
+        const em = p.match(/^(.+?)\s*[x×]\s*(\d+)$/);
+        return em ? `${unitZhToEn(em[1])}×${em[2]}` : unitZhToEn(p);
+      }).join(' · ');
+      return `⚔ Recruited All: ${hiredEn} (moved [${evEn}] to Garrison)`;
+    }
+    if ((m = s.match(/^⚔\s*一键满募完成[：:](.+)$/))) {
+      const hiredEn = m[1].split(/\s*·\s*/).map(p => {
+        const hm = p.trim().match(/^(.+?)\+(\d+)$/);
+        return hm ? `${unitZhToEn(hm[1])}+${hm[2]}` : unitZhToEn(p);
+      }).join(' · ');
+      return `⚔ Recruited All: ${hiredEn}`;
+    }
+    if ((m = s.match(/^🏰\s*已将\s*(\d+)\s*队残兵转入城防驻军$/))) {
+      return `🏰 Moved ${m[1]} remnant stack(s) to Castle Garrison`;
+    }
+    if ((m = s.match(/^🐎\s*已驿寄\s*(\d+)\s*队残兵至城堡驻军$/))) {
+      return `🐎 Sent ${m[1]} remnant stack(s) to Castle Garrison`;
+    }
+    if ((m = s.match(/^🐎\s*已将【(.+?)\s*[x×]\s*(\d+)】无损寄驻至城堡驻军$/))) {
+      return `🐎 Sent [${unitZhToEn(m[1])} ×${m[2]}] losslessly to Castle Garrison`;
+    }
+    if ((m = s.match(/^已遣散【(.+?)\s*[x×]\s*(\d+)】$/))) {
+      return `Dismissed [${unitZhToEn(m[1])} ×${m[2]}]`;
+    }
+    if ((m = s.match(/^已合并同名兵种【(.+?)】[（(]共\s*(\d+)\s*名[）)]$/))) {
+      return `Merged duplicate [${unitZhToEn(m[1])}] stacks (${m[2]} total)`;
+    }
+    if ((m = s.match(/^⇄\s*招募\s*(.+?)\s*[x×]\s*(\d+)[（(]已遣散【(.+?)\s*[x×]\s*(\d+)】[）)]$/))) {
+      return `⇄ Recruited ${unitZhToEn(m[1])} ×${m[2]} (dismissed [${unitZhToEn(m[3])} ×${m[4]}])`;
+    }
+    if ((m = s.match(/^⚔\s*主力已集结至【(.+?)】[（(]战力\s*(\d+)\s*(?:→|->)\s*(\d+)[）)]$/))) {
+      return `⚔ Main army rallied to [${heroZhToEn(m[1])}] (Power ${m[2]}→${m[3]})`;
+    }
+  }
+  {
+    const hasStar = /^✦\s*/.test(s);
+    let evBody = s.replace(/^✦\s*/, '').trim();
+    const setTailM = evBody.match(/\s*·\s*激活【([^】]+)】\s*$/);
+    const setTailEn = setTailM
+      ? ` · Activated [${SET_NAME_ZH_EN[setTailM[1].trim()] || (/[\u4e00-\u9fff]/.test(setTailM[1]) ? 'Artifact Set' : setTailM[1].trim())}]`
+      : '';
+    if (setTailM) evBody = evBody.slice(0, setTailM.index).trim();
+    const evRoutes = [
+      [/^向星界行商购得传奇宝物|^宝库已满，行商赠予\s*500\s*经验/, 'wandering_merchant', 0],
+      [/^重金收得失落古神器|^藏品已尽数收集，转为领悟\s*\+500\s*经验/, 'dragon_relic_smuggler', 0],
+      [/^巧匠修复军械：免费装备|^全军器械已齐备，拆解遗库折现/, 'deserted_armory', 0],
+      [/^星界仪式圆满！/, 'arcane_comet', 0],
+      [/^月蚀汲魔成功：/, 'arcane_eclipse', 0],
+      [/^民心归附！免费征召/, 'royal_tax', 0],
+      [/^丰收庆典应征入伍：/, 'royal_festival', 0],
+      [/^圣殿骑士团宣誓效忠：/, 'paladin_pilgrims', 0],
+      [/^破译黄金纪元星象海图：/, 'coastal_shipwreck', 1],
+      [/^承接先烈遗志：免费装备传奇宝物/, 'fallen_paladin', 0],
+      [/^获得精灵神物【/, 'elven_fletcher', 0],
+    ];
+    for (const [re, evId, chIdx] of evRoutes) {
+      if (re.test(evBody)) {
+        const outEn = kingdomEventOutcome({ id: evId }, chIdx, evBody);
+        if (outEn && !/[\u4e00-\u9fff]/.test(outEn)) {
+          return `${hasStar ? '✦ ' : ''}${outEn}${setTailEn}`;
+        }
+      }
+    }
+  }
+  // Phase 15: 宝物拾取 / 卸下 / 凑套 / 副将调拨 / 商行直售双语运行时映射（置于模糊 includes 兜底前防误拦）
+  {
+    const artNameZhToEn = (nm) => {
+      const raw = String(nm || '').trim();
+      if (ART_NAME_ZH_EN[raw]) return ART_NAME_ZH_EN[raw];
+      return /[\u4e00-\u9fff]/.test(raw) ? 'Relic' : raw;
+    };
+    const setNameZhToEn = (nm) => {
+      const raw = String(nm || '').trim();
+      if (SET_NAME_ZH_EN[raw]) return SET_NAME_ZH_EN[raw];
+      return /[\u4e00-\u9fff]/.test(raw) ? 'Artifact Set' : raw;
+    };
+    const artGainZhToEn = (txt) => {
+      let g = String(txt || '').trim();
+      g = g.replace(/^集齐\s*\d+\s*件[：:]\s*/, '');
+      for (const [zh, en] of Object.entries(SET_NAME_ZH_EN)) if (g.includes(zh)) g = g.replaceAll(zh, en);
+      for (const [zh, en] of Object.entries(ART_NAME_ZH_EN)) if (g.includes(zh)) g = g.replaceAll(zh, en);
+      const gainPairs = [
+        ['我方远程部队贴身亦可无惩罚射击，射击伤害额外', 'No melee penalty for shooters, Ranged DMG'],
+        ['全军开战披覆 2 回合【石肤护盾】且士气', 'Army starts with 2 rds Stone Shield & Morale'],
+        ['全军每战开局自动获得 2 回合【祝福】', 'Army starts with 2 rds of Bless'],
+        ['全军治疗与复活威力', 'Heal & Resurrection power'],
+        ['我方远程部队享无限弹药', 'Unlimited allied ammo'],
+        ['我方远程部队射击伤害', 'Ranged DMG'],
+        ['无限弹药', 'Infinite Ammo'],
+        ['战场施法耗魔', 'Spell Cost'],
+        ['法术威力额外', 'Spell Power'],
+        ['法术威力', 'Spell Power'],
+        ['法术伤害', 'Spell DMG'],
+        ['对龙类伤害', 'DMG vs Dragons'],
+        ['无视部分护甲', 'armor pen'],
+        ['全军速度额外', 'Army SPD'],
+        ['全军速度', 'Army SPD'],
+        ['全军攻防额外', 'Army ATK/DEF'],
+        ['全军伤害', 'Army DMG'],
+        ['射击伤害额外', 'Ranged DMG'],
+        ['幸运一击概率', 'Luck'],
+        ['幸运一击', 'Luck'],
+        ['士气高涨概率', 'Morale'],
+        ['士气', 'Morale'],
+        ['战斗减伤', 'DMG Taken -'],
+        ['每日移动力', 'Move'],
+        ['移动力', 'Move'],
+        ['移动', 'Move'],
+        ['魔上限', 'Max MP'],
+        ['魔力上限', 'Max MP'],
+        ['每日金币', 'Gold/d'],
+        ['额外', ''],
+        ['攻击', 'ATK'],
+        ['防御', 'DEF'],
+        ['攻防', 'ATK/DEF'],
+        ['攻', 'ATK'],
+        ['防', 'DEF'],
+        ['速', 'SPD'],
+        ['金', 'Gold'],
+        ['/天', '/d'],
+        ['且', ' & '],
+        ['，', ', '],
+        ['、', ', '],
+        ['：', ': '],
+        ['（', ' ('],
+        ['）', ')'],
+        ['【', '['],
+        ['】', ']'],
+        ['！', '!'],
+      ];
+      g = g
+        .replace(/对龙伤害\s*\+(\d+%)/g, 'vs Dragons +$1')
+        .replace(/开战祝福\s*(\d+)\s*回合/g, '$1 rds Bless')
+        .replace(/治疗\/复活\s*\+(\d+%)/g, '+$1 Heal/Revive')
+        .replace(/远程伤害\s*\+(\d+%)/g, '+$1 Ranged DMG');
+      for (const [zh, en] of gainPairs) if (g.includes(zh)) g = g.replaceAll(zh, en);
+      g = g
+        .replace(/减伤\s*(\d+%)/g, '-$1 DMG Taken')
+        .replace(/幸运\s*\+(\d+%)/g, '+$1 Luck')
+        .replace(/士气\s*\+(\d+%)/g, '+$1 Morale');
+      if (/[\u4e00-\u9fff]/.test(g)) g = g.replace(/[\u4e00-\u9fff]+/g, '').replace(/\s+/g, ' ').trim();
+      return g.replace(/\s+,/g, ',').replace(/-\s+(\d)/g, '-$1').replace(/\s+/g, ' ').trim();
+    };
+    if ((m = s.match(/^★\s*传奇套装【(.+?)】激活[！!]?\s*(.*)$/))) {
+      const brief = m[2] ? artGainZhToEn(m[2]) : '';
+      return `★ [${setNameZhToEn(m[1])}] Active!${brief ? ` ${brief}` : ''}`;
+    }
+    if ((m = s.match(/^★\s*拾取【(.+?)】\((.+?)\)\s*·\s*激活【(.+?)】\((\d+\/\d+)\)[：:]\s*(.+?)[！!]?$/))) {
+      return `★ Equipped [${artNameZhToEn(m[1])}] (${artGainZhToEn(m[2])}) · [${setNameZhToEn(m[3])}] (${m[4]}) Active: ${artGainZhToEn(m[5])}!`;
+    }
+    if ((m = s.match(/^✦\s*拾取【(.+?)】[：:]\s*(.+?)（(.+?)\s*(\d+\/\d+)）$/))) {
+      return `✦ Equipped [${artNameZhToEn(m[1])}]: ${artGainZhToEn(m[2])} (${setNameZhToEn(m[3])} ${m[4]})`;
+    }
+    if ((m = s.match(/^✦\s*拾取【(.+?)】[：:]\s*(.+?)（(.+?)\s*已激活）$/))) {
+      return `✦ Equipped [${artNameZhToEn(m[1])}]: ${artGainZhToEn(m[2])} (${setNameZhToEn(m[3])} Active)`;
+    }
+    if ((m = s.match(/^✦\s*拾取【(.+?)】[：:]\s*(.+)$/))) {
+      return `✦ Equipped [${artNameZhToEn(m[1])}]: ${artGainZhToEn(m[2])}`;
+    }
+    if ((m = s.match(/^🎒\s*已卸下【(.+?)】入行囊（【(.+?)】共鸣已解除）$/))) {
+      return `🎒 Stored [${artNameZhToEn(m[1])}] in Stash ([${setNameZhToEn(m[2])}] resonance lost)`;
+    }
+    if ((m = s.match(/^🎒\s*已将【(.+?)】卸下收入王国宝物行囊$/))) {
+      return `🎒 Stored [${artNameZhToEn(m[1])}] in Royal Relic Stash`;
+    }
+    if ((m = s.match(/^🎒\s*已(?:卸下|将)【(.+?)】(?:卸下)?(?:放|收)?入(?:王国(?:宝物)?)?行囊$/))) {
+      return `🎒 Stored [${artNameZhToEn(m[1])}] in Stash`;
+    }
+    if ((m = s.match(/^★\s*已?从(?:王国)?行囊穿戴【(.+?)】.*激活【(.+?)】\((\d+\/\d+)\)[：:]?\s*(.+?)?[！!]?$/))) {
+      const tail = m[4] ? `: ${artGainZhToEn(m[4])}` : '';
+      return `★ Equipped [${artNameZhToEn(m[1])}] from Stash · [${setNameZhToEn(m[2])}] (${m[3]}) Active${tail}!`;
+    }
+    if ((m = s.match(/^✦\s*已?从(?:王国)?行囊穿戴【(.+?)】[！!]?$/))) {
+      return `✦ Equipped [${artNameZhToEn(m[1])}] from Royal Stash!`;
+    }
+    if ((m = s.match(/^★\s*一键凑套达成[！!]\s*激活【(.+?)】\((\d+\/\d+)\)[：:]?\s*(.+?)?[！!]?$/))) {
+      const tail = m[3] ? `: ${artGainZhToEn(m[3])}` : '';
+      return `★ Set resonance complete! [${setNameZhToEn(m[1])}] (${m[2]}) Active${tail}!`;
+    }
+    if ((m = s.match(/^★\s*一键凑齐【(.+?)】(?:[：:·]\s*(.+?))?[！!]?$/))) {
+      return `★ Completed [${setNameZhToEn(m[1])}]${m[2] ? `: ${artGainZhToEn(m[2])}` : ''}!`;
+    }
+    if ((m = s.match(/^★\s*一键激活\s*(\d+)\s*套(?:共鸣)?(?:[：:·]\s*(.+?))?[！!]?$/))) {
+      const rawTail = (m[2] || '').trim();
+      const setList = [...rawTail.matchAll(/【([^】]+)】/g)].map(x => `[${setNameZhToEn(x[1])}]`);
+      const formatted = setList.length ? setList.join(', ') : (rawTail ? artGainZhToEn(rawTail) : '');
+      return `★ Activated ${m[1]} Sets${formatted ? `: ${formatted}` : ''}!`;
+    }
+    if ((m = s.match(/^⇄\s*已从(.+?)调来【(.+?)】(.*)$/))) {
+      const rawAlly = heroShortName({ name: m[1].trim() });
+      const ally = /[\u4e00-\u9fff]/.test(rawAlly) ? 'Ally' : rawAlly;
+      const artEn = artNameZhToEn(m[2]);
+      const tail = m[3] || '';
+      const actM = tail.match(/激活【(.+?)】(?:\((\d+\/\d+)\))?(?:[：:]\s*([^·（）]+))?/);
+      const lostM = tail.match(/(?:([^·（）\s]+?)解除【(.+?)】|【(.+?)】共鸣已解除)/);
+      const parts = [];
+      if (actM) {
+        const brief = actM[3]?.trim() ? `: ${artGainZhToEn(actM[3].trim())}` : '';
+        parts.push(`[${setNameZhToEn(actM[1])}]${actM[2] ? ` (${actM[2]})` : ''} Active${brief}`);
+      }
+      if (lostM) {
+        if (lostM[2]) {
+          const rawLost = heroShortName({ name: lostM[1].trim() });
+          const lostWho = /[\u4e00-\u9fff]/.test(rawLost) ? ally : rawLost;
+          parts.push(`${lostWho} lost [${setNameZhToEn(lostM[2])}]`);
+        } else {
+          parts.push(`ally lost [${setNameZhToEn(lostM[3])}]`);
+        }
+      }
+      return `⇄ Pulled [${artEn}] from ${ally}${parts.length ? ` (${parts.join(' · ')})` : ''}`;
+    }
+    if ((m = s.match(/^出售行囊【(.+?)】换得金币\s*\+(\d+)$/))) {
+      return `Sold [${artNameZhToEn(m[1])}] from Stash for +${m[2]} Gold`;
+    }
+    if ((m = s.match(/^出售【(.+?)】换得金币\s*\+(\d+)$/))) {
+      return `Sold [${artNameZhToEn(m[1])}] for +${m[2]} Gold`;
+    }
+    if ((m = s.match(/^🔄\s*皇家商队送来\s*(\d+)\s*件全新传奇货品[！!]?$/))) {
+      return `🔄 Royal Caravan delivered ${m[1]} fresh legendary relics!`;
+    }
+    if ((m = s.match(/^🔥\s*神器出炉[！!]铁匠宗师为你锻造了【(.+?)】并立即装备[！!]?$/))) {
+      return `🔥 Relic Forged! Master Smith crafted & equipped [${artNameZhToEn(m[1])}]!`;
+    }
+    if ((m = s.match(/^在宝物商行购得【(.+?)】并立即装备[！!]?$/))) {
+      return `Purchased & equipped [${artNameZhToEn(m[1])}]!`;
+    }
+  }
   // Wave 22: 战斗飘字与帝国编年史常见英文兜底（确保 EN 0 残留汉字）
   if (s.includes('幸运一击') || s.includes('幸运暴击')) return s.replace(/幸运[一暴]击[!！]?/g, 'LUCKY!');
   if (s.includes('士气高涨')) return s.replace(/士气高涨[!！]?/g, 'HIGH MORALE!');
@@ -1568,12 +2319,25 @@ export function localizeRuntimeText(msg) {
     return `Led ${hNm} into a new campaign${seedM ? ` (Seed ${seedM[1]})` : ''}`;
   }
   if ((m = s.match(/^建成城镇设施【(.+?)】$/))) {
-    const bldZhEn = {
-      '议会大厅': 'City Hall', '皇家宫殿': 'Royal Capitol', '内城工事': 'Inner Citadel', '巨城要塞': 'Grand Castle',
-      '魔法塔 II': 'Mage Guild Lv.2', '魔法塔 III': 'Mage Guild Lv.3', '英雄酒馆': 'Heroes Tavern',
-      '王国市场': 'Royal Marketplace', '皇家铁匠铺': 'Royal Blacksmith', '皇家马厩': 'Royal Stables', '圣杯神殿': 'Grail Shrine',
-    };
-    return `Constructed town building [${bldZhEn[m[1]] || m[1].replace(/[\u4e00-\u9fff]+/g, 'Structure')}]`;
+    return `Constructed town building [${bldNameZhToEn(m[1])}]`;
+  }
+  if ((m = s.match(/^已排入建造队列[：:](.+)$/))) {
+    const chain = m[1].split(/\s*→\s*/).map(x => bldNameZhToEn(x.trim())).join(' → ');
+    return `Queued for construction: ${chain}`;
+  }
+  if ((m = s.match(/^已移出队列（含依赖项）[：:](.+)$/))) {
+    const items = m[1].split(/[、,]/).map(x => bldNameZhToEn(x.trim())).join(', ');
+    return `Removed from queue (with dependents): ${items}`;
+  }
+  if ((m = s.match(/^已从队列移出[：:](.+)$/))) {
+    const items = m[1].split(/[、,]/).map(x => bldNameZhToEn(x.trim())).join(', ');
+    return `Removed from queue: ${items}`;
+  }
+  if ((m = s.match(/^队列已满（需\s*(\d+)\s*格，剩\s*(\d+)\s*格）/))) {
+    return `Build Queue full (needs ${m[1]} slot(s), ${m[2]} free) — remove an item first`;
+  }
+  if ((m = s.match(/^⚡\s*智能补兵完成[：:](.+?)（\+(\d+)\s*战力）$/))) {
+    return `⚡ Smart Reinforce: ${m[1].replace(/[\u4e00-\u9fff]+/g, u => u === '精锐枪兵' ? 'Halberdier' : u === '枪兵' ? 'Pikeman' : u === '神射手' ? 'Marksman' : u === '弓箭手' ? 'Archer' : u === '皇家狮鹫' ? 'Royal Griffin' : u === '狮鹫' ? 'Griffin' : u === '十字军' ? 'Crusader' : u === '剑士' ? 'Swordsman' : u === '精英骑士' ? 'Paladin' : u === '骑士' ? 'Champion' : u === '圣殿天使' ? 'Archangel' : 'Unit')} (+${m[2]} PWR)`;
   }
   if ((m = s.match(/^在酒馆招募英雄【(.+?)】出征$/))) return `Recruited ${heroShortName({ name: m[1] })} at the Heroes Tavern`;
   if ((m = s.match(/^新周天象降临[：:]【(.+?)】$/))) return `New Week heralded: ${weekEventName({ name: m[1] })}`;
@@ -1613,6 +2377,14 @@ export function localizeRuntimeText(msg) {
   if (s === '撤退成功，损失 25% 兵力，魔法值耗尽') return 'Retreated safely — lost 25% troops and all remaining Mana.';
   if (s.includes('已取消【次元之门】瞄准')) return 'Dimension Door targeting cancelled';
   if (s === '将在当前行动后接管手动指挥') return 'Will take over after this action';
+  if (s === '已退回战前地图，兵力与魔力已完全恢复。') return DICT['end.returnedMapToast'].en;
+  if (s === '请择定一项奖励（按 1/2/3）') return DICT['modal.mustPickChoice'].en;
+  if (s === '正在进入…') return DICT['start.entering'].en;
+  if (s === '部分模型使用简化外观') return DICT['boot.degradedToast'].en;
+  if (s === '✔ 离线核心资源已全部就绪') return DICT['set.offline.toastReady'].en;
+  if (s === '⚠ Service Worker 尚未接管当前页面') return DICT['set.offline.toastUncontrolled'].en;
+  if ((m = s.match(/^⚠ 仍有 (\d+) 项离线资源缺失，可联网后重试$/))) return `⚠ ${m[1]} offline assets still missing — retry when online`;
+  if (/退回战前地图」.*恢复战前兵力与魔力/.test(s)) return 'Click [Return to Map] below to restore your pre-battle army & mana — or [Retry Battle] to fight again!';
   if (s === '已恢复手动指挥') return 'Manual command restored';
   const firstTip = DICT['bat.firstTip'];
   if (firstTip && s === firstTip.zh) return firstTip.en;
@@ -1632,6 +2404,9 @@ export function localizeRuntimeText(msg) {
   if ((m = s.match(/^胜利\s*·\s*\+(\d+)\s*金\s*·\s*\+(\d+)\s*经验(.*)$/))) return `Victory · +${m[1]} Gold · +${m[2]} XP${fmtLvSuffix(m[3])}`;
   if ((m = s.match(/^研读宝箱兵书[：:]\s*经验\s*\+(\d+)(.*)$/))) return `Tome of War: +${m[1]} XP${fmtLvSuffix(m[2])}`;
   if ((m = s.match(/^获得金币\s*\+(\d+)$/))) return `Collected +${m[1]} Gold`;
+  if (s === '风车磨坊补给：+250 金币、+1 木材、+1 矿石') return 'Windmill supplied +250 Gold, +1 Wood, +1 Ore';
+  if (s === '驿站马厩为你备好快马：今日移动力 +4！') return 'Waystation Stables provided fresh horses: +4 Move Points today!';
+  if (s === '本周已在驿站马厩更换过骏马') return 'Fresh mounts already claimed at Stables this week';
   if ((m = s.match(/^风车磨坊赠予金币\s*\+(\d+)$/))) return `Windmill granted +${m[1]} Gold`;
   if ((m = s.match(/^风车磨坊赠予木材\s*\+(\d+)$/))) return `Windmill granted +${m[1]} Wood`;
   if ((m = s.match(/^风车磨坊赠予矿石\s*\+(\d+)$/))) return `Windmill granted +${m[1]} Ore`;
@@ -1642,13 +2417,130 @@ export function localizeRuntimeText(msg) {
   if (s === '【议会大厅】建造完成！') return '[City Hall] construction complete!';
   if (s === '兵营升级完成！精锐禁卫军开放招募与进阶') return 'Barracks upgraded! Elite Guards unlocked for recruitment & promotion.';
   if (s === '施放【疾风行军】：当前英雄今日移动力 +5！') return 'Cast [Wind March]: +5 Move Points today!';
+  if ((m = s.match(/^成长完成\s*·\s*(.+)$/))) {
+    let body = m[1]
+      .replace(/领悟寒冰之环[、,]\s*失明术/g, 'Learn Frost Ring & Blind')
+      .replace(/领悟寒冰之环/g, 'Learn Frost Ring')
+      .replace(/领悟失明术/g, 'Learn Blind')
+      .replace(/森林消耗\s*2\s*→\s*1\.3/g, 'Forest Cost 2→1.3')
+      .replace(/战神淬炼\s*\+(\d+)\s*攻/g, 'Warlord Temper +$1 ATK')
+      .replace(/圣盾铁壁\s*\+(\d+)\s*防/g, 'Aegis Bastion +$1 DEF')
+      .replace(/星泉启迪\s*\+(\d+)\s*魔力/g, 'Astral Wellspring +$1 Max MP');
+    for (const [k, zh] of Object.entries(SKILL_ZH)) {
+      if (SKILL_EN[k]?.name && body.includes(zh)) body = body.replaceAll(zh, SKILL_EN[k].name);
+    }
+    body = body
+      .replace(/Ⅰ/g, ' I')
+      .replace(/Ⅱ/g, ' II')
+      .replace(/Ⅲ/g, ' III')
+      .replace(/（/g, ' (')
+      .replace(/）/g, ')')
+      .replace(/、/g, ', ')
+      .replace(/；/g, '; ');
+    if (/[\u4e00-\u9fff]/.test(body)) {
+      body = body.replace(/[\u4e00-\u9fff]+/g, 'Skill').replace(/\s+/g, ' ').trim();
+    }
+    return `Growth complete · ${body}`;
+  }
   if ((m = s.match(/^🌙\s*趁夜突袭[：:]\s*明日成长\s*\+(\d+)\s*兵（战力\s*(\d+)→(\d+)[，,]\+(\d+)%）(\s*·\s*威胁升级)?$/))) return `🌙 Night Raid: Tomorrow +${m[1]} ${m[1] === '1' ? 'troop' : 'troops'} (Power ${m[2]}→${m[3]}, +${m[4]}%)${m[5] ? ' · Tier Up' : ''}`;
   if ((m = s.match(/^⏳\s*(\d+)\s*天后成长[：:]\s*\+(\d+)\s*兵（战力\s*(\d+)→(\d+)）(\s*·\s*威胁升级)?$/))) return `⏳ Grows in ${m[1]}d: +${m[2]} ${m[2] === '1' ? 'troop' : 'troops'} (Power ${m[3]}→${m[4]})${m[5] ? ' · Tier Up' : ''}`;
   if (s === '✔ 守军已达成长上限') return '✔ Garrison at growth cap';
+  if (s === DICT['enemy.intent.engage'].zh) return DICT['enemy.intent.engage'].en;
+  if (s === DICT['enemy.intent.hold'].zh) return DICT['enemy.intent.hold'].en;
+  if ((m = s.match(/^⚠\s*边防警报[：:]\s*敌将【(.+?)】下回合可接战[!！]$/))) {
+    return DICT['enemy.alert.engage'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  }
+  if ((m = s.match(/^⚠\s*边防警报[：:]\s*敌将【(.+?)】已逼近我方防线[!！]$/))) {
+    return DICT['enemy.alert.approach'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  }
+  // Phase 19: 敌方英雄与 AI 压力可读性
+  const mineZhToEn = (raw) => {
+    const r = String(raw || '').trim();
+    if (!r) return 'Mine';
+    const zhMap = {
+      '金矿': 'Gold Mine', '黄金矿': 'Gold Mine',
+      '伐木场': 'Sawmill', '锯木厂': 'Sawmill',
+      '矿石坑': 'Ore Pit', '矿石场': 'Ore Pit', '矿坑': 'Ore Pit', '铁矿': 'Ore Pit',
+      '矿场': 'Mine',
+    };
+    if (zhMap[r]) return zhMap[r];
+    if (MINE_EN[r]) return MINE_EN[r];
+    if (!/[\u4e00-\u9fff]/.test(r)) return r;
+    let o = r;
+    for (const [zk, ev] of Object.entries(zhMap)) if (o.includes(zk)) o = o.replaceAll(zk, ev);
+    return /[\u4e00-\u9fff]/.test(o) ? 'Mine' : o;
+  };
+  const unlockSuffixEn = (tail) => {
+    if (!tail) return '';
+    if (tail.includes('黑龙')) return DICT['enemy.castle.unlockDragon'].en;
+    if (tail.includes('幽灵')) return DICT['enemy.castle.unlockGhost'].en;
+    return '';
+  };
+  if (s === DICT['enemy.intent.standby'].zh) return DICT['enemy.intent.standby'].en;
+  if (s === DICT['enemy.intent.patrol'].zh) return DICT['enemy.intent.patrol'].en;
+  if ((m = s.match(/^⚔\s*追击中\s*·\s*约\s*(\d+)\s*回合接战$/))) return DICT['enemy.intent.chase'].en.replace('{n}', m[1]);
+  if ((m = s.match(/^🛡\s*回防要塞\s*·\s*约\s*(\d+)\s*回合$/))) return DICT['enemy.intent.defend'].en.replace('{n}', m[1]);
+  if ((m = s.match(/^⛏\s*下回合劫掠【(.+?)】$/))) return DICT['enemy.intent.raid1'].en.replace('{mine}', mineZhToEn(m[1]));
+  if ((m = s.match(/^⛏\s*劫掠【(.+?)】\s*·\s*约\s*(\d+)\s*回合$/))) return DICT['enemy.intent.raidN'].en.replace('{mine}', mineZhToEn(m[1])).replace('{n}', m[2]);
+  if (s === DICT['enemy.short.engage'].zh) return DICT['enemy.short.engage'].en;
+  if (s === DICT['enemy.short.standby'].zh) return DICT['enemy.short.standby'].en;
+  if (s === DICT['enemy.short.hold'].zh) return DICT['enemy.short.hold'].en;
+  if (s === DICT['enemy.short.patrol'].zh) return DICT['enemy.short.patrol'].en;
+  if ((m = s.match(/^追击\s*(\d+)\s*回合$/))) return DICT['enemy.short.chase'].en.replace('{n}', m[1]);
+  if ((m = s.match(/^回防\s*(\d+)\s*回合$/))) return DICT['enemy.short.defend'].en.replace('{n}', m[1]);
+  if ((m = s.match(/^下回合劫(.+)$/))) return DICT['enemy.short.raid1'].en.replace('{mine}', mineZhToEn(m[1]));
+  if ((m = s.match(/^劫(.+?)\s+(\d+)\s*回合$/))) return DICT['enemy.short.raidN'].en.replace('{mine}', mineZhToEn(m[1])).replace('{n}', m[2]);
+  if ((m = s.match(/^统帅\s*攻(\d+)\s*防(\d+)\s*·\s*魔(\d+)（会施法）$/))) {
+    return DICT['enemy.cmd.line'].en.replace('{atk}', m[1]).replace('{def}', m[2]).replace('{mp}', m[3]);
+  }
+  if (s === DICT['enemy.exposure.title'].zh) return DICT['enemy.exposure.title'].en;
+  if ((m = s.match(/^⚠\s*今日停驻此格[：:]\s*下回合将被【(.+?)】追上接战$/))) {
+    return DICT['enemy.exposure.catch'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  }
+  if ((m = s.match(/^⚠\s*今日停驻此格[：:]\s*将惊动【(.+?)】回防接战$/))) {
+    return DICT['enemy.exposure.wake'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  }
+  if ((m = s.match(/^⏳\s*明日破晓派援（第\s*(\d+)\s*天\s*·\s*预计战力\s*(\d+)）(\s*·\s*解锁(?:幽灵|黑龙))?$/))) {
+    return DICT['enemy.castle.tomorrow'].en.replace('{day}', m[1]).replace('{pow}', m[2]) + unlockSuffixEn(m[3]);
+  }
+  if ((m = s.match(/^⏳\s*(\d+)\s*天后派援（第\s*(\d+)\s*天\s*·\s*预计战力\s*(\d+)）(\s*·\s*解锁(?:幽灵|黑龙))?$/))) {
+    return DICT['enemy.castle.inDays'].en.replace('{days}', m[1]).replace('{day}', m[2]).replace('{pow}', m[3]) + unlockSuffixEn(m[4]);
+  }
+  if (s === DICT['enemy.castle.unlockGhost'].zh) return DICT['enemy.castle.unlockGhost'].en;
+  if (s === DICT['enemy.castle.unlockDragon'].zh) return DICT['enemy.castle.unlockDragon'].en;
+  if (s.trim() === DICT['enemy.castle.unlockGhost'].zh.trim()) return DICT['enemy.castle.unlockGhost'].en.trim();
+  if (s.trim() === DICT['enemy.castle.unlockDragon'].zh.trim()) return DICT['enemy.castle.unlockDragon'].en.trim();
+  if ((m = s.match(/^🛡\s*在场敌将已满\s*\((\d+)\/(\d+)\)\s*·\s*暂缓派援$/))) {
+    return DICT['enemy.castle.atCap'].en.replace('{vis}', m[1]).replace('{max}', m[2]);
+  }
+  if ((m = s.match(/^⚠\s*边防警报[：:]\s*敌将【(.+?)】正突袭我方【(.+?)】[!！]$/))) {
+    return DICT['enemy.alert.raid'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord')).replace('{mine}', mineZhToEn(m[2]));
+  }
+  if ((m = s.match(/^敌将[：:]\s*(.+?)\s*·\s*下回合接战$/))) return DICT['qt.enemy.engage'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  if ((m = s.match(/^护矿[：:]\s*(.+?)\s*·\s*下回合劫(.+)$/))) return DICT['qt.enemy.raid1'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord')).replace('{mine}', mineZhToEn(m[2]));
+  if ((m = s.match(/^护矿[：:]\s*(.+?)\s*·\s*(\d+)\s*回合劫(.+)$/))) return DICT['qt.enemy.raidN'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord')).replace('{n}', m[2]).replace('{mine}', mineZhToEn(m[3]));
+  if ((m = s.match(/^敌将[：:]\s*(.+?)\s*·\s*(\d+)\s*回合回防$/))) return DICT['qt.enemy.defend'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord')).replace('{n}', m[2]);
+  if ((m = s.match(/^敌将[：:]\s*(.+?)\s*·\s*(\d+)\s*回合追击$/))) return DICT['qt.enemy.chase'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord')).replace('{n}', m[2]);
+  if ((m = s.match(/^敌将[：:]\s*(.+?)\s*·\s*新援待命$/))) return DICT['qt.enemy.standby'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  if ((m = s.match(/^敌将[：:]\s*(.+?)\s*·\s*暂缓进攻$/))) return DICT['qt.enemy.hold'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  if ((m = s.match(/^敌将[：:]\s*(.+?)\s*·\s*巡逻中$/))) return DICT['qt.enemy.patrol'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  if ((m = s.match(/^拦截\s+(.+)$/))) return DICT['pa.intercept'].en.replace('{name}', enemyNameLabel(m[1], 'Shadow Lord'));
+  if ((m = s.match(/^移动\s+([0-9.]+)\s*·\s*护住(.+)$/))) return DICT['pa.interceptRaidSub'].en.replace('{cost}', m[1]).replace('{mine}', mineZhToEn(m[2]));
+  if ((m = s.match(/^立即接战\s*·\s*护住(.+)$/))) return DICT['pa.interceptRaidNow'].en.replace('{mine}', mineZhToEn(m[1]));
+  if ((m = s.match(/^移动\s+([0-9.]+)\s*·\s*趁待命先手$/))) return DICT['pa.interceptStandbySub'].en.replace('{cost}', m[1]);
+  if (s === DICT['pa.interceptStandbyNow'].zh) return DICT['pa.interceptStandbyNow'].en;
+  if ((m = s.match(/^移动\s+([0-9.]+)\s*·\s*先手歼敌$/))) return DICT['pa.interceptSub'].en.replace('{cost}', m[1]);
+  if (s === DICT['pa.interceptNow'].zh) return DICT['pa.interceptNow'].en;
+  if (s === DICT['siege.hover.ready'].zh) return DICT['siege.hover.ready'].en;
+  if ((m = s.match(/^⚔\s*距攻城参考线\s*(\d+)\s*·\s*箭塔与护城河$/))) return DICT['siege.hover.short'].en.replace('{n}', m[1]);
   if (s.includes('已锁定晴朗常昼光照')) return '☀ Clear Daytime Locked';
   if (s.includes('已恢复动态昼夜天时流转')) return '🌓 Dynamic Day/Night Cycle Restored';
   // 兜底：将常见中文词段替换，确保无生硬残留
-  let out = s;
+  let out = s.replace(/\s*·\s*激活【([^】]+)】/g, (_, setZh) => {
+    const rawSet = String(setZh || '').trim();
+    const setEn = SET_NAME_ZH_EN[rawSet] || (/[\u4e00-\u9fff]/.test(rawSet) ? 'Artifact Set' : rawSet);
+    return ` · Activated [${setEn}]`;
+  });
   const pairs = [
     ['黑龙巢穴', 'Black Dragon Lair'], ['敌方城堡', 'Enemy Castle'], ['王国城堡', 'Royal Castle'],
     ['暗影领主', 'Shadow Lord'], ['暗影骑士', 'Shadow Knight'], ['暗影堡垒', 'Shadow Fortress'],
@@ -1830,6 +2722,7 @@ export function landmarkName(id, fallback = '') {
 
 export function landmarkDesc(id, fallback = '') {
   if (currentLang === 'en' && LANDMARK_EN[id]?.desc) return LANDMARK_EN[id].desc;
+  if (currentLang !== 'en' && LANDMARK_DESC_ZH[id]) return LANDMARK_DESC_ZH[id];
   return fallback || '';
 }
 
@@ -2543,18 +3436,74 @@ export function kingdomEventInfo(ev) {
 
 export function kingdomEventOutcome(ev, choiceIdx = 0, rawMsg = '') {
   if (currentLang !== 'en') return String(rawMsg || '');
-  const enEv = ev ? KINGDOM_EVENT_EN[ev.id] : null;
+  const raw = String(rawMsg || '');
+  const evId = ev?.id || '';
+  const m = raw.match(/【([^】]+)】/);
+  const bracketVal = m ? m[1].trim() : '';
+  const setM = raw.match(/·\s*激活【([^】]+)】/);
+  const withSet = (txt) => {
+    if (!setM) return txt;
+    const rawSet = setM[1].trim();
+    const setEn = SET_NAME_ZH_EN[rawSet] || (/[\u4e00-\u9fff]/.test(rawSet) ? 'Artifact Set' : rawSet);
+    return `${txt} · Activated [${setEn}]`;
+  };
+  if (evId === 'wandering_merchant' && choiceIdx === 0) {
+    if (/500\s*经验/.test(raw)) return withSet('All relics owned — gained +500 XP instead!');
+    const art = resolveArtifactNameEn(bracketVal);
+    return withSet(art ? `Purchased relic [${art}]!` : 'Purchased a legendary relic!');
+  }
+  if (evId === 'dragon_relic_smuggler' && choiceIdx === 0) {
+    if (/500\s*经验/.test(raw)) return withSet('All relics owned — gained +500 XP instead!');
+    const art = resolveArtifactNameEn(bracketVal);
+    return withSet(art ? `Acquired smuggled relic [${art}]!` : 'Acquired a smuggled ancient relic!');
+  }
+  if (evId === 'deserted_armory' && choiceIdx === 0) {
+    if (/1300/.test(raw)) return 'All war machines owned — salvaged +1300 Gold & +6 Ore!';
+    const wm = WM_NAME_ZH_EN[bracketVal] || (/[\u4e00-\u9fff]/.test(bracketVal) ? '' : bracketVal);
+    return wm ? `Restored war machine [${wm}]!` : 'Restored an ancient war machine!';
+  }
+  if ((evId === 'arcane_comet' || evId === 'arcane_eclipse') && choiceIdx === 0) {
+    const spEn = bracketVal ? (EVENT_SPELL_ZH_EN[bracketVal] || (/[\u4e00-\u9fff]/.test(bracketVal) ? '' : bracketVal)) : '';
+    return spEn
+      ? `Permanent Max MP +4, full Mana & unlocked [${spEn}]!`
+      : 'Permanent Max MP +4 & full Mana!';
+  }
+  if (evId === 'royal_tax' && choiceIdx === 0) {
+    return /精锐枪兵/.test(raw)
+      ? 'Grateful citizens rallied: 12 Halberdiers volunteered for free!'
+      : 'Grateful citizens rallied: 12 Pikemen volunteered for free!';
+  }
+  if (evId === 'royal_festival' && choiceIdx === 0) {
+    return /精锐枪兵/.test(raw)
+      ? 'Festival volunteers enlisted: 18 Halberdiers joined your army!'
+      : 'Festival volunteers enlisted: 18 Pikemen joined your army!';
+  }
+  if (evId === 'paladin_pilgrims' && choiceIdx === 0) {
+    return /十字军/.test(raw)
+      ? 'Templar Pilgrims pledged loyalty: 4 Crusaders joined your army!'
+      : 'Templar Pilgrims pledged loyalty: 5 Swordsmen joined your army!';
+  }
+  if (evId === 'coastal_shipwreck' && choiceIdx === 1) {
+    return 'Studied sea charts: cleared 14-tile fog, +1 permanent Max Move & +2 Move today!';
+  }
+  if (evId === 'fallen_paladin' && choiceIdx === 0) {
+    const art = resolveArtifactNameEn(bracketVal);
+    return withSet(art ? `Claimed the fallen knight's heirloom [${art}]!` : 'Claimed the fallen knight\'s sacred heirloom!');
+  }
+  if (evId === 'elven_fletcher' && choiceIdx === 0) {
+    const art = resolveArtifactNameEn(bracketVal) || ARTIFACT_EN.quiver_eternal.name;
+    return withSet(`Crafted & equipped [${art}]!`);
+  }
+  const enEv = ev ? KINGDOM_EVENT_EN[evId] : null;
   const baseOut = enEv?.choices?.[choiceIdx]?.outcome;
   if (baseOut) {
-    // 若事件授予了特定中文名称宝物（【...】），尝试精准映射为英文宝物名追加展示
-    const m = String(rawMsg || '').match(/【([^】]+)】/);
-    if (m) {
-      const artKey = Object.entries(ARTIFACT_EN).find(([, v]) => v?.name === m[1])?.[0];
-      if (artKey) return `${baseOut} [${ARTIFACT_EN[artKey].name}]`;
+    if (bracketVal) {
+      const art = resolveArtifactNameEn(bracketVal);
+      if (art && !baseOut.includes(`[${art}]`)) return withSet(`${baseOut} [${art}]`);
     }
-    return baseOut;
+    return withSet(baseOut);
   }
-  return localizeRuntimeText(rawMsg);
+  return localizeRuntimeText(raw);
 }
 
 export function getLang() { return currentLang; }
@@ -2572,6 +3521,37 @@ export function t(key, fallback = '') {
   return row[currentLang] || row.zh || fallback;
 }
 
+export function tForLang(lang, key, fallback = '') {
+  const row = DICT[key];
+  if (!row) return fallback || key;
+  const l = lang === 'en' ? 'en' : 'zh';
+  return row[l] || row.zh || fallback;
+}
+
+const formatEsc = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+/** 将带快捷键后缀的按钮文案转为 HTML（包裹 .hk-hint，触屏下可安全隐藏且保留无障碍标签） */
+export function formatHotkeyLabelHtml(raw, opts = {}) {
+  const s = String(raw ?? '');
+  const cls = formatEsc(opts.cls || 'hk-hint');
+  const parenMatch = s.match(/^(.*?)\s*(\([^)]+\))$/);
+  if (parenMatch) {
+    return `${formatEsc(parenMatch[1])} <span class="${cls}" aria-hidden="true">${formatEsc(parenMatch[2])}</span>`;
+  }
+  if (opts.bareKey) {
+    const bareMatch = s.match(/^(.*?)\s+([A-Z])$/);
+    if (bareMatch) {
+      return `${formatEsc(bareMatch[1])}<span class="${cls}" aria-hidden="true"> ${formatEsc(bareMatch[2])}</span>`;
+    }
+  }
+  return formatEsc(s);
+}
+
 /** 同步刷新页面静态 DOM 文案（保持中/英无缝热切换，无需刷新） */
 export function applyStaticI18n() {
   if (typeof document === 'undefined') return;
@@ -2581,13 +3561,23 @@ export function applyStaticI18n() {
   const setText = (sel, key) => {
     const el = document.querySelector(sel);
     if (!el) return;
+    if (el.getAttribute?.('aria-busy') === 'true') {
+      el.textContent = t('start.entering');
+      return;
+    }
     const dot = el.querySelector('.btn-dot');
     el.textContent = t(key);
     if (dot) el.appendChild(dot);
   };
+  const setHotkeyHtml = (sel, key, opts = {}) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.innerHTML = formatHotkeyLabelHtml(t(key), opts);
+  };
   const h1 = document.querySelector('#start-screen h1');
   if (h1) h1.innerHTML = currentLang === 'en' ? 'Heroes of Might &amp; Magic <span>3D</span>' : '英雄无敌 <span>3D</span>';
-  setText('#start-rec-sub', 'start.recSub');
+  const startRecSubEl = document.querySelector('#start-rec-sub');
+  if (!startRecSubEl?.dataset?.inboundSeed) setText('#start-rec-sub', 'start.recSub');
   setText('#btn-start-recommended', 'start.startRec');
   setText('#btn-start-custom', 'start.custom');
   setText('#btn-start-more', 'start.more');
@@ -2603,20 +3593,27 @@ export function applyStaticI18n() {
   setText('button[data-diff="hard"] small', 'start.hardSub');
   const contBtn = document.querySelector('#btn-continue-save');
   if (contBtn) {
-    const lblSpan = contBtn.querySelector('.save-resume-lbl');
-    const pill = contBtn.querySelector('.save-meta-pill');
-    const useShort = !!document.getElementById('btn-start-recommended');
-    const lblTxt = t(useShort ? 'start.continueShort' : 'start.continue');
-    if (lblSpan) {
-      lblSpan.textContent = lblTxt;
+    if (contBtn.getAttribute?.('aria-busy') === 'true') {
+      contBtn.textContent = t('start.entering');
     } else {
-      contBtn.textContent = lblTxt;
-      if (pill) contBtn.appendChild(pill);
-    }
-    if (pill) {
-      const day = pill.dataset.day || '1';
-      const lv = pill.dataset.lv || '1';
-      pill.textContent = currentLang === 'en' ? `Day ${day} · Lv.${lv}` : `第${day}天 · Lv.${lv}`;
+      const lblSpan = contBtn.querySelector('.save-resume-lbl');
+      const pill = contBtn.querySelector('.save-meta-pill');
+      const useShort = !!document.getElementById('btn-start-recommended');
+      const lblTxt = t(useShort ? 'start.continueShort' : 'start.continue');
+      if (lblSpan) {
+        lblSpan.textContent = lblTxt;
+      } else {
+        contBtn.textContent = lblTxt;
+        if (pill) contBtn.appendChild(pill);
+      }
+      if (pill) {
+        const day = pill.dataset.day || '1';
+        const lv = pill.dataset.lv || '1';
+        const isWon = contBtn.dataset?.won === '1' || pill.dataset?.won === '1';
+        pill.textContent = isWon
+          ? (currentLang === 'en' ? `👑 Cleared · Day ${day} · Lv.${lv}` : `👑 已通关 · 第${day}天 · Lv.${lv}`)
+          : (currentLang === 'en' ? `Day ${day} · Lv.${lv}` : `第${day}天 · Lv.${lv}`);
+      }
     }
   }
   setText('#btn-start-campaign', 'start.campaign');
@@ -2697,23 +3694,33 @@ export function applyStaticI18n() {
   setText('#btn-settings', 'top.settings');
   const etBtn = document.querySelector('#btn-endturn');
   if (etBtn) {
-    const etRaw = t('top.endturn');
-    etBtn.innerHTML = etRaw.replace(/\s*(\([^)]+\))$/, ' <span class="et-hk">$1</span>');
+    const etMainHtml = formatHotkeyLabelHtml(t('top.endturn'), { cls: 'et-hk hk-hint' });
+    if (etBtn.classList?.contains('has-endturn-income') && etBtn.dataset?.incomeGold !== undefined) {
+      const incTxt = formatEsc(t('pa.incomeFmt').replace('{n}', String(Math.round(Number(etBtn.dataset.incomeGold) || 0))));
+      etBtn.innerHTML = `<span class="et-main">${etMainHtml}</span><span class="et-income">${incTxt}</span>`;
+    } else {
+      etBtn.innerHTML = etMainHtml;
+    }
   }
   setText('.qt-title', 'qt.title');
-  setText('#btn-adv-spell', 'hero.adv');
+  setHotkeyHtml('#btn-adv-spell', 'hero.adv');
   setText('#btn-hero-center', 'hero.center');
   setText('#btn-last-report', 'hero.report');
-  setText('#btn-hero-sleep', 'hero.sleep');
+  const sleepBtnEl = document.querySelector('#btn-hero-sleep');
+  if (sleepBtnEl) {
+    const rawSleep = String(sleepBtnEl.textContent || sleepBtnEl.innerHTML || '');
+    const isWaking = !!sleepBtnEl.classList?.contains('q-on') || /唤醒|Wake/i.test(rawSleep);
+    sleepBtnEl.innerHTML = formatHotkeyLabelHtml(t(isWaking ? 'hero.wakeBtn' : 'hero.sleepBtn'));
+  }
   setText('#btn-tile-interact', 'hero.revisit');
-  setText('#btn-continue-route', 'hero.continueRoute');
+  setHotkeyHtml('#btn-continue-route', 'hero.continueRoute');
   setText('#btn-undo', 'hero.undo');
   setText('#hint', 'hint.map');
 
-  setText('#btn-wait', 'bat.wait');
-  setText('#btn-defend', 'bat.defend');
-  setText('#btn-spell', 'bat.spell');
-  setText('#btn-hero-ult', 'bat.ult');
+  setHotkeyHtml('#btn-wait', 'bat.wait');
+  setHotkeyHtml('#btn-defend', 'bat.defend');
+  setHotkeyHtml('#btn-spell', 'bat.spell');
+  setHotkeyHtml('#btn-hero-ult', 'bat.ult');
   const auxBtnEl = document.getElementById('btn-battle-aux-toggle');
   if (auxBtnEl) {
     const bbEl = document.getElementById('battlebar');
@@ -2743,12 +3750,32 @@ export function applyStaticI18n() {
     } else pillsToggleEl.title = pTip;
     pillsToggleEl.setAttribute('aria-label', pTip);
   }
-  setText('#btn-auto', 'bat.auto');
-  setText('#btn-quick-resolve', 'bat.quick');
-  setText('#btn-retreat', 'bat.retreat');
-  setText('#btn-log-toggle', 'bat.log');
-  setText('#btn-cam-preset', 'bat.cam');
-  setText('#btn-threat-all', 'bat.threat');
+  const autoBtnEl = document.querySelector('#btn-auto');
+  if (autoBtnEl) {
+    const bbAutoEl = document.getElementById('battlebar');
+    const isAutoActive = !!bbAutoEl?.classList?.contains('is-auto-active');
+    const isPendingAuto = !!bbAutoEl?.classList?.contains('is-takeover-pending')
+      || (!isAutoActive && (
+        autoBtnEl.textContent === DICT['bat.autoPending']?.zh
+        || autoBtnEl.textContent === DICT['bat.autoPending']?.en
+      ));
+    if (isPendingAuto) {
+      autoBtnEl.textContent = t('bat.autoPending');
+    } else {
+      autoBtnEl.innerHTML = formatHotkeyLabelHtml(t(isAutoActive ? 'bat.autoStop' : 'bat.auto'));
+    }
+  }
+  setHotkeyHtml('#btn-quick-resolve', 'bat.quick');
+  const spdBtnEl = document.querySelector('#btn-speed');
+  if (spdBtnEl) {
+    const spM = String(spdBtnEl.textContent || spdBtnEl.innerHTML || '').match(/([123])x/i);
+    const spVal = spM ? spM[1] : (spdBtnEl.dataset?.speed || '1');
+    spdBtnEl.innerHTML = formatHotkeyLabelHtml(`${spVal}x (F)`);
+  }
+  setHotkeyHtml('#btn-retreat', 'bat.retreat');
+  setHotkeyHtml('#btn-log-toggle', 'bat.log');
+  setHotkeyHtml('#btn-cam-preset', 'bat.cam');
+  setHotkeyHtml('#btn-threat-all', 'bat.threat');
   const setTip = (sel, key) => {
     const el = document.querySelector(sel);
     if (!el) return;
@@ -2815,7 +3842,7 @@ export function applyStaticI18n() {
   setBattleTip('#btn-log-toggle', 'bat.tip.log');
   setBattleTip('#btn-cam-preset', 'bat.tip.cam');
   setBattleTip('#btn-threat-all', 'bat.tip.threat');
-  setText('#btn-worldmap', 'map.worldmap');
+  setHotkeyHtml('#btn-worldmap', 'map.worldmap', { bareKey: true });
   document.querySelectorAll('[data-i18n]').forEach(el => {
     el.textContent = t(el.dataset.i18n);
   });

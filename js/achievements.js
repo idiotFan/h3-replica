@@ -6,6 +6,7 @@ const PROFILE_KEY = 'homm3d_profile_v1';
 const DEFAULT_PROFILE = () => ({
   unlocked: {},          // id -> timestamp
   clearedScenarios: {},  // scenarioId -> bestDay
+  clearedClasses: {},    // classId -> bestDay
   stats: {
     wins: 0,
     totalKills: 0,
@@ -27,6 +28,7 @@ function loadProfile() {
     return {
       unlocked: parsed.unlocked || {},
       clearedScenarios: parsed.clearedScenarios || {},
+      clearedClasses: parsed.clearedClasses || {},
       stats: { ...DEFAULT_PROFILE().stats, ...(parsed.stats || {}) },
     };
   } catch (e) {
@@ -70,13 +72,18 @@ export function addCareerStat(key, delta = 1) {
   if (key === 'castlesConquered' && profile.stats.castlesConquered >= 1) unlockAchievement('castle_destroy');
 }
 
-export function recordVictory({ day, diff, scenario }) {
+export function recordVictory({ day, diff, scenario, heroClass }) {
   profile.stats.wins = (profile.stats.wins || 0) + 1;
   if (!profile.stats.bestDay || day < profile.stats.bestDay) profile.stats.bestDay = day;
   if (scenario) {
     profile.clearedScenarios = profile.clearedScenarios || {};
     const prev = profile.clearedScenarios[scenario];
     if (!prev || day < prev) profile.clearedScenarios[scenario] = day;
+  }
+  if (heroClass) {
+    profile.clearedClasses = profile.clearedClasses || {};
+    const prevCls = profile.clearedClasses[heroClass];
+    if (!prevCls || day < prevCls) profile.clearedClasses[heroClass] = day;
   }
   saveProfile();
   unlockAchievement('dragon_slayer');

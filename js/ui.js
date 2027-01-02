@@ -1,7 +1,7 @@
 // ================= Steam 级 DOM UI 管理 =================
 import * as THREE from 'three';
 import { UNITS, RECRUITABLE, RECRUITABLE2, UPGRADE_BASE, BARRACKS_COST, SPELLS, SKILLS, MINES } from './config.js';
-import { DIFF } from './difficulty.js';
+import { DIFF, DIFFICULTIES, getDifficultyKey } from './difficulty.js';
 import { projectToScreen } from './utils.js';
 import { icon } from './icons.js';
 import { heroPortrait, unitBadge } from './portraits.js';
@@ -13,7 +13,7 @@ import {
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx, playUiSfx, stopCastleMusic } from './audio_ex.js';
 import {
-  getLang, setLang, applyStaticI18n, t as i18nT,
+  getLang, setLang, applyStaticI18n, formatHotkeyLabelHtml, t as i18nT, tForLang,
   unitName, spellName, spellDesc, advSpellName, advSpellDesc,
   buildingName, buildingDesc, landmarkName, landmarkDesc,
   artifactName, artifactDesc, artifactSetName, artifactSetDesc,
@@ -38,6 +38,92 @@ const fmtMove = (v) => {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 };
 const escHtmlUi = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const PHASE19_CSS_CLS = new Set(['engage', 'chase', 'defend', 'raid', 'standby', 'hold', 'patrol']);
+const PHASE19_MINE_ZH_FB = { gold: '金矿', sawmill: '伐木场', ore: '矿石坑' };
+const PHASE19_MINE_EN_FB = { '金矿': 'Gold Mine', '黄金矿': 'Gold Mine', '伐木场': 'Sawmill', '锯木厂': 'Sawmill', '矿石坑': 'Ore Pit', '矿石场': 'Ore Pit', '矿坑': 'Ore Pit', '铁矿': 'Ore Pit', '矿场': 'Mine' };
+const resolveEnemyCssCls = (fc) => {
+  const raw = fc?.cssCls || (fc?.state === 'raid_mine' ? 'raid' : fc?.state);
+  return PHASE19_CSS_CLS.has(raw) ? raw : 'patrol';
+};
+const resolveForecastMineLabel = (fc) => {
+  const mk = fc?.mineKind || '';
+  const raw = String(fc?.mineName || '').trim();
+  if (getLang() === 'en') {
+    const m = mineName(mk, raw || 'Mine');
+    if (!/[\u4e00-\u9fff]/.test(m)) return m;
+    return PHASE19_MINE_EN_FB[m] || 'Mine';
+  }
+  if (raw && /[\u4e00-\u9fff]/.test(raw)) return raw;
+  return PHASE19_MINE_ZH_FB[mk] || raw || '矿场';
+};
+const formatEnemyForecastText = (fc) => {
+  const st = fc?.state;
+  const n = String(Math.max(1, Number(fc?.etaTurns) || 1));
+  if (st === 'engage') return i18nT('enemy.intent.engage', '⚔ 下回合可接战');
+  if (st === 'hold') return i18nT('enemy.intent.hold', '🛡 暂缓进攻');
+  if (st === 'chase') return i18nT('enemy.intent.chase', '⚔ 追击中 · 约 {n} 回合接战').replace('{n}', n);
+  if (st === 'defend') return i18nT('enemy.intent.defend', '🛡 回防要塞 · 约 {n} 回合').replace('{n}', n);
+  if (st === 'raid_mine') {
+    const mLbl = resolveForecastMineLabel(fc);
+    return Number(fc?.etaTurns) === 1
+      ? i18nT('enemy.intent.raid1', '⛏ 下回合劫掠【{mine}】').replace('{mine}', mLbl)
+      : i18nT('enemy.intent.raidN', '⛏ 劫掠【{mine}】· 约 {n} 回合').replace('{mine}', mLbl).replace('{n}', n);
+  }
+  if (st === 'standby') return i18nT('enemy.intent.standby', '⏳ 新援待命（下回合解除）');
+  return i18nT('enemy.intent.patrol', '🧭 巡逻游荡');
+};
+const formatEnemyShortLabel = (fc) => {
+  const st = fc?.state;
+  const n = String(Math.max(1, Number(fc?.etaTurns) || 1));
+  if (st === 'engage') return i18nT('enemy.short.engage', '下回合接战');
+  if (st === 'chase') return i18nT('enemy.short.chase', '追击 {n} 回合').replace('{n}', n);
+  if (st === 'defend') return i18nT('enemy.short.defend', '回防 {n} 回合').replace('{n}', n);
+  if (st === 'raid_mine') {
+    const mLbl = resolveForecastMineLabel(fc);
+    return Number(fc?.etaTurns) === 1
+      ? i18nT('enemy.short.raid1', '下回合劫{mine}').replace('{mine}', mLbl)
+      : i18nT('enemy.short.raidN', '劫{mine} {n}回合').replace('{mine}', mLbl).replace('{n}', n);
+  }
+  if (st === 'standby') return i18nT('enemy.short.standby', '新援待命');
+  if (st === 'hold') return i18nT('enemy.short.hold', '暂缓进攻');
+  return i18nT('enemy.short.patrol', '巡逻');
+};
+const formatEnemyQtLabel = (fc, dispName) => {
+  const st = fc?.state;
+  const n = String(Math.max(1, Number(fc?.etaTurns) || 1));
+  if (st === 'engage') return i18nT('qt.enemy.engage', '敌将：{name} · 下回合接战').replace('{name}', dispName);
+  if (st === 'raid_mine') {
+    const mLbl = resolveForecastMineLabel(fc);
+    return Number(fc?.etaTurns) === 1
+      ? i18nT('qt.enemy.raid1', '护矿：{name} · 下回合劫{mine}').replace('{name}', dispName).replace('{mine}', mLbl)
+      : i18nT('qt.enemy.raidN', '护矿：{name} · {n}回合劫{mine}').replace('{name}', dispName).replace('{n}', n).replace('{mine}', mLbl);
+  }
+  if (st === 'defend') return i18nT('qt.enemy.defend', '敌将：{name} · {n}回合回防').replace('{name}', dispName).replace('{n}', n);
+  if (st === 'chase') return i18nT('qt.enemy.chase', '敌将：{name} · {n}回合追击').replace('{name}', dispName).replace('{n}', n);
+  if (st === 'standby') return i18nT('qt.enemy.standby', '敌将：{name} · 新援待命').replace('{name}', dispName);
+  if (st === 'hold') return i18nT('qt.enemy.hold', '敌将：{name} · 暂缓进攻').replace('{name}', dispName);
+  return i18nT('qt.enemy.patrol', '敌将：{name} · 巡逻中').replace('{name}', dispName);
+};
+export function isReducedMotion() {
+  try {
+    return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  } catch (e) {
+    return false;
+  }
+}
+const restoreEndTurnBtn = (endBtn, clearEmphasis = false) => {
+  if (!endBtn) return;
+  const hadIncome = !!endBtn.classList?.contains('has-endturn-income') || endBtn.dataset?.incomeGold !== undefined;
+  if (clearEmphasis) {
+    endBtn.classList?.remove('btn-primary', 'btn-endturn-ready', 'pulse-ready', 'has-endturn-income');
+  } else {
+    endBtn.classList?.remove('has-endturn-income');
+  }
+  if (endBtn.dataset) delete endBtn.dataset.incomeGold;
+  if (hadIncome) {
+    endBtn.innerHTML = formatHotkeyLabelHtml(i18nT('top.endturn', '结束回合 (空格)'), { cls: 'et-hk hk-hint' });
+  }
+};
 const RES_NAME = { gold: '金币', wood: '木材', ore: '矿石' };
 const RARITY_LABEL = { common: '精良', rare: '稀有', epic: '史诗', legendary: '传说' };
 const SCHOOL_NAME = { fire: '火系', water: '水系', air: '气系', earth: '土系' };
@@ -46,12 +132,1871 @@ const calcArmyPower = (arr = []) => arr.reduce((s, a) => {
   return s + (u ? Math.round(a.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
 }, 0);
 
+// ---------- Phase 17 军队战力大一统、专长识别、阵型整编、残兵处置与会师集结（纯函数导出） ----------
+const SMART_TIER_RANK = {
+  angel: 65, dragon: 62,
+  champion2: 55, champion: 50,
+  swordsman2: 45, swordsman: 40, ghost: 38,
+  griffin2: 35, griffin: 30, orc: 28,
+  archer2: 25, archer: 20, wolf: 18,
+  pikeman2: 15, pikeman: 10, skeleton: 12,
+};
+
+const addStackToGarrison = (state, stack) => {
+  if (!state || !stack || !stack.type || !UNITS[stack.type]) return;
+  const cnt = Math.floor(Number(stack.count) || 0);
+  if (cnt <= 0) return;
+  state.garrison = Array.isArray(state.garrison) ? state.garrison : [];
+  const ex = state.garrison.find(g => g && g.type === stack.type);
+  if (ex) ex.count = (Number(ex.count) || 0) + cnt;
+  else state.garrison.push({ type: stack.type, count: cnt });
+};
+
+/** 与 main.js:armyPower 100% 同源的单栈原始战力（未取整） */
+export function evalStackPowerRaw(s) {
+  if (!s || !s.type) return 0;
+  const u = UNITS[s.type];
+  const cnt = Number(s.count) || 0;
+  if (!u || cnt <= 0) return 0;
+  const per = u.hp * 0.65 + (u.dmg[0] + u.dmg[1]) * 1.9 + u.atk * 2.2 + u.def * 1.6;
+  return cnt * per * (u.shots ? 1.25 : 1) * (u.fly ? 1.15 : 1);
+}
+
+export function evalStackPower(s) {
+  return Math.round(evalStackPowerRaw(s));
+}
+
+export function evalArmyPower(stacks = []) {
+  if (!Array.isArray(stacks) || !stacks.length) return 0;
+  let sum = 0;
+  for (const s of stacks) sum += evalStackPowerRaw(s);
+  return Math.round(sum);
+}
+
+/** 仅读取 HERO_CLASSES[classId].unitBonus.types 与 TAVERN_HEROES / hero.passive 的真实战斗专长集合 */
+export function getHeroCombatSpecialtySet(hero) {
+  const out = new Set();
+  if (!hero || typeof hero !== 'object') return out;
+  const clsTypes = hero.classId ? HERO_CLASSES[hero.classId]?.unitBonus?.types : null;
+  if (Array.isArray(clsTypes)) {
+    for (const tp of clsTypes) if (tp && UNITS[tp]) out.add(tp);
+  }
+  const th = hero.id ? TAVERN_HEROES.find(x => x.id === hero.id) : null;
+  const passive = hero.passive || th?.passive || null;
+  if (passive) {
+    if ((Number(passive.griffinDmg) || 0) > 0) {
+      if (UNITS.griffin) out.add('griffin');
+      if (UNITS.griffin2) out.add('griffin2');
+    }
+    if ((Number(passive.rangedBonus) || 0) > 0) {
+      for (const [k, u] of Object.entries(UNITS)) {
+        if (u?.shots > 0) out.add(k);
+      }
+    }
+  }
+  return out;
+}
+
+/** 阵型感知一键整编：合并同名栈 + 按远程/突击战力比自动择阵 + 槽位安全排序 */
+export function planSmartArmyOrder(army, hero = null, opts = {}) {
+  const prevFormation = (hero?.formation && FORMATIONS[hero.formation]) ? hero.formation : 'balanced';
+  if (!Array.isArray(army) || !army.length) {
+    return { army: [], formation: prevFormation, prevFormation, changedFormation: false, mergedCount: 0, rangedRatio: 0, assaultRatio: 0, power: 0 };
+  }
+  const merged = new Map();
+  let validInCount = 0;
+  for (const a of army) {
+    if (!a || !a.type || !UNITS[a.type]) continue;
+    const cnt = Math.floor(Number(a.count) || 0);
+    if (cnt <= 0) continue;
+    validInCount++;
+    merged.set(a.type, (merged.get(a.type) || 0) + cnt);
+  }
+  const list = [...merged.entries()].map(([type, count]) => ({ type, count }));
+  const mergedCount = Math.max(0, validInCount - list.length);
+  if (!list.length) {
+    return { army: [], formation: prevFormation, prevFormation, changedFormation: false, mergedCount: 0, rangedRatio: 0, assaultRatio: 0, power: 0 };
+  }
+  const isRanged = (tp) => (UNITS[tp]?.shots || 0) > 0;
+  const isAssault = (tp) => tp === 'champion' || tp === 'champion2' || !!UNITS[tp]?.fly;
+  let totalRaw = 0, rangedRaw = 0, assaultRaw = 0;
+  for (const s of list) {
+    const r = evalStackPowerRaw(s);
+    totalRaw += r;
+    if (isRanged(s.type)) rangedRaw += r;
+    if (isAssault(s.type)) assaultRaw += r;
+  }
+  const rangedRatio = totalRaw > 0 ? rangedRaw / totalRaw : 0;
+  const assaultRatio = totalRaw > 0 ? assaultRaw / totalRaw : 0;
+  let formation = prevFormation;
+  if (!opts?.keepFormation) {
+    if (rangedRatio >= 0.35) formation = 'box';
+    else if (rangedRatio < 0.20 && assaultRatio >= 0.45) formation = 'vanguard';
+    else formation = 'balanced';
+  }
+  const tierDiff = (a, b) => (SMART_TIER_RANK[b.type] || 0) - (SMART_TIER_RANK[a.type] || 0);
+  const pwrDiff = (a, b) => evalStackPowerRaw(b) - evalStackPowerRaw(a);
+  const specSet = getHeroCombatSpecialtySet(hero);
+  const ordered = [...list].sort((a, b) => {
+    const ra = isRanged(a.type), rb = isRanged(b.type);
+    const aa = isAssault(a.type), ab = isAssault(b.type);
+    if (formation === 'box') {
+      const grp = (r, as) => (r ? 0 : (as ? 2 : 1));
+      const gd = grp(ra, aa) - grp(rb, ab);
+      if (gd !== 0) return gd;
+      if (!ra && !aa) {
+        const hpA = a.count * (UNITS[a.type]?.hp || 0);
+        const hpB = b.count * (UNITS[b.type]?.hp || 0);
+        if (hpB !== hpA) return hpB - hpA;
+      }
+      return pwrDiff(a, b) || tierDiff(a, b);
+    }
+    if (formation === 'vanguard') {
+      const grp = (r, as) => (r ? 2 : (as ? 0 : 1));
+      const gd = grp(ra, aa) - grp(rb, ab);
+      if (gd !== 0) return gd;
+      return pwrDiff(a, b) || tierDiff(a, b);
+    }
+    const sa = specSet.has(a.type) ? 1 : 0;
+    const sb = specSet.has(b.type) ? 1 : 0;
+    const scA = evalStackPowerRaw(a) * (sa ? 1.25 : 1);
+    const scB = evalStackPowerRaw(b) * (sb ? 1.25 : 1);
+    return (scB - scA) || (sb - sa) || pwrDiff(a, b) || tierDiff(a, b);
+  });
+  return {
+    army: ordered,
+    formation,
+    prevFormation,
+    changedFormation: formation !== prevFormation,
+    mergedCount,
+    rangedRatio,
+    assaultRatio,
+    power: evalArmyPower(ordered),
+  };
+}
+
+/** 识别拖累槽位的残兵栈（最弱优先排序；永不标记 angel 与最高战力主栈） */
+export function findRemnantStacks(army = [], opts = {}) {
+  if (!Array.isArray(army) || army.length < 2) return [];
+  const raws = army.map(a => evalStackPowerRaw(a));
+  const rawSum = raws.reduce((s, r) => s + r, 0);
+  if (rawSum <= 0) return [];
+  let maxIdx = 0;
+  for (let i = 1; i < raws.length; i++) {
+    if (raws[i] > raws[maxIdx]) maxIdx = i;
+  }
+  const ownedTypes = new Set(army.map(a => a?.type).filter(Boolean));
+  const barracksUpgraded = !!opts?.barracksUpgraded;
+  const out = [];
+  for (let idx = 0; idx < army.length; idx++) {
+    const a = army[idx];
+    if (!a || !a.type || !UNITS[a.type] || a.type === 'angel' || idx === maxIdx) continue;
+    const raw = raws[idx];
+    const power = Math.round(raw);
+    const ratio = raw / Math.max(1, rawSum);
+    const pct = Math.round(ratio * 100);
+    const count = Number(a.count) || 0;
+    let reason = '';
+    if (barracksUpgraded && BASE_TO_UPGRADE[a.type] && ownedTypes.has(BASE_TO_UPGRADE[a.type])) {
+      reason = 'obsolete';
+    } else if (ratio < 0.06 && (count <= 5 || power < 90)) {
+      reason = 'tiny';
+    } else if (army.length >= 6 && (a.type === 'wolf' || a.type === 'skeleton' || a.type === 'orc') && ratio < 0.10) {
+      reason = 'fodder';
+    }
+    if (reason) out.push({ idx, type: a.type, count, power, pct, reason });
+  }
+  out.sort((a, b) => a.power - b.power || a.count - b.count || a.idx - b.idx);
+  return out;
+}
+
+/** 满编 7/7 招募时判定是否存在可自动腾退的弱栈 */
+export function findEvictableWeakStack(army = [], newStack = null) {
+  if (!Array.isArray(army) || army.length < 7 || !newStack || !newStack.type || !UNITS[newStack.type]) return null;
+  if ((Number(newStack.count) || 0) <= 0) return null;
+  if (army.some(a => a?.type === newStack.type)) return null;
+  const raws = army.map(a => evalStackPowerRaw(a));
+  const rawSum = raws.reduce((s, r) => s + r, 0);
+  if (rawSum <= 0) return null;
+  let weakIdx = -1;
+  for (let i = 0; i < army.length; i++) {
+    const a = army[i];
+    if (!a || !a.type || a.type === 'angel') continue;
+    if (weakIdx < 0 || raws[i] < raws[weakIdx] || (raws[i] === raws[weakIdx] && (Number(a.count) || 0) < (Number(army[weakIdx].count) || 0))) {
+      weakIdx = i;
+    }
+  }
+  if (weakIdx < 0) return null;
+  const weakRaw = raws[weakIdx];
+  const newRaw = evalStackPowerRaw(newStack);
+  if (!(newRaw > weakRaw && weakRaw / Math.max(1, rawSum) < 0.12)) return null;
+  return {
+    idx: weakIdx,
+    stack: army[weakIdx],
+    power: Math.round(weakRaw),
+    pct: Math.round((weakRaw / Math.max(1, rawSum)) * 100),
+  };
+}
+
+/** 会师一键主力集结：跨双英雄合并去重，副将保留最弱护卫栈，主将获前 7 强栈并按智能阵型整编 */
+export function planHeroRally(mainHero, subHero) {
+  const beforePower = evalArmyPower(mainHero?.army || []);
+  const prevForm = (mainHero?.formation && FORMATIONS[mainHero.formation]) ? mainHero.formation : 'balanced';
+  const merged = new Map();
+  for (const src of [mainHero?.army || [], subHero?.army || []]) {
+    for (const a of src) {
+      if (!a || !a.type || !UNITS[a.type]) continue;
+      const cnt = Math.floor(Number(a.count) || 0);
+      if (cnt <= 0) continue;
+      merged.set(a.type, (merged.get(a.type) || 0) + cnt);
+    }
+  }
+  const pool = [...merged.entries()].map(([type, count]) => ({ type, count }));
+  if (!pool.length) {
+    return { ok: false, reason: 'empty', mainArmy: [], subArmy: [], mainFormation: prevForm, beforePower, afterPower: beforePower };
+  }
+  if (pool.length === 1) {
+    const only = pool[0];
+    if (only.count < 2) {
+      return { ok: false, reason: 'single_unit', mainArmy: [], subArmy: [], mainFormation: prevForm, beforePower, afterPower: beforePower };
+    }
+    const mainOrd = planSmartArmyOrder([{ type: only.type, count: only.count - 1 }], mainHero);
+    return {
+      ok: true,
+      mainArmy: mainOrd.army,
+      subArmy: [{ type: only.type, count: 1 }],
+      mainFormation: mainOrd.formation,
+      beforePower,
+      afterPower: evalArmyPower(mainOrd.army),
+    };
+  }
+  pool.sort((a, b) => evalStackPowerRaw(b) - evalStackPowerRaw(a) || ((SMART_TIER_RANK[b.type] || 0) - (SMART_TIER_RANK[a.type] || 0)));
+  const escort = pool[pool.length - 1];
+  const takeN = Math.min(7, pool.length - 1);
+  const mainRaw = pool.slice(0, takeN);
+  const subArmy = [...pool.slice(takeN, pool.length - 1), escort];
+  const mainOrd = planSmartArmyOrder(mainRaw, mainHero);
+  return {
+    ok: true,
+    mainArmy: mainOrd.army,
+    subArmy,
+    mainFormation: mainOrd.formation,
+    beforePower,
+    afterPower: evalArmyPower(mainOrd.army),
+  };
+}
+
+/** 显式选择调兵候选索引（优先最弱残兵，其次最弱非天使栈） */
+export function pickTransferCandidateIndex(srcArmy = [], targetArmy = [], opts = {}) {
+  if (!Array.isArray(srcArmy) || srcArmy.length <= 1) return -1;
+  const tgtArr = Array.isArray(targetArmy) ? targetArmy : [];
+  const eligible = [];
+  for (let i = 0; i < srcArmy.length; i++) {
+    const a = srcArmy[i];
+    if (!a || !a.type || !UNITS[a.type] || (Number(a.count) || 0) <= 0) continue;
+    if (tgtArr.some(x => x?.type === a.type) || tgtArr.length < 7) eligible.push(i);
+  }
+  if (!eligible.length) return -1;
+  const eligSet = new Set(eligible);
+  const remnants = findRemnantStacks(srcArmy, opts);
+  for (const r of remnants) {
+    if (eligSet.has(r.idx)) return r.idx;
+  }
+  const byWeak = (a, b) => evalStackPowerRaw(srcArmy[a]) - evalStackPowerRaw(srcArmy[b])
+    || ((Number(srcArmy[a].count) || 0) - (Number(srcArmy[b].count) || 0))
+    || (a - b);
+  const nonAngel = eligible.filter(i => srcArmy[i].type !== 'angel');
+  if (nonAngel.length) return nonAngel.sort(byWeak)[0];
+  return eligible.sort(byWeak)[0];
+}
+
+// ---------- Phase 4 城镇决策简练：纯函数导出（无副作用，可供 main.js 与单测复用） ----------
+const BASE_TO_UPGRADE = Object.fromEntries(Object.entries(UPGRADE_BASE).map(([up, base]) => [base, up]));
+const CLASS_SPECIALTY_MAP = {
+  paladin:  { base: ['pikeman', 'swordsman'], up: ['pikeman2', 'swordsman2'] },
+  ranger:   { base: ['archer'],               up: ['archer2'] },
+  warlord:  { base: ['griffin', 'champion'],  up: ['griffin2', 'champion2'] },
+  archmage: { base: ['archer', 'pikeman'],    up: ['archer2', 'pikeman2'] },
+};
+const CLASS_BUILD_PRIORITY = {
+  archmage: ['grail_shrine', 'city_hall', 'mage_guild_2', 'tavern', 'citadel', 'mage_guild_3', 'marketplace', 'blacksmith', 'stables_town', 'castle_keep', 'capitol'],
+  ranger:   ['grail_shrine', 'barracks', 'citadel', 'city_hall', 'tavern', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'],
+  warlord:  ['grail_shrine', 'barracks', 'citadel', 'city_hall', 'tavern', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'],
+  paladin:  ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'],
+};
+
+const isQueueItemBuilt = (state, id) => (
+  id === 'barracks' ? !!state?.barracksUpgraded : !!state?.buildings?.[id]
+);
+
+export function effectiveUnitCostFor(state, type) {
+  const bld = state?.buildings || {};
+  const base = UNITS[type]?.cost || {};
+  const out = { ...base };
+  if (bld.stables_town && (type === 'champion' || type === 'champion2') && out.gold) {
+    out.gold = Math.round(out.gold * 0.9);
+  }
+  if (state?.weekEvent?.id === 'griffin' && (type === 'griffin' || type === 'griffin2') && out.gold) {
+    out.gold = Math.round(out.gold * 0.8);
+  }
+  const capDisc = Math.min(0.10, (state?.capturedCastles || 0) * 0.05);
+  if (capDisc > 0 && out.gold) {
+    out.gold = Math.max(10, Math.round(out.gold * (1 - capDisc)));
+  }
+  return out;
+}
+
+export function getHeroSpecialtyInfo(state) {
+  const hero = state?.hero || state?.heroes?.[state?.activeHeroIdx || 0] || {};
+  const rawClass = hero.classId || state?.heroClass || 'paladin';
+  const classId = Object.prototype.hasOwnProperty.call(CLASS_SPECIALTY_MAP, rawClass) ? rawClass : 'paladin';
+  const upgraded = !!state?.barracksUpgraded;
+  const specDef = CLASS_SPECIALTY_MAP[classId];
+  const recommendedTypes = [...(upgraded ? specDef.up : specDef.base)];
+  const allSpecialtyTypes = [...specDef.base, ...specDef.up];
+  const allSet = new Set(allSpecialtyTypes);
+  const bonusFor = (type, en = getLang() === 'en') => {
+    if (!allSet.has(type)) return '';
+    if (classId === 'archmage') return en ? '0 Wood/Ore' : '0木0矿护法';
+    if (classId === 'paladin') return en ? 'ATK/DEF +1' : '攻防 +1';
+    if (classId === 'ranger') {
+      const extraPct = Math.round((Number(hero.passive?.rangedBonus) || 0) * 100);
+      if (extraPct > 0) return en ? `Ranged +20%·+${extraPct}%` : `远伤 +20%·副将+${extraPct}%`;
+      return en ? 'Ranged +20%' : '远伤 +20%';
+    }
+    if (classId === 'warlord') {
+      const isGriffin = type === 'griffin' || type === 'griffin2';
+      const extraPct = isGriffin ? Math.round((Number(hero.passive?.griffinDmg) || 0) * 100) : 0;
+      if (extraPct > 0) return en ? `DMG +15%·Griffin+${extraPct}%` : `伤害 +15%·狮鹫+${extraPct}%`;
+      return en ? 'DMG +15%' : '伤害 +15%';
+    }
+    return '';
+  };
+  return {
+    classId,
+    heroId: hero.id || 'main',
+    recommendedTypes,
+    allSpecialtyTypes,
+    isArchmage: classId === 'archmage',
+    bonusFor,
+  };
+}
+
+export function getClassBuildPriority(state) {
+  const hero = state?.hero || state?.heroes?.[state?.activeHeroIdx || 0] || {};
+  const classId = hero.classId || state?.heroClass || 'paladin';
+  const list = CLASS_BUILD_PRIORITY[classId] || CLASS_BUILD_PRIORITY.paladin;
+  return [...list];
+}
+
+export function getQueueItemMeta(id) {
+  if (id === 'barracks') {
+    return { id: 'barracks', isBarracks: true, name: '升级兵营', icon: 'sword', cost: { ...BARRACKS_COST }, req: [] };
+  }
+  if (typeof id === 'string' && id !== 'grail_shrine' && Object.prototype.hasOwnProperty.call(TOWN_BUILDINGS, id)) {
+    return { ...TOWN_BUILDINGS[id], isBarracks: false };
+  }
+  return null;
+}
+
+export function normalizeBuildQueue(state) {
+  const raw = Array.isArray(state?.buildQueue) ? state.buildQueue : [];
+  const kept = [];
+  const keptSet = new Set();
+  for (const id of raw) {
+    if (kept.length >= 3) break;
+    const meta = getQueueItemMeta(id);
+    if (!meta || isQueueItemBuilt(state, id) || keptSet.has(id)) continue;
+    const reqsOk = (meta.req || []).every(r => {
+      if (r === '__grail__') return !!state?.grailFound;
+      return isQueueItemBuilt(state, r) || keptSet.has(r);
+    });
+    if (!reqsOk) continue;
+    kept.push(id);
+    keptSet.add(id);
+  }
+  return kept;
+}
+
+export function resolveBuildQueueAddition(state, targetId) {
+  const cur = normalizeBuildQueue(state);
+  const meta = getQueueItemMeta(targetId);
+  if (!meta) return { ok: false, reason: 'invalid', queue: cur, added: [], needSlots: 0, freeSlots: 3 - cur.length };
+  if (isQueueItemBuilt(state, targetId)) return { ok: false, reason: 'built', queue: cur, added: [], needSlots: 0, freeSlots: 3 - cur.length };
+  if (cur.includes(targetId)) return { ok: false, reason: 'duplicate', queue: cur, added: [], needSlots: 0, freeSlots: 3 - cur.length };
+  const visited = new Set();
+  const chain = [];
+  const visit = (id) => {
+    if (visited.has(id)) return true;
+    const m = getQueueItemMeta(id);
+    if (!m) return false;
+    if (isQueueItemBuilt(state, id)) return true;
+    visited.add(id);
+    for (const r of (m.req || [])) {
+      if (r === '__grail__') {
+        if (!state?.grailFound) return false;
+        continue;
+      }
+      if (!visit(r)) return false;
+    }
+    chain.push(id);
+    return true;
+  };
+  if (!visit(targetId)) {
+    return { ok: false, reason: 'invalid', queue: cur, added: [], needSlots: 0, freeSlots: 3 - cur.length };
+  }
+  const curSet = new Set(cur);
+  const added = chain.filter(id => !curSet.has(id));
+  if (cur.length + added.length > 3) {
+    return { ok: false, reason: 'full', queue: cur, added: [], needSlots: added.length, freeSlots: 3 - cur.length };
+  }
+  return {
+    ok: true,
+    reason: '',
+    queue: [...cur, ...added],
+    added,
+    needSlots: added.length,
+    freeSlots: 3 - cur.length - added.length,
+  };
+}
+
+export function removeFromBuildQueue(state, targetId) {
+  const cur = normalizeBuildQueue(state);
+  if (!cur.includes(targetId)) return { queue: cur, removed: [] };
+  const kept = [];
+  const keptSet = new Set();
+  const removed = [];
+  for (const id of cur) {
+    if (id === targetId) {
+      removed.push(id);
+      continue;
+    }
+    const meta = getQueueItemMeta(id);
+    const reqsOk = !!meta && (meta.req || []).every(r => {
+      if (r === '__grail__') return !!state?.grailFound;
+      return isQueueItemBuilt(state, r) || keptSet.has(r);
+    });
+    if (!reqsOk) {
+      removed.push(id);
+      continue;
+    }
+    kept.push(id);
+    keptSet.add(id);
+  }
+  return { queue: kept, removed };
+}
+
+export function getBuildQueueHeadInfo(state, dailyIncome) {
+  const queue = normalizeBuildQueue(state);
+  if (!queue.length) return null;
+  const headId = queue[0];
+  const meta = getQueueItemMeta(headId);
+  if (!meta) return null;
+  const res = state?.res || {};
+  const cost = meta.cost || {};
+  const reqOk = (meta.req || []).every(r => r === '__grail__' ? !!state?.grailFound : !!state?.buildings?.[r]);
+  const shortfall = {
+    gold: Math.max(0, Math.ceil((Number(cost.gold) || 0) - Math.max(0, Math.floor(Number(res.gold) || 0)))),
+    wood: Math.max(0, Math.ceil((Number(cost.wood) || 0) - Math.max(0, Math.floor(Number(res.wood) || 0)))),
+    ore:  Math.max(0, Math.ceil((Number(cost.ore) || 0) - Math.max(0, Math.floor(Number(res.ore) || 0)))),
+  };
+  const canBuildNow = reqOk && shortfall.gold === 0 && shortfall.wood === 0 && shortfall.ore === 0;
+  const inc = dailyIncome || {};
+  const blockedByMat = (shortfall.wood > 0 && !(Number(inc.wood) > 0)) || (shortfall.ore > 0 && !(Number(inc.ore) > 0));
+  let etaDays = 0;
+  if (!canBuildNow) {
+    for (const k of ['gold', 'wood', 'ore']) {
+      if (shortfall[k] > 0) {
+        const rate = Number(inc[k]) || 0;
+        if (rate <= 0) {
+          etaDays = null;
+          break;
+        }
+        etaDays = Math.max(etaDays, Math.ceil(shortfall[k] / rate));
+      }
+    }
+  }
+  return { id: headId, meta, reqOk, shortfall, canBuildNow, blockedByMat, etaDays };
+}
+
+export function planSmartReinforce(state) {
+  const res = {
+    gold: Math.max(0, Math.floor(Number(state?.res?.gold) || 0)),
+    wood: Math.max(0, Math.floor(Number(state?.res?.wood) || 0)),
+    ore:  Math.max(0, Math.floor(Number(state?.res?.ore) || 0)),
+  };
+  const queue = normalizeBuildQueue(state);
+  let avail;
+  let reserved;
+  let reserveMode;
+  let reserveHeadId;
+  if (queue.length > 0) {
+    const headCost = getQueueItemMeta(queue[0])?.cost || {};
+    reserved = {
+      gold: Math.max(0, Number(headCost.gold) || 0),
+      wood: Math.max(0, Number(headCost.wood) || 0),
+      ore:  Math.max(0, Number(headCost.ore) || 0),
+    };
+    avail = {
+      gold: Math.max(0, res.gold - reserved.gold),
+      wood: Math.max(0, res.wood - reserved.wood),
+      ore:  Math.max(0, res.ore - reserved.ore),
+    };
+    reserveMode = 'queue';
+    reserveHeadId = queue[0];
+  } else {
+    avail = {
+      gold: Math.floor(res.gold * 0.5),
+      wood: Math.floor(res.wood * 0.5),
+      ore:  Math.floor(res.ore * 0.5),
+    };
+    reserved = {
+      gold: res.gold - avail.gold,
+      wood: res.wood - avail.wood,
+      ore:  res.ore - avail.ore,
+    };
+    reserveMode = 'half';
+    reserveHeadId = null;
+  }
+
+  const upgraded = !!state?.barracksUpgraded;
+  const allowedPool = upgraded
+    ? [...RECRUITABLE2, ...(state?.buildings?.grail_shrine ? ['angel'] : [])]
+    : [...RECRUITABLE];
+  const allowedSet = new Set(allowedPool);
+  const hero = state?.hero || state?.heroes?.[state?.activeHeroIdx || 0] || { army: [] };
+  const army = Array.isArray(hero.army) ? hero.army : [];
+  const ownedTypes = new Set(army.map(a => a.type));
+  const freeSlots = Math.max(0, 7 - army.length);
+  const spec = getHeroSpecialtyInfo(state);
+  const specSet = new Set(spec.recommendedTypes);
+
+  const candidates = [];
+  const candSet = new Set();
+  const pushCandidate = (tp) => {
+    if (!allowedSet.has(tp) || candSet.has(tp)) return;
+    if (!ownedTypes.has(tp) && freeSlots <= 0) return;
+    candSet.add(tp);
+    candidates.push(tp);
+  };
+  for (const tp of spec.recommendedTypes) pushCandidate(tp);
+  for (const a of army) {
+    let tp = a?.type;
+    if (!tp) continue;
+    if (upgraded && BASE_TO_UPGRADE[tp]) tp = BASE_TO_UPGRADE[tp];
+    pushCandidate(tp);
+  }
+
+  const costMap = {};
+  for (const tp of candidates) costMap[tp] = effectiveUnitCostFor(state, tp);
+  const maxAffWith = (budget, cost) => {
+    let m = Infinity;
+    for (const [k, v] of Object.entries(cost || {})) {
+      if (v > 0) m = Math.min(m, Math.floor((Number(budget[k]) || 0) / v));
+    }
+    return m === Infinity ? 0 : m;
+  };
+
+  const initialAvail = { ...avail };
+  const rem = { ...avail };
+  const simOwned = new Set(ownedTypes);
+  let simFreeSlots = freeSlots;
+  const alloc = new Map();
+
+  // Pass 1: 专长加权（专长权重 2，其余 1），单栈上限 25
+  const eligiblePass1 = candidates.filter(tp => maxAffWith(initialAvail, costMap[tp]) >= 1);
+  const totalWeight = eligiblePass1.reduce((s, tp) => s + (specSet.has(tp) ? 2 : 1), 0);
+  if (totalWeight > 0) {
+    for (const tp of eligiblePass1) {
+      if (!simOwned.has(tp) && simFreeSlots <= 0) continue;
+      const w = specSet.has(tp) ? 2 : 1;
+      const cost = costMap[tp];
+      const shareGold = Math.floor(initialAvail.gold * w / totalWeight);
+      const n = Math.min(25, maxAffWith({ gold: Math.min(rem.gold, shareGold), wood: rem.wood, ore: rem.ore }, cost));
+      if (n <= 0) continue;
+      rem.gold -= (cost.gold || 0) * n;
+      rem.wood -= (cost.wood || 0) * n;
+      rem.ore  -= (cost.ore || 0) * n;
+      alloc.set(tp, (alloc.get(tp) || 0) + n);
+      if (!simOwned.has(tp)) { simOwned.add(tp); simFreeSlots--; }
+    }
+  }
+
+  // Pass 2: 尾款扫荡（专长优先），单栈上限 25
+  for (const tp of candidates) {
+    if (!simOwned.has(tp) && simFreeSlots <= 0) continue;
+    const already = alloc.get(tp) || 0;
+    const room = 25 - already;
+    if (room <= 0) continue;
+    const cost = costMap[tp];
+    const n = Math.min(room, maxAffWith(rem, cost));
+    if (n <= 0) continue;
+    rem.gold -= (cost.gold || 0) * n;
+    rem.wood -= (cost.wood || 0) * n;
+    rem.ore  -= (cost.ore || 0) * n;
+    alloc.set(tp, already + n);
+    if (!simOwned.has(tp)) { simOwned.add(tp); simFreeSlots--; }
+  }
+
+  const items = [];
+  let totalCount = 0;
+  let totalPower = 0;
+  const spent = { gold: 0, wood: 0, ore: 0 };
+  for (const tp of candidates) {
+    const count = alloc.get(tp) || 0;
+    if (count <= 0) continue;
+    const c = costMap[tp];
+    const itemCost = {
+      gold: (c.gold || 0) * count,
+      wood: (c.wood || 0) * count,
+      ore:  (c.ore || 0) * count,
+    };
+    const power = calcArmyPower([{ type: tp, count }]);
+    items.push({ type: tp, count, power, cost: itemCost, isSpecialty: specSet.has(tp) });
+    totalCount += count;
+    totalPower += power;
+    spent.gold += itemCost.gold;
+    spent.wood += itemCost.wood;
+    spent.ore  += itemCost.ore;
+  }
+
+  const simAfter = army.map(a => ({ type: a.type, count: Math.max(0, Number(a.count) || 0) }));
+  for (const it of items) {
+    const ex = simAfter.find(a => a.type === it.type);
+    if (ex) ex.count += it.count;
+    else simAfter.push({ type: it.type, count: it.count });
+  }
+  const strategicPower = totalCount > 0 ? Math.max(0, evalArmyPower(simAfter) - evalArmyPower(army)) : 0;
+
+  let reason = '';
+  if (totalCount === 0) {
+    if (candidates.length === 0) reason = 'army_full';
+    else if (reserveMode === 'queue' && avail.gold === 0 && res.gold > 0) reason = 'reserved_for_queue';
+    else reason = 'insufficient_resources';
+  }
+  return {
+    items,
+    totalCount,
+    totalPower,
+    strategicPower,
+    cost: spent,
+    reserved,
+    reserveHeadId,
+    reserveMode,
+    canExecute: totalCount > 0,
+    reason,
+  };
+}
+
+// ---------- Phase 6 新手前10分钟：升级职业核心技能锚定与无偏洗牌（纯函数导出，供单测复用） ----------
+export const CLASS_CORE_SKILLS = {
+  paladin:  ['offense', 'logistics', 'estates'],
+  ranger:   ['logistics', 'luck', 'offense'],
+  warlord:  ['offense', 'armorer', 'logistics'],
+  archmage: ['wisdom', 'sorcery', 'logistics'],
+};
+
+export function fisherYatesShuffle(arr, rng = Math.random) {
+  const out = Array.isArray(arr) ? arr.slice() : [...(arr || [])];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export function pickLevelUpSkills(hero, rng = Math.random) {
+  const available = Object.entries(SKILLS)
+    .filter(([k, s]) => ((hero?.skills?.[k]) || 0) < s.max)
+    .map(([k]) => k);
+  if (!available.length) return { pickedKeys: [], recKey: null };
+  const lv = Math.max(1, Number(hero?.level) || 1);
+  if (lv <= 3) {
+    const corePool = (CLASS_CORE_SKILLS[hero?.classId] || CLASS_CORE_SKILLS.paladin)
+      .filter(k => available.includes(k));
+    if (corePool.length) {
+      const recKey = fisherYatesShuffle(corePool, rng)[0];
+      const rest = fisherYatesShuffle(available.filter(k => k !== recKey), rng);
+      return { pickedKeys: [recKey, ...rest].slice(0, 3), recKey };
+    }
+  }
+  return { pickedKeys: fisherYatesShuffle(available, rng).slice(0, 3), recKey: null };
+}
+
+// ---------- Phase 14 英雄成长技能选择：纯预览、推荐评分、智慧领悟与汇总文案 ----------
+const WISDOM_SPELL_EN = { frost: 'Frost Ring', blind: 'Blind' };
+const SKILL_LABEL_ZH = {
+  offense: '进攻术', armorer: '防御术', sorcery: '魔力', logistics: '后勤学',
+  wisdom: '智慧', estates: '理财术', luck: '幸运', leadership: '领导术',
+};
+const SKILL_LABEL_EN = {
+  offense: 'Offense', armorer: 'Armorer', sorcery: 'Sorcery', logistics: 'Logistics',
+  wisdom: 'Wisdom', estates: 'Estates', luck: 'Luck', leadership: 'Leadership',
+};
+
+export function getWisdomMasteryNewSpells(ctx = {}) {
+  const mageTier = Number(ctx?.mageTier) || (ctx?.buildings?.mage_guild_3 ? 3 : (ctx?.buildings?.mage_guild_2 ? 2 : 1));
+  if (mageTier >= 2) return [];
+  const unlocked = new Set(Array.isArray(ctx?.unlockedSpells) ? ctx.unlockedSpells : []);
+  return ['frost', 'blind'].filter(sp => !unlocked.has(sp));
+}
+
+export function getSkillGainPreview(hero, key, ctx = {}) {
+  const diffObj = typeof ctx?.diff === 'string' ? (DIFFICULTIES[ctx.diff] || DIFF) : (ctx?.diff || DIFF);
+  const lang = (ctx?.lang === 'en' || ctx?.lang === 'zh') ? ctx.lang : getLang();
+  const en = lang === 'en';
+  const toNum = (raw, fallback) => (
+    raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw))
+      ? Number(raw)
+      : fallback
+  );
+  if (key === '__atk' || key === '__def' || key === '__mp') {
+    const masteryText = tForLang(lang, 'lv.mythicTag', en ? 'Mythic Ascension · Permanent' : '神话进阶 · 永久突破');
+    let cur, next, coreText;
+    if (key === '__atk') {
+      cur = toNum(hero?.atk, 1);
+      next = cur + 1;
+      coreText = en ? `Hero ATK ${cur} → ${next}` : `英雄攻击 ${cur} → ${next}`;
+    } else if (key === '__def') {
+      cur = toNum(hero?.def, 1);
+      next = cur + 1;
+      coreText = en ? `Hero DEF ${cur} → ${next}` : `英雄防御 ${cur} → ${next}`;
+    } else {
+      cur = toNum(hero?.mpMax, 10);
+      next = cur + 4;
+      coreText = en ? `Max MP ${cur} → ${next} (+4 MP)` : `魔力上限 ${cur} → ${next}（回魔 +4）`;
+    }
+    return {
+      key,
+      curLv: cur,
+      nextLv: next,
+      maxLv: next,
+      willMax: true,
+      isMythic: true,
+      fromVal: cur,
+      toVal: next,
+      deltaVal: next - cur,
+      coreText,
+      masteryText,
+      newSpells: [],
+    };
+  }
+  if (!key || !Object.prototype.hasOwnProperty.call(SKILLS, key)) return null;
+  const sk = SKILLS[key];
+  const maxLv = sk.max || 3;
+  const curLv = Math.max(0, Math.min(maxLv, Number(hero?.skills?.[key]) || 0));
+  const nextLv = Math.min(maxLv, curLv + 1);
+  const willMax = curLv < maxLv && nextLv >= maxLv;
+  const fmtSignedPct = v => v === 0 ? '0%' : (v > 0 ? '+' : '\u2212') + Math.abs(v) + '%';
+  const fmtSignedNum = v => v === 0 ? '0' : (v > 0 ? '+' : '\u2212') + Math.abs(v);
+  let fromVal = 0;
+  let toVal = 0;
+  let coreText = '';
+  let masteryText = '';
+  let newSpells = [];
+  if (key === 'offense') {
+    fromVal = curLv * 10;
+    toVal = nextLv * 10;
+    coreText = en
+      ? `Melee DMG ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`
+      : `近战伤害 ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`;
+    if (willMax) masteryText = en ? 'Master: Melee DMG ×1.08 extra' : '宗师：近战伤害额外 ×1.08';
+  } else if (key === 'armorer') {
+    fromVal = -curLv * 7;
+    toVal = -nextLv * 7;
+    coreText = en
+      ? `Damage taken ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`
+      : `受到伤害 ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`;
+    if (willMax) masteryText = en ? 'Master: 2-rd Stone Shield at start' : '宗师：开战前 2 回合石肤护盾';
+  } else if (key === 'sorcery') {
+    fromVal = curLv * 15;
+    toVal = nextLv * 15;
+    coreText = en
+      ? `Spell DMG ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`
+      : `法术伤害 ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`;
+    if (willMax) masteryText = en ? 'Master: Battle spells \u22121 MP (min 1)' : '宗师：战斗法术耗魔 \u22121（最低 1）';
+  } else if (key === 'logistics') {
+    fromVal = curLv * 2;
+    toVal = nextLv * 2;
+    coreText = en
+      ? `Daily Move ${fmtSignedNum(fromVal)} → ${fmtSignedNum(toVal)}`
+      : `每日移动 ${fmtSignedNum(fromVal)} → ${fmtSignedNum(toVal)}`;
+    if (willMax) masteryText = tForLang(lang, 'lv.forestMastery', en ? 'Forest Cost 2 → 1.3' : '森林消耗 2 → 1.3');
+  } else if (key === 'wisdom') {
+    const curMp = toNum(hero?.mpMax, 10);
+    fromVal = curMp;
+    toVal = curMp + (nextLv > curLv ? 4 : 0);
+    coreText = en ? `Max MP ${fromVal} → ${toVal}` : `魔力上限 ${fromVal} → ${toVal}`;
+    if (willMax) {
+      newSpells = getWisdomMasteryNewSpells(ctx);
+      if (newSpells.length) {
+        const names = newSpells.map(sp => en ? (WISDOM_SPELL_EN[sp] || sp) : (SPELLS[sp]?.name || sp));
+        const joined = en ? names.join(' & ') : names.join('、');
+        masteryText = tForLang(lang, 'lv.learnSpells', en ? 'Learn {spells}' : '领悟{spells}').replace('{spells}', joined);
+      }
+    }
+  } else if (key === 'estates') {
+    fromVal = curLv * 250;
+    toVal = nextLv * 250;
+    coreText = en
+      ? `Gold/day ${fmtSignedNum(fromVal)} → ${fmtSignedNum(toVal)}`
+      : `每日金币 ${fmtSignedNum(fromVal)} → ${fmtSignedNum(toVal)}`;
+    if (willMax) masteryText = en ? 'Master: +1 Wood & +1 Ore/day' : '宗师：每日木材 +1、矿石 +1';
+  } else if (key === 'luck') {
+    const p = Math.round((Number(diffObj?.luckChance ?? 0.05)) * 100);
+    fromVal = curLv * p;
+    toVal = nextLv * p;
+    coreText = en
+      ? `Luck chance ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`
+      : `幸运概率 ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`;
+    if (willMax) masteryText = en ? 'Master: Lucky Strike heals 10% HP' : '宗师：幸运一击回复 10% 生命';
+  } else if (key === 'leadership') {
+    fromVal = curLv * 5;
+    toVal = nextLv * 5;
+    coreText = en
+      ? `Morale chance ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`
+      : `士气概率 ${fmtSignedPct(fromVal)} → ${fmtSignedPct(toVal)}`;
+    if (willMax) masteryText = en ? 'Master: All stacks +1 Speed' : '宗师：战斗全军速度 +1';
+  }
+  return {
+    key,
+    curLv,
+    nextLv,
+    maxLv,
+    willMax,
+    isMythic: false,
+    fromVal,
+    toVal,
+    deltaVal: toVal - fromVal,
+    coreText,
+    masteryText,
+    newSpells,
+  };
+}
+
+export function recommendLevelUpSkill(hero, pickedKeys, baseRecKey = null) {
+  if (!Array.isArray(pickedKeys) || !pickedKeys.length) {
+    return { recKey: null, reason: null, score: 0 };
+  }
+  const lv = Math.max(1, Number(hero?.level) || 1);
+  const core = CLASS_CORE_SKILLS[hero?.classId] || CLASS_CORE_SKILLS.paladin;
+  const reasonFor = (k) => {
+    const maxLv = SKILLS[k]?.max || 3;
+    const cur = Number(hero?.skills?.[k]) || 0;
+    const willMax = cur < maxLv && cur + 1 >= maxLv;
+    return willMax ? 'mastery' : (cur > 0 ? 'deepen' : 'class');
+  };
+  if (lv <= 3) {
+    const chosen = (baseRecKey && pickedKeys.includes(baseRecKey)) ? baseRecKey : null;
+    return chosen ? { recKey: chosen, reason: reasonFor(chosen), score: 5 } : { recKey: null, reason: null, score: 0 };
+  }
+  let bestKey = null;
+  let bestScore = -1;
+  for (const k of pickedKeys) {
+    const maxLv = SKILLS[k]?.max || 3;
+    const cur = Number(hero?.skills?.[k]) || 0;
+    const willMax = cur < maxLv && cur + 1 >= maxLv;
+    const score = (cur > 0 ? 3 : 0) + (core.includes(k) ? 2 : 0) + (willMax ? 2 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      bestKey = k;
+    }
+  }
+  if (bestScore >= 3) {
+    return { recKey: bestKey, reason: reasonFor(bestKey), score: bestScore };
+  }
+  return { recKey: null, reason: null, score: Math.max(0, bestScore) };
+}
+
+export function formatSkillGrowthSummaryToast(picks = [], lang = getLang()) {
+  const l = (lang === 'en' || lang === 'zh') ? lang : getLang();
+  const en = l === 'en';
+  const roman = en ? ['', 'I', 'II', 'III'] : ['', 'Ⅰ', 'Ⅱ', 'Ⅲ'];
+  const prefix = tForLang(l, 'lv.summaryPrefix', en ? 'Growth complete' : '成长完成');
+  const merged = new Map();
+  for (const p of (Array.isArray(picks) ? picks : [])) {
+    if (!p || !p.key || p.ok === false) continue;
+    const key = String(p.key);
+    const isMythic = !!p.isMythic || key === '__atk' || key === '__def' || key === '__mp';
+    if (isMythic) {
+      const prev = merged.get(key);
+      if (prev) prev.count += 1;
+      else merged.set(key, { key, isMythic: true, count: 1 });
+    } else {
+      const prev = merged.get(key);
+      const lv = Math.max(0, Number(p.level) || 0);
+      const spells = Array.isArray(p.newSpells) ? p.newSpells : [];
+      if (prev) {
+        if (lv > prev.level) prev.level = lv;
+        if (p.forestMastered) prev.forestMastered = true;
+        for (const sp of spells) {
+          if (!prev.newSpells.includes(sp)) prev.newSpells.push(sp);
+        }
+      } else {
+        const uniqSpells = [];
+        for (const sp of spells) {
+          if (!uniqSpells.includes(sp)) uniqSpells.push(sp);
+        }
+        merged.set(key, {
+          key,
+          isMythic: false,
+          level: lv,
+          forestMastered: !!p.forestMastered,
+          newSpells: uniqSpells,
+        });
+      }
+    }
+  }
+  if (!merged.size) return prefix;
+  const parts = [];
+  for (const entry of merged.values()) {
+    if (entry.isMythic) {
+      if (entry.key === '__atk') parts.push(en ? `Warlord Temper +${entry.count} ATK` : `战神淬炼 +${entry.count}攻`);
+      else if (entry.key === '__def') parts.push(en ? `Aegis Bastion +${entry.count} DEF` : `圣盾铁壁 +${entry.count}防`);
+      else if (entry.key === '__mp') parts.push(en ? `Astral Wellspring +${4 * entry.count} Max MP` : `星泉启迪 +${4 * entry.count}魔力`);
+      continue;
+    }
+    const nm = en
+      ? (SKILL_LABEL_EN[entry.key] || entry.key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, ch => ch.toUpperCase()))
+      : (SKILL_LABEL_ZH[entry.key] || SKILLS[entry.key]?.name || entry.key);
+    const r = roman[entry.level] || String(entry.level);
+    const base = en ? `${nm} ${r}` : `${nm}${r}`;
+    const notes = [];
+    if (entry.key === 'wisdom' && entry.newSpells.length) {
+      const spNames = entry.newSpells.map(sp => en ? (WISDOM_SPELL_EN[sp] || sp) : (SPELLS[sp]?.name || sp));
+      const joined = en ? spNames.join(' & ') : spNames.join('、');
+      notes.push(tForLang(l, 'lv.learnSpells', en ? 'Learn {spells}' : '领悟{spells}').replace('{spells}', joined));
+    }
+    if (entry.key === 'logistics' && entry.forestMastered) {
+      notes.push(en ? 'Forest Cost 2→1.3' : '森林消耗 2→1.3');
+    }
+    if (notes.length) {
+      parts.push(en ? `${base} (${notes.join('; ')})` : `${base}（${notes.join('；')}）`);
+    } else {
+      parts.push(base);
+    }
+  }
+  return `${prefix} · ${parts.join(en ? ', ' : '、')}`;
+}
+
+// ---------- Phase 8 启动阶段进度与离线缓存 UI 纯格式化函数 ----------
+export function formatBootProgressText(stage, detail = {}) {
+  const d = detail && typeof detail === 'object' ? detail : {};
+  const done = Math.max(0, Number(d.done) || 0);
+  const total = Math.max(0, Number(d.total) || 0);
+  const ok = Math.max(0, Number(d.ok ?? d.done) || 0);
+  const sub = (tpl) => String(tpl)
+    .replaceAll('{done}', String(done))
+    .replaceAll('{ok}', String(ok))
+    .replaceAll('{total}', String(total));
+  if (stage === 'models') {
+    return sub(i18nT('boot.models', '准备模型 {done}/{total}'));
+  }
+  if (stage === 'world') {
+    return sub(i18nT('boot.world', '准备模型 {ok}/{total} → 构建地图'));
+  }
+  if (stage === 'ready') {
+    if (d.degraded) return i18nT('boot.readyDegraded', '就绪 · 部分模型使用简化外观');
+    return sub(i18nT('boot.ready', '准备模型 {ok}/{total} → 构建地图 → 就绪'));
+  }
+  if (stage === 'error') {
+    return i18nT('boot.readyDegraded', '就绪 · 部分模型使用简化外观');
+  }
+  return '';
+}
+
+const OFFLINE_STATUSES = new Set(['uncontrolled', 'preparing', 'ready', 'missing']);
+
+export function formatOfflineUiState(snapshot = {}) {
+  const s = snapshot && typeof snapshot === 'object' ? snapshot : {};
+  const status = OFFLINE_STATUSES.has(s.status) ? s.status : 'uncontrolled';
+  const isBusy = status === 'preparing';
+  const badgeFallback = {
+    uncontrolled: '未接管',
+    preparing: '准备中',
+    ready: '已就绪',
+    missing: '缺少资源',
+  }[status];
+  const badgeText = i18nT(`set.offline.st.${status}`, badgeFallback);
+  const num = (v) => Math.max(0, Number(v) || 0);
+  const shellOk = num(s.counts?.shell?.ok ?? s.shellOk);
+  const shellTotal = num(s.counts?.shell?.total ?? s.shellTotal);
+  const cdnOk = num(s.counts?.cdn?.ok ?? s.cdnOk);
+  const cdnTotal = num(s.counts?.cdn?.total ?? s.cdnTotal);
+  const glbOk = num(s.counts?.glbs?.ok ?? s.glbOk);
+  const glbTotal = num(s.counts?.glbs?.total ?? s.glbTotal);
+  const done = num(s.done);
+  const total = num(s.total);
+  const missing = Number.isFinite(s.missingTotal)
+    ? Math.max(0, Number(s.missingTotal))
+    : (Number.isFinite(s.missing)
+      ? Math.max(0, Number(s.missing))
+      : Math.max(0, (shellTotal - shellOk) + (cdnTotal - cdnOk) + (glbTotal - glbOk)));
+  const sub = (tpl) => String(tpl)
+    .replaceAll('{shellOk}', String(shellOk))
+    .replaceAll('{shellTotal}', String(shellTotal))
+    .replaceAll('{cdnOk}', String(cdnOk))
+    .replaceAll('{cdnTotal}', String(cdnTotal))
+    .replaceAll('{glbOk}', String(glbOk))
+    .replaceAll('{glbTotal}', String(glbTotal))
+    .replaceAll('{missing}', String(missing))
+    .replaceAll('{done}', String(done))
+    .replaceAll('{total}', String(total));
+
+  const phase = typeof s.phase === 'string' ? s.phase : '';
+  let detailText;
+  if (phase === 'waitingSw') {
+    detailText = i18nT('set.offline.desc.waitingSw', '正在等待 Service Worker 接管…');
+  } else if (phase === 'checking') {
+    detailText = i18nT('set.offline.desc.checking', '正在核验当前版本离线缓存…');
+  } else if (phase === 'fetching') {
+    detailText = sub(i18nT('set.offline.desc.fetching', '正在补齐缺失资源 {done}/{total}…'));
+  } else if (phase === 'verifying') {
+    detailText = i18nT('set.offline.desc.verifying', '正在复查离线缓存完整性…');
+  } else if (phase === 'noCache') {
+    detailText = i18nT('set.offline.desc.noCache', '无法读取当前 SW 缓存版本，请稍后重试');
+  } else if (status === 'ready') {
+    detailText = sub(i18nT('set.offline.desc.ready', '核心已就绪：外壳 {shellOk}/{shellTotal} · 引擎 {cdnOk}/{cdnTotal} · 模型 {glbOk}/{glbTotal}'));
+  } else if (status === 'missing') {
+    detailText = sub(i18nT('set.offline.desc.missing', '缺少 {missing} 项（外壳 {shellOk}/{shellTotal} · 引擎 {cdnOk}/{cdnTotal} · 模型 {glbOk}/{glbTotal}）'));
+  } else if (status === 'preparing') {
+    detailText = i18nT('set.offline.desc.checking', '正在核验当前版本离线缓存…');
+  } else {
+    detailText = i18nT('set.offline.desc.uncontrolled', 'Service Worker 未接管（需 HTTPS 或 localhost?sw=1 后刷新）');
+  }
+
+  const prepareLabel = status === 'missing'
+    ? i18nT('set.offline.retry', '重试准备')
+    : i18nT('set.offline.prepare', '准备离线游戏');
+
+  return { status, badgeText, detailText, prepareLabel, isBusy };
+}
+
+export const SHARE_BASE_URL = 'https://h3.idiotfan.wang/';
+
+export function buildSeedShareUrl({ seed, scenario, diff, heroClass, mutators } = {}) {
+  const normSeed = typeof seed === 'string' ? seed.trim().toUpperCase() : '';
+  if (!/^[A-Z0-9-]{1,16}$/.test(normSeed)) return '';
+  const s = Object.prototype.hasOwnProperty.call(SCENARIOS, scenario) ? scenario : 'classic';
+  const d = (diff === 'easy' || diff === 'normal' || diff === 'hard') ? diff : 'normal';
+  const c = Object.prototype.hasOwnProperty.call(HERO_CLASSES, heroClass) ? heroClass : 'paladin';
+  const seen = new Set();
+  const validMuts = [];
+  if (Array.isArray(mutators)) {
+    for (const raw of mutators) {
+      const k = typeof raw === 'string' ? raw.trim() : '';
+      if (!k || seen.has(k) || !Object.prototype.hasOwnProperty.call(MUTATORS, k)) continue;
+      seen.add(k);
+      validMuts.push(k);
+      if (validMuts.length >= 6) break;
+    }
+  }
+  return `${SHARE_BASE_URL}?seed=${normSeed}&s=${s}&d=${d}&c=${c}${validMuts.length ? `&m=${validMuts.join(',')}` : ''}`;
+}
+
+export function formatVictoryShareText(summary, { en = (getLang() === 'en'), fallbackText = '' } = {}) {
+  const shareUrl = buildSeedShareUrl({
+    seed: summary?.mapSeed,
+    scenario: summary?.scenario,
+    diff: summary?.diff,
+    heroClass: summary?.heroClass,
+    mutators: summary?.mutators,
+  });
+  if (!shareUrl) return fallbackText;
+  const lang = en ? 'en' : 'zh';
+  const seedNorm = String(summary.mapSeed).trim().toUpperCase();
+  const scenKey = Object.prototype.hasOwnProperty.call(SCENARIOS, summary?.scenario) ? summary.scenario : 'classic';
+  const scenFallback = en ? scenKey : (SCENARIOS[scenKey]?.name || scenKey);
+  const scenLabel = tForLang(lang, 'scen.' + scenKey, scenFallback);
+  const score = summary?.campScore ?? summary?.score ?? 0;
+  const numScore = Number(score) || 0;
+  const rank = en
+    ? (summary?.rankEn || (numScore >= 420 ? '👑 S+ · Celestial Archangel' : numScore >= 340 ? '🔥 S · Elder Black Dragon' : numScore >= 260 ? '⚔ A · Royal Templar' : '🛡 B · Griffin Captain'))
+    : (summary?.rankZh || (numScore >= 420 ? '👑 S+ · 天界大天使级' : numScore >= 340 ? '🔥 S · 远古黑龙级' : numScore >= 260 ? '⚔ A · 圣殿骑士级' : '🛡 B · 皇家狮鹫级'));
+  const day = summary?.day || 1;
+  const tpl = tForLang(
+    lang,
+    'share.victoryTpl',
+    en
+      ? '🏆 [HoMM 3D · Age of Thrones] Cleared {scen} in {day}d · Score {score} ({rank})\n👉 Beat my seed {seed}: {url}'
+      : '🏆【英雄无敌3D·王座纪元】{day}天通关《{scen}》· {score}分（{rank}）\n👉 挑战同款种子 {seed}：{url}'
+  );
+  return tpl
+    .replaceAll('{day}', String(day))
+    .replaceAll('{scen}', scenLabel)
+    .replaceAll('{score}', String(score))
+    .replaceAll('{rank}', rank)
+    .replaceAll('{seed}', seedNorm)
+    .replaceAll('{url}', shareUrl);
+}
+
+// ---------- Phase 15 宝物套装与全王国去重：纯函数导出（无副作用，供 main.js 与单测复用） ----------
+export function getKingdomOwnedArtifacts(state) {
+  const out = new Set();
+  const heroes = (Array.isArray(state?.heroes) && state.heroes.length)
+    ? state.heroes
+    : (state?.hero ? [state.hero] : []);
+  for (const h of heroes) {
+    for (const ak of (h?.artifacts || [])) {
+      if (ak) out.add(ak);
+    }
+  }
+  for (const ak of (state?.relicStash || [])) {
+    if (ak) out.add(ak);
+  }
+  return out;
+}
+
+export function getHeroSetSummary(hero) {
+  const eqSet = new Set(hero?.artifacts || []);
+  const setCounts = {};
+  const activeSets = [];
+  const partialSets = [];
+  for (const [sk, sd] of Object.entries(ARTIFACT_SETS)) {
+    const need = sd?.need || 2;
+    let c = 0;
+    for (const k of eqSet) {
+      if (ARTIFACTS_FULL[k]?.set === sk) c++;
+    }
+    setCounts[sk] = c;
+    if (c >= need) activeSets.push(sk);
+    else if (c > 0 && c < need) partialSets.push(sk);
+  }
+  return {
+    setCounts,
+    activeSets,
+    partialSets,
+    activeCount: activeSets.length,
+    partialCount: partialSets.length,
+  };
+}
+
+// ---------- Phase 20 攻城军议：战斗法术耗魔与明早施法可用性纯函数 ----------
+export function getSiegeBattleSpellCost(key, hero, mutators = []) {
+  if (!key || !Object.prototype.hasOwnProperty.call(SPELLS, key) || !SPELLS[key]) return 99;
+  const sorceryDisc = ((hero?.skills?.sorcery || 0) >= 3) ? 1 : 0;
+  const setSum = getHeroSetSummary(hero);
+  const arcaneDisc = setSum.activeSets.includes('arcane') ? (ARTIFACT_SETS.arcane?.bonus?.mpDiscount || 1) : 0;
+  const mutDisc = Array.isArray(mutators) && mutators.includes('arcane_surge') ? 1 : 0;
+  return Math.max(1, (Number(SPELLS[key].cost) || 0) - (sorceryDisc + arcaneDisc + mutDisc));
+}
+
+export function getSiegeSpellReadiness(state, dawnState) {
+  if (!state || !dawnState || (Math.max(1, Number(state.day) || 1) % 7 === 0)) return null;
+  const curHero = state.hero || state.heroes?.[state.activeHeroIdx || 0];
+  const dawnHero = dawnState.hero || dawnState.heroes?.[dawnState.activeHeroIdx || 0];
+  if (!curHero || !dawnHero) return null;
+  const tierNow = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
+  const tierDawn = dawnState.buildings?.mage_guild_3 ? 3 : (dawnState.buildings?.mage_guild_2 ? 2 : 1);
+  const unlockedNow = new Set(Array.isArray(state.unlockedSpells) ? state.unlockedSpells : []);
+  const unlockedDawn = new Set(Array.isArray(dawnState.unlockedSpells) ? dawnState.unlockedSpells : []);
+  const isUnlocked = (k, tier, set) => (SPELL_META[k]?.tier || 1) <= tier || set.has(k);
+  const currentMp = Math.max(0, Math.floor(Number(curHero.mp) || 0));
+  const dawnMp = Math.max(0, Math.floor(Number(dawnHero.mp) || 0));
+  const priority = ['prayer', 'resurrect', 'meteor', 'fireball', 'heal'];
+  for (const k of priority) {
+    if (!Object.prototype.hasOwnProperty.call(SPELLS, k) || !SPELLS[k]) continue;
+    const cost = getSiegeBattleSpellCost(k, curHero, state.mutators);
+    const unlockedCur = isUnlocked(k, tierNow, unlockedNow);
+    const unlockedNext = isUnlocked(k, tierDawn, unlockedDawn);
+    const canNow = unlockedCur && currentMp >= cost;
+    const canDawn = unlockedNext && dawnMp >= cost;
+    if (!canNow && canDawn) {
+      return {
+        key: k,
+        currentMp,
+        dawnMp,
+        cost,
+        mpDeficit: Math.max(0, cost - currentMp),
+        newlyUnlocked: !unlockedCur && unlockedNext,
+      };
+    }
+  }
+  return null;
+}
+
+// ---------- Phase 16 王国事件与外交抉择清晰化：纯函数导出（只读，绝不调用 apply()） ----------
+const EVENT_UNIT_EN_SING = {
+  pikeman: 'Pikeman', pikeman2: 'Halberdier',
+  archer: 'Archer', archer2: 'Marksman',
+  griffin: 'Griffin', griffin2: 'Royal Griffin',
+  swordsman: 'Swordsman', swordsman2: 'Crusader',
+  champion: 'Champion', champion2: 'Paladin',
+  angel: 'Archangel',
+  wolf: 'Dire Wolf', skeleton: 'Skeleton', orc: 'Orc', ghost: 'Wraith', dragon: 'Black Dragon', black_dragon: 'Black Dragon',
+};
+const EVENT_UNIT_EN_PLUR = {
+  pikeman: 'Pikemen', pikeman2: 'Halberdiers',
+  archer: 'Archers', archer2: 'Marksmen',
+  griffin: 'Griffins', griffin2: 'Royal Griffins',
+  swordsman: 'Swordsmen', swordsman2: 'Crusaders',
+  champion: 'Champions', champion2: 'Paladins',
+  angel: 'Archangels',
+  wolf: 'Dire Wolves', skeleton: 'Skeletons', orc: 'Orcs', ghost: 'Wraiths', dragon: 'Black Dragons', black_dragon: 'Black Dragons',
+};
+const EVENT_ART_EN = {
+  sword: 'Sword of Might',
+  shield: 'Shield of Defense',
+  boots: 'Boots of Speed',
+  book: 'Tome of Magic',
+  ring_haste: 'Ring of Haste',
+  clover_luck: 'Four-Leaf Clover',
+  lion_banner: "Lion's Courage Banner",
+  quiver_eternal: 'Eternal Starlight Quiver',
+};
+const EVENT_SPELL_META = {
+  frost:     { zh: '寒冰之环', en: 'Frost Ring' },
+  blind:     { zh: '失明术',   en: 'Blind' },
+  prayer:    { zh: '天界祈祷', en: 'Prayer' },
+  resurrect: { zh: '神圣复活', en: 'Resurrection' },
+  inferno:   { zh: '地狱火海', en: 'Inferno' },
+  meteor:    { zh: '陨石风暴', en: 'Meteor Shower' },
+};
+const EVENT_WM_META = {
+  ballista:  { zh: '重型攻城弩车', en: 'Heavy Ballista' },
+  tent:      { zh: '战地急救帐篷', en: 'First Aid Tent' },
+  ammo_cart: { zh: '军需弹药车',   en: 'Ammo Cart' },
+};
+
+const eventUnitEn = (type, count = 2) => (count === 1 ? EVENT_UNIT_EN_SING[type] : EVENT_UNIT_EN_PLUR[type]) || EVENT_UNIT_EN_SING[type] || type;
+const eventFreeText = (lang) => tForLang(lang, 'ev.free', '免费');
+
+export function getRandomEventArtifactPool(state) {
+  const owned = getKingdomOwnedArtifacts(state);
+  return Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && ARTIFACTS_FULL[k].rarity !== 'common');
+}
+
+export function hasPickableEventChoice(ev, state) {
+  return Array.isArray(ev?.choices) && ev.choices.some(ch => !ch.canPick || !!ch.canPick(state));
+}
+
+export function formatChoiceKeyHint(count, lang = getLang()) {
+  const l = lang === 'en' ? 'en' : 'zh';
+  const n = Math.max(1, Number(count) || 2);
+  if (n === 1) return tForLang(l, 'choice.keyHintOne', '1 选择 · 回车确认');
+  return tForLang(l, 'choice.keyHint', '1–{n} 选择 · ← / → + 回车').replace('{n}', String(n));
+}
+
+const EVENT_PREVIEW_MAP = {
+  'wandering_merchant:buy_art': {
+    reqs: { gold: 1200 },
+    resolve: (state, l) => {
+      const hasPool = getRandomEventArtifactPool(state).length > 0;
+      if (hasPool) {
+        return l === 'en'
+          ? { action: 'Buy Relic', gain: '1 Random New Artifact', cost: '−1200 Gold', isFree: false }
+          : { action: '购宝', gain: '随机未拥有宝物 ×1', cost: '−1200 金', isFree: false };
+      }
+      return l === 'en'
+        ? { action: 'Buy Relic', gain: '500 XP instead', cost: 'Costs 1200 Gold', isFree: false }
+        : { action: '购宝', gain: '改获 500 经验', cost: '仍扣 1200 金', isFree: false };
+    },
+  },
+  'wandering_merchant:trade_lore': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Trade Lore', gain: '+180 XP, Full Mana', cost: eventFreeText(l), isFree: true }
+      : { action: '交流', gain: '经验 +180、回满魔力', cost: eventFreeText(l), isFree: true },
+  },
+  'dwarf_smith:forge_weapons': {
+    reqs: { gold: 700 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Reforge', gain: 'Permanent ATK +1', cost: '−700 Gold', isFree: false }
+      : { action: '重铸', gain: '永久攻击 +1', cost: '−700 金', isFree: false },
+  },
+  'dwarf_smith:mining_secret': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Mine', gain: '+6 Ore, +4 Wood', cost: eventFreeText(l), isFree: true }
+      : { action: '采矿', gain: '矿石 +6、木材 +4', cost: eventFreeText(l), isFree: true },
+  },
+  'elf_scouts:recruit_elves': {
+    reqs: { gold: 450, unit: 'archer' },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Enlist', gain: '8 Archers', cost: '−450 Gold', isFree: false }
+      : { action: '收编', gain: '弓箭手 ×8', cost: '−450 金', isFree: false },
+  },
+  'elf_scouts:scout_map': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Scout Map', gain: 'Reveal 12 Tiles, +120 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '军图', gain: '12 格视野、经验 +120', cost: eventFreeText(l), isFree: true },
+  },
+  'royal_tax:levy_troops': {
+    reqs: { unit: st => st?.barracksUpgraded ? 'pikeman2' : 'pikeman' },
+    resolve: (state, l) => {
+      const up = !!state?.barracksUpgraded;
+      return l === 'en'
+        ? { action: 'Levy', gain: `12 ${up ? 'Halberdiers' : 'Pikemen'}`, cost: eventFreeText(l), isFree: true }
+        : { action: '征兵', gain: `${up ? '精锐枪兵' : '枪兵'} ×12`, cost: eventFreeText(l), isFree: true };
+    },
+  },
+  'royal_tax:collect_tax': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Tax', gain: '+1200 Gold', cost: eventFreeText(l), isFree: true }
+      : { action: '征税', gain: '金币 +1200', cost: eventFreeText(l), isFree: true },
+  },
+  'griffin_nest:save_griffins': {
+    reqs: { wood: 4, unit: 'griffin' },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Rescue', gain: '3 Griffins', cost: '−4 Wood', isFree: false }
+      : { action: '施救', gain: '狮鹫 ×3', cost: '−4 木材', isFree: false },
+  },
+  'griffin_nest:blessing_wind': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Swift March', gain: 'Permanent DEF +1, +3 Move Today', cost: eventFreeText(l), isFree: true }
+      : { action: '疾行', gain: '永久防御 +1、今日移动 +3', cost: eventFreeText(l), isFree: true },
+  },
+  'sunken_caravan:salvage_gold': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Salvage', gain: '+1400 Gold, +80 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '打捞', gain: '金币 +1400、经验 +80', cost: eventFreeText(l), isFree: true },
+  },
+  'sunken_caravan:salvage_mats': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Strip', gain: '+8 Wood, +6 Ore', cost: eventFreeText(l), isFree: true }
+      : { action: '拆解', gain: '木材 +8、矿石 +6', cost: eventFreeText(l), isFree: true },
+  },
+  'arcane_comet:comet_ritual': {
+    reqs: { gold: 500 },
+    resolve: (state, l) => {
+      const unlocked = Array.isArray(state?.unlockedSpells) ? state.unlockedSpells : [];
+      const sp = ['frost', 'blind'].find(k => !unlocked.includes(k));
+      if (l === 'en') {
+        const spPart = sp ? `, Unlock ${EVENT_SPELL_META[sp].en}` : '';
+        return { action: 'Ritual', gain: `Permanent Max MP +4, Full Mana${spPart}`, cost: '−500 Gold', isFree: false };
+      }
+      const spPart = sp ? `、领悟【${EVENT_SPELL_META[sp].zh}】` : '';
+      return { action: '仪式', gain: `永久魔力上限 +4、回满魔力${spPart}`, cost: '−500 金', isFree: false };
+    },
+  },
+  'arcane_comet:comet_inspire': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Rally', gain: '+220 XP, Full Mana', cost: eventFreeText(l), isFree: true }
+      : { action: '誓师', gain: '经验 +220、回满魔力', cost: eventFreeText(l), isFree: true },
+  },
+  'paladin_pilgrims:enlist_knights': {
+    reqs: { gold: 650, unit: st => st?.barracksUpgraded ? 'swordsman2' : 'swordsman' },
+    resolve: (state, l) => {
+      const up = !!state?.barracksUpgraded;
+      return l === 'en'
+        ? { action: 'Enlist', gain: up ? '4 Crusaders' : '5 Swordsmen', cost: '−650 Gold', isFree: false }
+        : { action: '收编', gain: up ? '十字军 ×4' : '剑士 ×5', cost: '−650 金', isFree: false };
+    },
+  },
+  'paladin_pilgrims:knight_blessing': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Blessing', gain: 'Permanent DEF +1, +150 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '祝福', gain: '永久防御 +1、经验 +150', cost: eventFreeText(l), isFree: true },
+  },
+  'ancient_cartographer:buy_chart': {
+    reqs: { gold: 400 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Buy Chart', gain: 'Reveal 16 Tiles, +120 XP', cost: '−400 Gold', isFree: false }
+      : { action: '购图', gain: '16 格视野、经验 +120', cost: '−400 金', isFree: false },
+  },
+  'ancient_cartographer:ask_shortcut': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Shortcut', gain: '+6 Move Today', cost: eventFreeText(l), isFree: true }
+      : { action: '捷径', gain: '今日移动力 +6', cost: eventFreeText(l), isFree: true },
+  },
+  'mercenary_envoy:hire_sellswords': {
+    reqs: { gold: 900, unit: 'ghost' },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Hire', gain: '5 Wraiths', cost: '−900 Gold', isFree: false }
+      : { action: '雇佣', gain: '幽灵 ×5', cost: '−900 金', isFree: false },
+  },
+  'mercenary_envoy:reject_envoy': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Refuse', gain: 'Permanent ATK +1', cost: eventFreeText(l), isFree: true }
+      : { action: '拒绝', gain: '永久攻击 +1', cost: eventFreeText(l), isFree: true },
+  },
+  'dragon_relic_smuggler:buy_relic': {
+    reqs: { gold: 1600 },
+    resolve: (state, l) => {
+      const hasPool = getRandomEventArtifactPool(state).length > 0;
+      if (hasPool) {
+        return l === 'en'
+          ? { action: 'Buy Relic', gain: '1 Random New Artifact', cost: '−1600 Gold', isFree: false }
+          : { action: '购宝', gain: '随机未拥有宝物 ×1', cost: '−1600 金', isFree: false };
+      }
+      return l === 'en'
+        ? { action: 'Buy Relic', gain: '500 XP instead', cost: 'Costs 1600 Gold', isFree: false }
+        : { action: '购宝', gain: '改获 500 经验', cost: '仍扣 1600 金', isFree: false };
+    },
+  },
+  'dragon_relic_smuggler:seize_contraband': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Seize', gain: '+700 Gold, +140 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '查抄', gain: '金币 +700、经验 +140', cost: eventFreeText(l), isFree: true },
+  },
+  'angel_shrine_pilgrim:summon_angel_ally': {
+    reqs: { gold: 1200, unit: 'angel' },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Summon', gain: '1 Archangel', cost: '−1200 Gold', isFree: false }
+      : { action: '祈请', gain: '圣殿天使 ×1', cost: '−1200 金', isFree: false },
+  },
+  'angel_shrine_pilgrim:build_wayside_altar': {
+    reqs: { wood: 4, ore: 4 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Build Altar', gain: 'Permanent DEF +2, Full Mana', cost: '−4 Wood, −4 Ore', isFree: false }
+      : { action: '筑坛', gain: '永久防御 +2、回满魔力', cost: '−4 木材、−4 矿石', isFree: false },
+  },
+  'arcane_eclipse:inscribe_t3_spell': {
+    reqs: { gold: 800 },
+    resolve: (state, l) => {
+      const unlocked = Array.isArray(state?.unlockedSpells) ? state.unlockedSpells : [];
+      const sp = ['prayer', 'resurrect', 'inferno', 'meteor'].find(k => !unlocked.includes(k));
+      if (l === 'en') {
+        const spPart = sp ? `, Unlock ${EVENT_SPELL_META[sp].en}` : '';
+        return { action: 'Inscribe', gain: `Permanent Max MP +4, Full Mana${spPart}`, cost: '−800 Gold', isFree: false };
+      }
+      const spPart = sp ? `、领悟【${EVENT_SPELL_META[sp].zh}】` : '';
+      return { action: '铭刻', gain: `永久魔力上限 +4、回满魔力${spPart}`, cost: '−800 金', isFree: false };
+    },
+  },
+  'arcane_eclipse:calm_citizens': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Reassure', gain: '+1000 Gold', cost: eventFreeText(l), isFree: true }
+      : { action: '安抚', gain: '金币 +1000', cost: eventFreeText(l), isFree: true },
+  },
+  'deserted_armory:salvage_siege_gear': {
+    resolve: (state, l) => {
+      const wm = state?.warMachines || {};
+      const miss = ['ballista', 'tent', 'ammo_cart'].find(k => !wm[k]);
+      if (miss) {
+        return l === 'en'
+          ? { action: 'Restore', gain: `War Machine: ${EVENT_WM_META[miss].en}`, cost: eventFreeText(l), isFree: true }
+          : { action: '修复', gain: `战争器械【${EVENT_WM_META[miss].zh}】`, cost: eventFreeText(l), isFree: true };
+      }
+      return l === 'en'
+        ? { action: 'Salvage', gain: '+1300 Gold, +6 Ore', cost: eventFreeText(l), isFree: true }
+        : { action: '拆解', gain: '金币 +1300、矿石 +6', cost: eventFreeText(l), isFree: true };
+    },
+  },
+  'deserted_armory:forge_hero_blade': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Reforge', gain: 'Permanent ATK +1, +120 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '重铸', gain: '永久攻击 +1、经验 +120', cost: eventFreeText(l), isFree: true },
+  },
+  'emerald_ranger_pact:recruit_marksmen': {
+    reqs: { gold: 750, unit: 'archer2' },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Recruit', gain: '6 Marksmen', cost: '−750 Gold', isFree: false }
+      : { action: '征召', gain: '神射手 ×6', cost: '−750 金', isFree: false },
+  },
+  'emerald_ranger_pact:recruit_royal_griffins': {
+    reqs: { wood: 5, ore: 5, unit: 'griffin2' },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Trade', gain: '3 Royal Griffins', cost: '−5 Wood, −5 Ore', isFree: false }
+      : { action: '交换', gain: '皇家狮鹫 ×3', cost: '−5 木材、−5 矿石', isFree: false },
+  },
+  'elven_traders:sell_bulk_mats': {
+    reqs: { wood: 6, ore: 6 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Sell', gain: '+2200 Gold', cost: '−6 Wood, −6 Ore', isFree: false }
+      : { action: '出售', gain: '金币 +2200', cost: '−6 木材、−6 矿石', isFree: false },
+  },
+  'elven_traders:elven_elixir': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Elixir', gain: 'Max MP +2, Full Mana, +4 Move Today', cost: eventFreeText(l), isFree: true }
+      : { action: '饮泉', gain: '永久魔力上限 +2、回满魔力、今日移动 +4', cost: eventFreeText(l), isFree: true },
+  },
+  'ancient_monolith:monolith_vision': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Resonate', gain: 'Reveal 14 Tiles, +150 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '共鸣', gain: '14 格视野、经验 +150', cost: eventFreeText(l), isFree: true },
+  },
+  'ancient_monolith:monolith_might': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Inscribe', gain: 'Permanent ATK +1, DEF +1', cost: eventFreeText(l), isFree: true }
+      : { action: '铭刻', gain: '永久攻击 +1、防御 +1', cost: eventFreeText(l), isFree: true },
+  },
+  'fallen_paladin:claim_heirloom': {
+    resolve: (state, l) => {
+      const heroArts = Array.isArray(state?.hero?.artifacts) ? state.hero.artifacts : [];
+      const pick = ['lion_banner', 'clover_luck', 'ring_haste', 'boots', 'book', 'sword', 'shield'].find(k => !heroArts.includes(k)) || 'sword';
+      if (l === 'en') {
+        const artEn = EVENT_ART_EN[pick] || ARTIFACTS_FULL[pick]?.name || pick;
+        return { action: 'Claim', gain: `Artifact: ${artEn}`, cost: eventFreeText(l), isFree: true };
+      }
+      const artZh = ARTIFACTS_FULL[pick]?.name || pick;
+      return { action: '承接', gain: `宝物【${artZh}】×1`, cost: eventFreeText(l), isFree: true };
+    },
+  },
+  'fallen_paladin:honor_guard': {
+    reqs: { gold: 400, unit: 'swordsman2' },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Honor', gain: '4 Crusaders', cost: '−400 Gold', isFree: false }
+      : { action: '厚葬', gain: '十字军 ×4', cost: '−400 金', isFree: false },
+  },
+  'royal_festival:festival_levy': {
+    reqs: { unit: st => st?.barracksUpgraded ? 'pikeman2' : 'pikeman' },
+    resolve: (state, l) => {
+      const up = !!state?.barracksUpgraded;
+      return l === 'en'
+        ? { action: 'Enlist', gain: `18 ${up ? 'Halberdiers' : 'Pikemen'}`, cost: eventFreeText(l), isFree: true }
+        : { action: '募兵', gain: `${up ? '精锐枪兵' : '枪兵'} ×18`, cost: eventFreeText(l), isFree: true };
+    },
+  },
+  'royal_festival:festival_treasury': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Collect Tax', gain: '+1500 Gold, +4 Wood, +4 Ore', cost: eventFreeText(l), isFree: true }
+      : { action: '征税', gain: '金币 +1500、木材 +4、矿石 +4', cost: eventFreeText(l), isFree: true },
+  },
+  'shadow_spy:buy_intel': {
+    reqs: { gold: 500 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Buy Intel', gain: 'Reveal Castles & Lair, +300 XP', cost: '−500 Gold', isFree: false }
+      : { action: '购情报', gain: '揭晓敌堡与黑龙视野、经验 +300', cost: '−500 金', isFree: false },
+  },
+  'shadow_spy:capture_spy': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Capture', gain: '+750 Gold, +120 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '缴获', gain: '金币 +750、经验 +120', cost: eventFreeText(l), isFree: true },
+  },
+  'celestial_comet:comet_mana': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Overcharge', gain: '2× Max MP Overcharge, +220 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '汲魔', gain: '魔力超载至 2× 上限、经验 +220', cost: eventFreeText(l), isFree: true },
+  },
+  'celestial_comet:comet_ore': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Mine', gain: '+10 Ore, +1200 Gold', cost: eventFreeText(l), isFree: true }
+      : { action: '开采', gain: '矿石 +10、金币 +1200', cost: eventFreeText(l), isFree: true },
+  },
+  'wandering_paladins:hire_crusaders': {
+    reqs: { gold: 1100 },
+    resolve: (state, l) => {
+      const army = Array.isArray(state?.hero?.army) ? state.hero.army : [];
+      const toGarrison = !army.some(a => a?.type === 'swordsman2') && army.length >= 7;
+      if (l === 'en') {
+        return { action: 'Hire', gain: toGarrison ? '4 Crusaders (Garrison)' : '4 Crusaders', cost: '−1100 Gold', isFree: false };
+      }
+      return { action: '礼聘', gain: toGarrison ? '十字军 ×4（入驻守军）' : '十字军 ×4', cost: '−1100 金', isFree: false };
+    },
+  },
+  'wandering_paladins:paladin_blessing': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Blessing', gain: 'Permanent DEF +1, +12% Morale/Luck Next Battle', cost: eventFreeText(l), isFree: true }
+      : { action: '祝祷', gain: '永久防御 +1、下战士气/幸运 +12%', cost: eventFreeText(l), isFree: true },
+  },
+  'elven_fletcher:craft_quiver': {
+    reqs: { gold: 900 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Craft', gain: `Artifact: ${EVENT_ART_EN.quiver_eternal}`, cost: '−900 Gold', isFree: false }
+      : { action: '锻制', gain: '宝物【永恒星羽箭袋】', cost: '−900 金', isFree: false },
+  },
+  'elven_fletcher:accept_timber': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Accept', gain: '+8 Wood, +500 Gold, +150 XP', cost: eventFreeText(l), isFree: true }
+      : { action: '收下', gain: '木材 +8、金币 +500、经验 +150', cost: eventFreeText(l), isFree: true },
+  },
+  'coastal_shipwreck:salvage_gold': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Salvage', gain: '+1500 Gold, +5 Wood', cost: eventFreeText(l), isFree: true }
+      : { action: '打捞', gain: '金币 +1500、木材 +5', cost: eventFreeText(l), isFree: true },
+  },
+  'coastal_shipwreck:salvage_charts': {
+    reqs: { gold: 400 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Sea Charts', gain: 'Reveal 14 Tiles, +1 Max Move, +2 Move Today', cost: '−400 Gold', isFree: false }
+      : { action: '研图', gain: '14 格视野、永久移动上限 +1、今日移动 +2', cost: '−400 金', isFree: false },
+  },
+  'obelisk_scholar:scholar_lore': {
+    reqs: { gold: 600 },
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Sponsor', gain: 'Max MP +4, Full Mana, +260 XP, Reveal 10 Tiles', cost: '−600 Gold', isFree: false }
+      : { action: '赞助', gain: '魔力上限 +4、回满魔力、经验 +260、10 格视野', cost: '−600 金', isFree: false },
+  },
+  'obelisk_scholar:scholar_relic_sell': {
+    resolve: (_s, l) => l === 'en'
+      ? { action: 'Sell', gain: '+8 Ore, +6 Wood, +600 Gold', cost: eventFreeText(l), isFree: true }
+      : { action: '转售', gain: '矿石 +8、木材 +6、金币 +600', cost: eventFreeText(l), isFree: true },
+  },
+};
+
+function computeEventDisabledReason(reqs, state, l) {
+  const reasons = [];
+  if (reqs) {
+    const gold = Math.max(0, Number(state?.res?.gold) || 0);
+    const wood = Math.max(0, Number(state?.res?.wood) || 0);
+    const ore = Math.max(0, Number(state?.res?.ore) || 0);
+    const army = Array.isArray(state?.hero?.army) ? state.hero.army : [];
+    if (reqs.gold && gold < reqs.gold) {
+      reasons.push(tForLang(l, 'ev.needGold', '还差{n}金').replace('{n}', String(Math.ceil(reqs.gold - gold))));
+    }
+    if (reqs.wood && wood < reqs.wood) {
+      reasons.push(tForLang(l, 'ev.needWood', '还差{n}木材').replace('{n}', String(Math.ceil(reqs.wood - wood))));
+    }
+    if (reqs.ore && ore < reqs.ore) {
+      reasons.push(tForLang(l, 'ev.needOre', '还差{n}矿石').replace('{n}', String(Math.ceil(reqs.ore - ore))));
+    }
+    const reqUnit = typeof reqs.unit === 'function' ? reqs.unit(state) : reqs.unit;
+    if (reqUnit && !army.some(a => a?.type === reqUnit) && army.length >= 7) {
+      reasons.push(tForLang(l, 'ev.armyFull', '军团已满'));
+    }
+  }
+  return reasons.length ? reasons.join(' · ') : tForLang(l, 'ev.unavailable', '条件不足');
+}
+
+export function getEventChoicePreview(ev, ch, state, lang = getLang()) {
+  const l = lang === 'en' ? 'en' : 'zh';
+  let canPick = true;
+  if (ch?.canPick) {
+    try { canPick = !!ch.canPick(state); } catch (e) { canPick = false; }
+  }
+  const key = (ev?.id && ch?.id) ? `${ev.id}:${ch.id}` : '';
+  const entry = key ? EVENT_PREVIEW_MAP[key] : null;
+  if (!entry) {
+    const disabledReason = canPick ? '' : computeEventDisabledReason(null, state, l);
+    return {
+      mapped: false,
+      canPick,
+      action: '',
+      gain: '',
+      cost: '',
+      costKind: canPick ? 'free' : 'lock',
+      disabledReason,
+      isFree: true,
+    };
+  }
+  const resolved = entry.resolve(state, l);
+  const disabledReason = canPick ? '' : computeEventDisabledReason(entry.reqs, state, l);
+  const costKind = !canPick ? 'lock' : (resolved.isFree ? 'free' : 'cost');
+  return {
+    mapped: true,
+    canPick,
+    action: resolved.action,
+    gain: resolved.gain,
+    cost: resolved.cost,
+    costKind,
+    disabledReason,
+    isFree: !!resolved.isFree,
+  };
+}
+
+export function calcDiplomacyPreview(obj, canJoin, lang = getLang()) {
+  const l = lang === 'en' ? 'en' : 'zh';
+  const en = l === 'en';
+  const stacks = Array.isArray(obj?.data?.stacks) ? obj.data.stacks : [];
+  const lead = stacks[0] || null;
+  const leadType = lead?.type || '';
+  const leadCount = Math.max(0, Number(lead?.count) || 0);
+  const reward = Math.max(0, Number(obj?.data?.reward) || 0);
+  const halfGold = Math.round(reward * 0.5);
+  const xpGain = Math.round(stacks.reduce((s, st) => s + (UNITS[st?.type]?.hp || 0) * (Number(st?.count) || 0), 0) / 8);
+  const joinOk = !!canJoin;
+  const uZh = lead ? (UNITS[leadType]?.name || leadType) : '野怪';
+  const uEn = lead ? eventUnitEn(leadType, leadCount) : 'Creatures';
+  let subtitle = '';
+  if (stacks.length > 1 && joinOk) {
+    subtitle = en
+      ? `Foes cower — only lead stack (${leadCount} ${uEn}) can join`
+      : `敌军畏惧避战，仅首队 ${uZh}×${leadCount} 可归顺`;
+  } else if (joinOk) {
+    subtitle = en
+      ? `${leadCount} ${uEn} cower and offer to join your banner`
+      : `${uZh}×${leadCount} 畏惧避战，愿放下武器归顺`;
+  } else if (stacks.length > 1) {
+    subtitle = en
+      ? `Lead ${leadCount} ${uEn} cower and offer gold to flee`
+      : `首队 ${uZh}×${leadCount} 率众避战，愿弃金逃散`;
+  } else {
+    subtitle = en
+      ? `${leadCount} ${uEn} cower and offer gold to flee`
+      : `${uZh}×${leadCount} 畏惧避战，愿弃金逃散`;
+  }
+  const noFight = tForLang(l, 'dip.noFight', '免战、0经验');
+  const option1 = joinOk
+    ? {
+        action: tForLang(l, 'dip.recruit', '招安'),
+        gain: en ? `${leadCount} ${uEn}, +${halfGold} Gold` : `${uZh}×${leadCount}、+${halfGold}金`,
+        tradeoff: noFight,
+      }
+    : {
+        action: tForLang(l, 'dip.flee', '放行'),
+        gain: en ? `+${halfGold} Gold` : `+${halfGold}金`,
+        tradeoff: noFight,
+      };
+  const option2 = {
+    action: tForLang(l, 'dip.fight', '开战'),
+    gain: en ? `Win: ${reward} Gold, +${xpGain} XP` : `胜利获${reward}金、+${xpGain}经验`,
+    risk: tForLang(l, 'dip.casualtyRisk', '可能战损'),
+  };
+  return {
+    leadType,
+    leadCount,
+    stackCount: stacks.length,
+    reward,
+    halfGold,
+    xpGain,
+    canJoin: joinOk,
+    subtitle,
+    option1,
+    option2,
+  };
+}
+
+export function getArtifactSetStatus(artKey, state) {
+  const def = ARTIFACTS_FULL[artKey];
+  const setKey = def?.set || null;
+  const setDef = (setKey && ARTIFACT_SETS[setKey]) ? ARTIFACT_SETS[setKey] : null;
+  const eqSet = new Set(state?.hero?.artifacts || []);
+  const hasSelfEquipped = eqSet.has(artKey);
+  if (!setKey || !setDef) {
+    return {
+      setKey: null, setDef: null, mode: 'none', eqCnt: 0, need: 0,
+      hasSelfEquipped, inStash: false, inAllyHero: false, hasOther: false,
+      stashIdx: -1, allyHeroId: null, allyHeroName: null,
+    };
+  }
+  const need = setDef.need || 2;
+  let eqCnt = 0;
+  for (const k of eqSet) {
+    if (ARTIFACTS_FULL[k]?.set === setKey) eqCnt++;
+  }
+  const stash = Array.isArray(state?.relicStash) ? state.relicStash : [];
+  let stashIdx = -1;
+  for (let i = 0; i < stash.length; i++) {
+    const k = stash[i];
+    if (k && k !== artKey && !eqSet.has(k) && ARTIFACTS_FULL[k]?.set === setKey) {
+      stashIdx = i;
+      break;
+    }
+  }
+  const inStash = stashIdx >= 0;
+  let inAllyHero = false;
+  let allyHeroId = null;
+  let allyHeroName = null;
+  const heroes = Array.isArray(state?.heroes) ? state.heroes : [];
+  for (const oh of heroes) {
+    if (!oh || oh === state?.hero) continue;
+    for (const k of (oh.artifacts || [])) {
+      if (k && k !== artKey && !eqSet.has(k) && ARTIFACTS_FULL[k]?.set === setKey) {
+        inAllyHero = true;
+        allyHeroId = oh.id ?? null;
+        allyHeroName = heroShortName(oh);
+        break;
+      }
+    }
+    if (inAllyHero) break;
+  }
+  const hasOther = inStash || inAllyHero;
+  let mode = 'zero';
+  if (eqCnt >= need) mode = 'active';
+  else if (eqCnt === need - 1 && !hasSelfEquipped) mode = 'completes';
+  else if (eqCnt === 0 && hasOther) mode = 'in_kingdom';
+  else if (eqCnt >= 1 && hasSelfEquipped) mode = 'duplicate';
+  return {
+    setKey, setDef, mode, eqCnt, need,
+    hasSelfEquipped, inStash, inAllyHero, hasOther,
+    stashIdx, allyHeroId, allyHeroName,
+  };
+}
+
+export function findStashResonanceMatches(hero, relicStash) {
+  const eqSet = new Set(hero?.artifacts || []);
+  const stash = Array.isArray(relicStash) ? relicStash : [];
+  const { setCounts } = getHeroSetSummary(hero);
+  const completableStashIndices = new Set();
+  const plan = [];
+  const setKeys = [];
+  for (const sk of Object.keys(ARTIFACT_SETS)) {
+    const need = ARTIFACT_SETS[sk]?.need || 2;
+    const c = setCounts[sk] || 0;
+    if (!(c > 0 && c < need)) continue;
+    let pickedForSet = false;
+    for (let si = 0; si < stash.length; si++) {
+      const ak = stash[si];
+      if (!ak || eqSet.has(ak) || ARTIFACTS_FULL[ak]?.set !== sk) continue;
+      completableStashIndices.add(si);
+      if (!pickedForSet) {
+        pickedForSet = true;
+        plan.push({ stashIdx: si, artKey: ak, setKey: sk });
+        setKeys.push(sk);
+      }
+    }
+  }
+  return { plan, setKeys, completableStashIndices };
+}
+
+export function rollRestockArtifacts(state, rng = Math.random) {
+  const owned = getKingdomOwnedArtifacts(state);
+  const allKeys = Object.keys(ARTIFACTS_FULL);
+  const unownedPool = allKeys.filter(k => !owned.has(k));
+  const pickIdx = (len) => Math.max(0, Math.min(len - 1, Math.floor(rng() * len)));
+  const collectMissingMates = (heroList) => {
+    const cands = [];
+    const seen = new Set();
+    for (const h of heroList) {
+      if (!h) continue;
+      const sum = getHeroSetSummary(h);
+      for (const sk of sum.partialSets) {
+        for (const ak of allKeys) {
+          if (ARTIFACTS_FULL[ak]?.set === sk && !owned.has(ak) && !seen.has(ak)) {
+            seen.add(ak);
+            cands.push(ak);
+          }
+        }
+      }
+    }
+    return cands;
+  };
+  const primaryCands = state?.hero ? collectMissingMates([state.hero]) : [];
+  const otherHeroes = Array.isArray(state?.heroes) ? state.heroes.filter(h => h && h !== state?.hero) : [];
+  const pityCands = primaryCands.length ? primaryCands : collectMissingMates(otherHeroes);
+  const picks = [];
+  const pickedSet = new Set();
+  if (pityCands.length > 0) {
+    const p = pityCands[pickIdx(pityCands.length)];
+    picks.push(p);
+    pickedSet.add(p);
+  }
+  const remUnowned = unownedPool.filter(k => !pickedSet.has(k));
+  while (picks.length < 3 && remUnowned.length > 0) {
+    const k = remUnowned.splice(pickIdx(remUnowned.length), 1)[0];
+    picks.push(k);
+    pickedSet.add(k);
+  }
+  const remAll = allKeys.filter(k => !pickedSet.has(k));
+  while (picks.length < 3 && remAll.length > 0) {
+    const k = remAll.splice(pickIdx(remAll.length), 1)[0];
+    picks.push(k);
+    pickedSet.add(k);
+  }
+  return picks;
+}
+
+export function wouldSellingEquippedBreakSet(hero, artKey) {
+  const sk = ARTIFACTS_FULL[artKey]?.set;
+  const sd = sk && ARTIFACT_SETS[sk];
+  if (!sd) return false;
+  const arts = Array.isArray(hero?.artifacts) ? hero.artifacts : [];
+  let copies = 0;
+  for (const k of arts) {
+    if (k === artKey) copies++;
+  }
+  if (copies !== 1) return false;
+  const need = sd.need || 2;
+  const distinct = new Set();
+  for (const k of arts) {
+    if (ARTIFACTS_FULL[k]?.set === sk) distinct.add(k);
+  }
+  return distinct.size >= need && (distinct.size - 1) < need;
+}
+
 export class UI {
   constructor(handlers) {
     this.h = handlers;
     this.selectedScenario = 'classic';
     this.selectedClass = 'paladin';
     this.selectedMutators = new Set();
+    this._inboundSeed = null;
+    this._inboundHasSave = false;
+    this._inboundNoteEl = null;
+    this._lastSaveBrief = null;
+    this._startSaveBriefEl = null;
+    this._lastStartSlots = [];
+    this._startSaveArchiveBtn = null;
+    this._startCrownSummaryEl = null;
     this.questCollapsed = true;
     this.els = {
       topbar: $('topbar'), day: $('day'), weekBadge: $('week-badge'),
@@ -102,6 +2047,7 @@ export class UI {
     this._isRerenderingModal = false;
     this._spellMenuRender = null;
     this._hudMemo = Object.create(null);
+    this.questSideExpanded = false;
     this._domPerfStats = {
       hudSkips: 0,
       hudWrites: 0,
@@ -114,16 +2060,28 @@ export class UI {
     };
     this._townHoverMemo = null;
     this._tooltipCache = { html: '', w: 280, h: 96, vw: 0, vh: 0, fx: null, fy: null, visible: false };
+    this._battleLogUserOpened = false;
+    this._battleLogUserClosed = false;
+    this._lastTownDockH = null;
     this._initPerfMode();
+    if (typeof window !== 'undefined' && typeof document !== 'undefined'
+      && window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches) {
+      document.body?.classList?.add('is-touch-ui');
+    }
     if (typeof document !== 'undefined') {
       document.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'touch') {
           this._lastTouchAt = performance.now();
+          document.body?.classList?.add('is-touch-ui');
+        } else if (e.pointerType === 'mouse'
+          && !(typeof window !== 'undefined' && window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches)) {
+          document.body?.classList?.remove('is-touch-ui');
         }
         this.hideTooltip();
       }, { passive: true, capture: true });
       document.addEventListener('touchstart', () => {
         this._lastTouchAt = performance.now();
+        document.body?.classList?.add('is-touch-ui');
         this.hideTooltip();
       }, { passive: true, capture: true });
     }
@@ -161,10 +2119,10 @@ export class UI {
           heroClass: this.selectedClass,
           mapSeed: rawSeed || null,
           mutators: [...this.selectedMutators],
-        });
+        }, btn);
       };
     });
-    $('btn-continue-save').onclick = () => handlers.onContinueSave();
+    $('btn-continue-save').onclick = () => handlers.onContinueSave?.($('btn-continue-save'));
     $('btn-retreat').onclick = () => handlers.onRetreat();
     $('btn-settings').onclick = () => handlers.onSettings();
 
@@ -187,7 +2145,7 @@ export class UI {
       if (moreBtn) moreBtn.setAttribute('aria-expanded', morePanel && !morePanel.classList.contains('hidden') ? 'true' : 'false');
     };
     syncStartPanelsAria();
-    bindClick('btn-start-recommended', () => handlers.onStartRecommended?.());
+    bindClick('btn-start-recommended', () => handlers.onStartRecommended?.($('btn-start-recommended')));
     bindClick('btn-start-custom', () => {
       if (!customPanel) return;
       const willOpen = customPanel.classList.contains('hidden');
@@ -225,13 +2183,39 @@ export class UI {
         returnBtn?.focus?.({ preventScroll: true });
       });
     }
-    bindClick('btn-primary-action', () => { this.hideTooltip(); this.h.onPrimaryAction?.(); });
+    const paBtn = $('btn-primary-action');
+    if (paBtn) {
+      paBtn.onclick = () => {
+        this.h.onPrimaryActionPreview?.(false);
+        this.hideTooltip();
+        this.h.onPrimaryAction?.();
+      };
+      if (!paBtn.dataset?.paPreviewBound) {
+        if (paBtn.dataset) paBtn.dataset.paPreviewBound = '1';
+        paBtn.addEventListener?.('pointerenter', () => {
+          if (!paBtn.disabled) this.h.onPrimaryActionPreview?.(true);
+        });
+        paBtn.addEventListener?.('pointerleave', () => {
+          this.h.onPrimaryActionPreview?.(false);
+        });
+        paBtn.addEventListener?.('focus', () => {
+          let vis = true;
+          try { if (typeof paBtn.matches === 'function') vis = paBtn.matches(':focus-visible'); } catch (e) {}
+          if (vis && !paBtn.disabled) this.h.onPrimaryActionPreview?.(true);
+        });
+        paBtn.addEventListener?.('blur', () => {
+          this.h.onPrimaryActionPreview?.(false);
+        });
+      }
+    }
     bindClick('btn-battle-aux-toggle', () => {
       const bb = this.els.battlebar || $('battlebar');
       const btn = $('btn-battle-aux-toggle');
       if (!bb || !btn) return;
       const open = bb.classList.toggle('aux-open');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      this._syncBattlebarClearance();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => this._syncBattlebarClearance());
       playRichSfx('ui_tab');
     });
     $('btn-start-campaign')?.classList.remove('btn-primary');
@@ -247,6 +2231,9 @@ export class UI {
       // 标题页同步呈现指挥官军衔与成就达成进度
       this.syncStartProgressTooltips();
       this.renderStartPickers();
+      this.syncStartSaveBrief?.();
+      this.syncStartSaveArchiveBtn?.();
+      this.syncInboundSeedUi?.();
       handlers.onLangChange?.();
       this._upgradeCustomTooltipsIn(this.els.startScreen);
       this.toast(getLang() === 'en' ? 'Switched to English UI' : '已切换为简体中文界面', 'good');
@@ -272,6 +2259,7 @@ export class UI {
     });
 
     // 渲染标题页剧本与职业选择器并应用语言偏好
+    this.syncStartSaveArchiveBtn([]);
     this.syncStartProgressTooltips();
     this.renderStartPickers();
     this._bindBattleActionTooltips();
@@ -716,16 +2704,105 @@ export class UI {
       if (tStr) setStartTip(btn, tStr);
     });
     this._upgradeCustomTooltipsIn(this.els.startScreen);
+    if (this._lastBootProgress) {
+      this.setBootProgress(this._lastBootProgress.stage, this._lastBootProgress.detail);
+    }
+  }
+
+  setBootProgress(stage, detail = {}) {
+    const safeDetail = detail && typeof detail === 'object' ? { ...detail } : {};
+    this._lastBootProgress = { stage, detail: safeDetail };
+    if (typeof document === 'undefined') return null;
+    let el = document.getElementById?.('start-boot-status') || null;
+    if (!el) {
+      const card = document.querySelector?.('.start-card');
+      if (!card || typeof document.createElement !== 'function') return null;
+      el = document.createElement('div');
+      el.id = 'start-boot-status';
+      el.className = 'start-boot-status';
+      el.setAttribute?.('role', 'status');
+      el.setAttribute?.('aria-live', 'polite');
+      const customPanel = document.getElementById?.('start-custom-panel') || card.querySelector?.('#start-custom-panel');
+      if (customPanel && customPanel.parentNode === card && typeof card.insertBefore === 'function') {
+        card.insertBefore(el, customPanel);
+      } else if (typeof card.appendChild === 'function') {
+        card.appendChild(el);
+      }
+    }
+    const isDegraded = !!safeDetail.degraded || stage === 'error';
+    const isLoading = stage === 'models' || stage === 'world';
+    const isReady = stage === 'ready' && !safeDetail.degraded;
+    el.classList?.toggle('is-loading', isLoading);
+    el.classList?.toggle('is-ready', isReady);
+    el.classList?.toggle('is-degraded', isDegraded);
+    el.textContent = formatBootProgressText(stage, safeDetail);
+    return el;
+  }
+
+  updateOfflineSection(snapshot) {
+    const panel = $('set-offline-panel');
+    if (!panel) return null;
+    const st = formatOfflineUiState(snapshot);
+    if (panel.dataset) panel.dataset.offlineStatus = st.status;
+    const badge = $('set-offline-badge');
+    if (badge) {
+      badge.textContent = st.badgeText;
+      for (const cls of ['is-uncontrolled', 'is-preparing', 'is-ready', 'is-missing']) {
+        badge.classList?.toggle(cls, cls === `is-${st.status}`);
+      }
+    }
+    const detail = $('set-offline-detail');
+    if (detail) detail.textContent = st.detailText;
+    const prepBtn = $('btn-offline-prepare');
+    if (prepBtn) {
+      prepBtn.textContent = st.prepareLabel;
+      prepBtn.disabled = st.isBusy;
+      if (st.isBusy) prepBtn.setAttribute?.('aria-busy', 'true');
+      else prepBtn.removeAttribute?.('aria-busy');
+    }
+    const recheckBtn = $('btn-offline-recheck');
+    if (recheckBtn) {
+      recheckBtn.disabled = st.isBusy;
+    }
+    return st;
   }
 
   // ---------- 开始画面剧本与英雄职业选择器 ----------
   renderStartPickers() {
+    const profile = getProfile() || {};
+    const cleared = profile.clearedScenarios || {};
+    const clearedCls = profile.clearedClasses || {};
+    const realmIds = ['classic', 'twin_crowns', 'ashen', 'skirmish'];
+    const heroIds = ['paladin', 'archmage', 'ranger', 'warlord'];
+    const realmDone = realmIds.filter(id => !!cleared[id]).length;
+    const heroDone = heroIds.filter(id => !!clearedCls[id]).length;
+    const customPanel = $('start-custom-panel');
+    let crownEl = $('start-crown-summary') || this._startCrownSummaryEl || null;
+    if (!crownEl && customPanel && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      crownEl = document.createElement('div');
+      crownEl.id = 'start-crown-summary';
+      crownEl.className = 'start-crown-summary';
+      const firstSec = customPanel.querySelector?.('.setup-section') || null;
+      if (firstSec && typeof customPanel.insertBefore === 'function') {
+        customPanel.insertBefore(crownEl, firstSec);
+      } else if (typeof customPanel.prepend === 'function') {
+        customPanel.prepend(crownEl);
+      } else if (typeof customPanel.appendChild === 'function') {
+        customPanel.appendChild(crownEl);
+      }
+      this._startCrownSummaryEl = crownEl;
+    }
+    if (crownEl) {
+      crownEl.textContent = i18nT('start.crownSummary', getLang() === 'en' ? '👑 Realms {s}/4 · Heroes {c}/4' : '👑 大陆 {s}/4 · 统帅 {c}/4')
+        .replaceAll('{s}', String(realmDone))
+        .replaceAll('{c}', String(heroDone));
+    }
+
     const sp = $('scenario-picker'), sd = $('scenario-desc');
     if (sp) {
       sp.setAttribute('role', 'tablist');
       sp.setAttribute('aria-label', i18nT('start.scenAria', '选择战役剧本'));
       const renderScen = (refocusId = null) => {
-        const cleared = getProfile().clearedScenarios || {};
         const scList = Object.values(SCENARIOS);
         sp.innerHTML = scList.map(sc => {
           const isSel = this.selectedScenario === sc.id;
@@ -774,18 +2851,24 @@ export class UI {
       cp.setAttribute('role', 'tablist');
       cp.setAttribute('aria-label', i18nT('start.heroAria', '选择起始英雄职业'));
       const renderCls = (refocusId = null) => {
+        const en = getLang() === 'en';
         const hcList = Object.values(HERO_CLASSES);
         cp.innerHTML = hcList.map(hc => {
           const isSel = this.selectedClass === hc.id;
           const nm = i18nT('cls.' + hc.id, hc.name.split(' · ')[0]);
           const tg = i18nT('clstag.' + hc.id, hc.name.split(' · ')[1] || hc.title);
-          const clsTip = `${nm} · ${tg}\n${getLang() === 'en' ? i18nT('clsdesc.' + hc.id, hc.specialty) : hc.specialty}`.replace(/"/g, '&quot;');
-          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}" data-ctip="${clsTip}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${nm} · ${tg}" tabindex="0">
+          const bestDay = clearedCls[hc.id];
+          const bestMeta = bestDay ? (en ? ` · Cleared ${bestDay}d` : ` · 已通关 ${bestDay}天`) : '';
+          const crownHtml = bestDay ? ' <small class="pick-crown-badge">👑</small>' : (isSel ? ' <small class="pick-sel-mark">✦</small>' : '');
+          const bestSpan = bestDay ? ` <span class="pick-cls-best">${en ? `${bestDay}d` : `${bestDay}天`}</span>` : '';
+          const clsTip = `${nm} · ${tg}${bestMeta}\n${en ? i18nT('clsdesc.' + hc.id, hc.specialty) : hc.specialty}`.replace(/"/g, '&quot;');
+          const clsAria = `${nm} · ${tg}${bestMeta}`;
+          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}" data-ctip="${clsTip}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${clsAria}" tabindex="0">
             <div class="pick-hero-row">
               <span class="pick-portrait-ring ${isSel ? 'is-sel' : ''}">${heroPortrait(hc.id, 34)}</span>
               <div class="pick-hero-meta">
-                <div class="pick-name">${nm}${isSel ? ' <small class="pick-sel-mark">✦</small>' : ''}</div>
-                <div class="pick-tag">${tg}</div>
+                <div class="pick-name">${nm}${crownHtml}</div>
+                <div class="pick-tag">${tg}${bestSpan}</div>
               </div>
             </div>
           </div>`;
@@ -847,6 +2930,159 @@ export class UI {
         if (refocusId) mp.querySelector(`[data-mut="${refocusId}"]`)?.focus({ preventScroll: true });
       };
       renderMuts();
+    }
+    if (this._lastBootProgress) {
+      this.setBootProgress(this._lastBootProgress.stage, this._lastBootProgress.detail);
+    }
+    this.syncInboundSeedUi?.();
+  }
+
+  applyInboundSeedChallenge(inbound, { hasSave = false } = {}) {
+    const seedNorm = typeof inbound?.seed === 'string' ? inbound.seed.trim().toUpperCase() : '';
+    if (!seedNorm || !/^[A-Z0-9-]{1,16}$/.test(seedNorm)) {
+      this.clearInboundSeedChallenge();
+      return;
+    }
+    const scenario = Object.prototype.hasOwnProperty.call(SCENARIOS, inbound.scenario) ? inbound.scenario : 'classic';
+    const diff = (inbound.diff === 'easy' || inbound.diff === 'normal' || inbound.diff === 'hard') ? inbound.diff : 'normal';
+    const heroClass = Object.prototype.hasOwnProperty.call(HERO_CLASSES, inbound.heroClass) ? inbound.heroClass : 'paladin';
+    const seen = new Set();
+    const mutators = [];
+    if (Array.isArray(inbound.mutators)) {
+      for (const raw of inbound.mutators) {
+        const k = typeof raw === 'string' ? raw.trim() : '';
+        if (!k || seen.has(k) || !Object.prototype.hasOwnProperty.call(MUTATORS, k)) continue;
+        seen.add(k);
+        mutators.push(k);
+        if (mutators.length >= 6) break;
+      }
+    }
+    const wasHasSave = !!this._inboundHasSave;
+    this._inboundSeed = { ...inbound, seed: seedNorm, scenario, diff, heroClass, mutators };
+    this._inboundHasSave = !!hasSave;
+    let inboundNote = null;
+    this.selectedScenario = scenario;
+    this.selectedClass = heroClass;
+    this.selectedMutators = new Set(mutators);
+    this.renderStartPickers?.();
+    const seedInput = $('map-seed');
+    if (seedInput) seedInput.value = seedNorm;
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll?.('button[data-diff]')?.forEach?.(btn => {
+        btn?.classList?.toggle?.('diff-rec', btn.dataset?.diff === diff);
+      });
+    }
+    if (!this._inboundHasSave) {
+      if (wasHasSave) {
+        $('start-custom-panel')?.classList?.add?.('hidden');
+        $('btn-start-custom')?.setAttribute?.('aria-expanded', 'false');
+      }
+      const note = $('seed-inbound-note') || this._inboundNoteEl;
+      if (note) {
+        if (typeof note.remove === 'function') note.remove();
+        else note.parentNode?.removeChild?.(note);
+      }
+      this._inboundNoteEl = null;
+      const sub = $('start-rec-sub');
+      if (sub) {
+        if (!sub.dataset) sub.dataset = {};
+        sub.dataset.inboundSeed = seedNorm;
+      }
+    } else {
+      const sub = $('start-rec-sub');
+      if (sub) {
+        if (sub.dataset && 'inboundSeed' in sub.dataset) delete sub.dataset.inboundSeed;
+        sub.textContent = i18nT('start.recSub', getLang() === 'en' ? 'Emerald Isle · Normal · Paladin' : '翡翠龙岛 · 普通 · 圣殿骑士');
+      }
+      const customPanel = $('start-custom-panel');
+      const morePanel = $('start-more-panel');
+      const customBtn = $('btn-start-custom');
+      const moreBtn = $('btn-start-more');
+      customPanel?.classList?.remove?.('hidden');
+      morePanel?.classList?.add?.('hidden');
+      customBtn?.setAttribute?.('aria-expanded', 'true');
+      moreBtn?.setAttribute?.('aria-expanded', 'false');
+      if (customPanel) {
+        let note = $('seed-inbound-note') || this._inboundNoteEl;
+        if (!note && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+          note = document.createElement('div');
+          note.id = 'seed-inbound-note';
+          note.className = 'seed-inbound-note';
+          note.setAttribute?.('role', 'status');
+          if (typeof customPanel.prepend === 'function') {
+            customPanel.prepend(note);
+          } else if (customPanel.firstChild && typeof customPanel.insertBefore === 'function') {
+            customPanel.insertBefore(note, customPanel.firstChild);
+          } else if (typeof customPanel.appendChild === 'function') {
+            customPanel.appendChild(note);
+          }
+        }
+        this._inboundNoteEl = note || null;
+        inboundNote = note || null;
+      }
+    }
+    this.syncInboundSeedUi(inboundNote);
+  }
+
+  syncInboundSeedUi(noteEl = null) {
+    const cfg = this._inboundSeed;
+    if (!cfg?.seed) return;
+    const en = getLang() === 'en';
+    const seedStr = String(cfg.seed).trim().toUpperCase();
+    if (!this._inboundHasSave) {
+      const sub = $('start-rec-sub');
+      if (sub) {
+        const scenKey = Object.prototype.hasOwnProperty.call(SCENARIOS, cfg.scenario) ? cfg.scenario : 'classic';
+        const diffKey = (cfg.diff === 'easy' || cfg.diff === 'normal' || cfg.diff === 'hard') ? cfg.diff : 'normal';
+        const heroKey = Object.prototype.hasOwnProperty.call(HERO_CLASSES, cfg.heroClass) ? cfg.heroClass : 'paladin';
+        const scenLabel = i18nT('scen.' + scenKey, SCENARIOS[scenKey]?.name || scenKey);
+        const diffLabel = i18nT({ easy: 'start.easy', normal: 'start.norm', hard: 'start.hard' }[diffKey], diffKey);
+        const heroFallback = HERO_CLASSES[heroKey]?.name?.split(' · ')?.[1] || HERO_CLASSES[heroKey]?.title || heroKey;
+        const heroLabel = i18nT('clstag.' + heroKey, heroFallback);
+        if (!sub.dataset) sub.dataset = {};
+        sub.dataset.inboundSeed = seedStr;
+        sub.textContent = i18nT(
+          'start.inboundSub',
+          en
+            ? '🎲 Seed Challenge: {seed} · {scen} · {diff} · {hero}'
+            : '🎲 同种挑战：{seed} · {scen} · {diff} · {hero}'
+        )
+          .replaceAll('{seed}', seedStr)
+          .replaceAll('{scen}', scenLabel)
+          .replaceAll('{diff}', diffLabel)
+          .replaceAll('{hero}', heroLabel);
+      }
+    } else {
+      const note = noteEl || $('seed-inbound-note') || this._inboundNoteEl;
+      if (note) {
+        note.textContent = i18nT(
+          'start.inboundNote',
+          en
+            ? "🎲 Friend's seed {seed} loaded — pick difficulty below to start"
+            : '🎲 已载入好友种子 {seed}，点下方难度即刻开战'
+        ).replaceAll('{seed}', seedStr);
+      }
+    }
+  }
+
+  clearInboundSeedChallenge() {
+    this._inboundSeed = null;
+    this._inboundHasSave = false;
+    const sub = $('start-rec-sub');
+    if (sub) {
+      if (sub.dataset && 'inboundSeed' in sub.dataset) delete sub.dataset.inboundSeed;
+      sub.textContent = i18nT('start.recSub', getLang() === 'en' ? 'Emerald Isle · Normal · Paladin' : '翡翠龙岛 · 普通 · 圣殿骑士');
+    }
+    const note = $('seed-inbound-note') || this._inboundNoteEl;
+    if (note) {
+      if (typeof note.remove === 'function') note.remove();
+      else note.parentNode?.removeChild?.(note);
+    }
+    this._inboundNoteEl = null;
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll?.('button[data-diff]')?.forEach?.(btn => {
+        btn?.classList?.toggle?.('diff-rec', btn.dataset?.diff === 'normal');
+      });
     }
   }
 
@@ -1001,6 +3237,17 @@ export class UI {
     this._setHtmlIfChanged('topGold', this.els.rGold, `${state.res.gold}<small class="inc">+${inc.gold}</small>`);
     this._setHtmlIfChanged('topWood', this.els.rWood, `${state.res.wood}<small class="inc">+${inc.wood}</small>`);
     this._setHtmlIfChanged('topOre', this.els.rOre, `${state.res.ore}<small class="inc">+${inc.ore}</small>`);
+    const curRes = { gold: Number(state?.res?.gold) || 0, wood: Number(state?.res?.wood) || 0, ore: Number(state?.res?.ore) || 0 };
+    if (!this._prevTopbarRes) {
+      this._prevTopbarRes = curRes;
+    } else {
+      for (const [k, el] of [['gold', this.els.rGold], ['wood', this.els.rWood], ['ore', this.els.rOre]]) {
+        const delta = curRes[k] - this._prevTopbarRes[k];
+        this._prevTopbarRes[k] = curRes[k];
+        if (delta > 0) this._pulseResPill(k, el, true);
+        else if (delta < 0) this._pulseResPill(k, el, false);
+      }
+    }
     const grailGold = bd.grailGold || 0;
     const civicGold = Math.max(0, (bd.bGold || 0) - grailGold);
     const civicLabel = (bld.capitol && bld.city_hall)
@@ -1079,7 +3326,12 @@ export class UI {
     const allSpent = readyHeroes.length === 0;
     const endBtn = $('btn-endturn');
     if (endBtn) {
-      if (!paActive) {
+      const hasEndturnInc = endBtn.classList.contains('has-endturn-income');
+      if (hasEndturnInc) {
+        if (state.mode === 'map') {
+          endBtn.classList.add('btn-primary', 'btn-endturn-ready', 'pulse-ready');
+        }
+      } else if (!paActive) {
         endBtn.classList.toggle('btn-endturn-ready', allSpent && state.mode === 'map');
         endBtn.classList.toggle('pulse-ready', allSpent && state.mode === 'map');
       } else {
@@ -1100,6 +3352,43 @@ export class UI {
         : `结束回合 (空格)：进入第 ${d + 1} 天，预计入账 +${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿`);
     }
     this.syncCastleReadyDot(state);
+  }
+
+  resetTopbarResourceBaseline(res = null) {
+    if (this._resPulseTimers) {
+      for (const k of ['gold', 'wood', 'ore']) {
+        clearTimeout(this._resPulseTimers[k]);
+        this._resPulseTimers[k] = null;
+      }
+    }
+    for (const el of [this.els?.rGold, this.els?.rWood, this.els?.rOre]) {
+      el?.parentElement?.classList?.remove('is-gain-pulse', 'is-spend-pulse');
+    }
+    if (res && typeof res === 'object') {
+      this._prevTopbarRes = {
+        gold: Number(res.gold) || 0,
+        wood: Number(res.wood) || 0,
+        ore: Number(res.ore) || 0,
+      };
+    } else {
+      this._prevTopbarRes = null;
+    }
+  }
+
+  _pulseResPill(key, el, isGain) {
+    const pill = el?.parentElement;
+    if (!pill) return;
+    this._resPulseTimers = this._resPulseTimers || {};
+    clearTimeout(this._resPulseTimers[key]);
+    pill.classList?.remove('is-gain-pulse', 'is-spend-pulse');
+    void pill.offsetWidth;
+    const cls = isGain ? 'is-gain-pulse' : 'is-spend-pulse';
+    const dur = isGain ? 220 : 180;
+    pill.classList?.add(cls);
+    this._resPulseTimers[key] = setTimeout(() => {
+      pill.classList?.remove(cls);
+      this._resPulseTimers[key] = null;
+    }, dur);
   }
 
   /** 检测城堡是否有可立即建造的城镇建筑/兵营升级，或有驻防部队等待编入 */
@@ -1191,7 +3480,7 @@ export class UI {
   }
 
   // ---------- 右上战役目标追踪器（支持点击条目快捷导航至目标/城堡！） ----------
-  updateQuestTracker(state, world) {
+  updateQuestTracker(state, world, midgameObj = null, topEnemyThreat = undefined) {
     if (!this.els.qtBody || !world) return;
     const objs = [...world.objects.values()];
     const bossAlive = objs.some(o => o.kind === 'monster' && o.data.boss);
@@ -1200,12 +3489,72 @@ export class UI {
     const obFound = state.obelisksVisited || 0;
     const grailDone = !!(state.buildings && state.buildings.grail_shrine);
     const en = getLang() === 'en';
-    const items = [
-      { key: 'boss', main: true, done: !bossAlive, goIcon: 'compass', text: bossAlive ? (en ? 'Conquer the [Black Dragon Lair]' : '征服东北角【黑龙巢穴】') : (en ? 'Black Dragon Defeated!' : '已击败黑龙巢穴！') },
-      { key: 'enemyCastle', done: enemyCastles === 0, goIcon: 'compass', text: enemyCastles > 0 ? (en ? `Capture Enemy Castle (${enemyCastles} left)` : `收复敌方城堡（剩余 ${enemyCastles} 座）`) : (en ? 'All Enemy Castles Liberated!' : '敌方城堡已全数光复！') },
+    const stage = (state.won || midgameObj?.stage === 'roam') ? 'roam' : (midgameObj?.stage || null);
+    let mainItem;
+    if (stage === 'roam') {
+      mainItem = {
+        key: 'roam', main: true, done: true, goIcon: 'compass', extraCls: '',
+        text: i18nT('qt.stageRoam', en ? 'Cleared · Free Roam' : '已通关 · 自由探索'),
+      };
+    } else if (stage === 'boss') {
+      mainItem = {
+        key: 'boss', main: true, done: false, goIcon: 'compass', extraCls: 'is-stage-boss',
+        text: i18nT('qt.stageBoss', en ? 'Final Battle · Ready' : '黑龙决战 · 战力就绪'),
+      };
+    } else if (stage === 'siege') {
+      const fortDef = i18nT('pa.siegeDefault', en ? 'Enemy Fort' : '暗黑堡垒');
+      const rawFortName = midgameObj?.castleName ? String(midgameObj.castleName) : '';
+      const fortName = rawFortName
+        ? (en ? enemyNameLabel(rawFortName, fortDef) : (rawFortName === 'Enemy Fort' ? fortDef : rawFortName))
+        : fortDef;
+      mainItem = {
+        key: 'midgame', main: true, done: false, goIcon: 'compass', extraCls: 'is-stage-siege',
+        text: i18nT('qt.stageSiege', en ? 'Seize Fort · {name}' : '夺取据点 · 攻占{name}').replace('{name}', fortName),
+      };
+    } else if (stage === 'buildup') {
+      const tier = midgameObj?.threatTier;
+      const validDir = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].includes(midgameObj?.dirKey) ? midgameObj.dirKey : '';
+      let extraCls = 'is-stage-buildup';
+      let txt;
+      if (midgameObj?.bossExplored) {
+        if (tier === 'deadly') {
+          extraCls += ' is-tier-deadly';
+          txt = i18nT('qt.stageDeadly', en ? 'Dragon: Deadly · Reinforce' : '黑龙：极危 · 优先补兵');
+        } else if (tier === 'hard') {
+          extraCls += ' is-tier-hard';
+          txt = i18nT('qt.stageHard', en ? 'Dragon: Rival · Build Army' : '黑龙：劲敌 · 建议整军');
+        } else {
+          txt = i18nT('qt.stageBuildup', en ? 'Build Up · Rally Forces' : '整军推进 · 集结备战');
+        }
+      } else if (validDir) {
+        const dirLbl = i18nT(`qt.dir.${validDir}`, validDir);
+        txt = i18nT('qt.stageScout', en ? 'Scout {dir} · Find Dragon Lair' : '向{dir}探路 · 搜寻黑龙巢穴').replace('{dir}', dirLbl);
+      } else {
+        txt = i18nT('qt.stageBuildup', en ? 'Build Up · Rally Forces' : '整军推进 · 集结备战');
+      }
+      mainItem = { key: 'midgame', main: true, done: false, goIcon: 'compass', extraCls, text: txt };
+    } else {
+      mainItem = {
+        key: 'boss', main: true, done: !bossAlive, goIcon: 'compass', extraCls: '',
+        text: bossAlive ? (en ? 'Conquer the [Black Dragon Lair]' : '征服东北角【黑龙巢穴】') : (en ? 'Black Dragon Defeated!' : '已击败黑龙巢穴！'),
+      };
+    }
+    const sideItems = [];
+    if (stage === 'siege') {
+      sideItems.push({
+        key: 'boss', done: !bossAlive, goIcon: 'compass',
+        text: bossAlive ? (en ? 'Conquer the [Black Dragon Lair]' : '征服东北角【黑龙巢穴】') : (en ? 'Black Dragon Defeated!' : '已击败黑龙巢穴！'),
+      });
+    } else {
+      sideItems.push({
+        key: 'enemyCastle', done: enemyCastles === 0, goIcon: 'compass',
+        text: enemyCastles > 0 ? (en ? `Capture Enemy Castle (${enemyCastles} left)` : `收复敌方城堡（剩余 ${enemyCastles} 座）`) : (en ? 'All Enemy Castles Liberated!' : '敌方城堡已全数光复！'),
+      });
+    }
+    sideItems.push(
       { key: 'barracks', done: !!state.barracksUpgraded, goIcon: state.barracksUpgraded ? 'compass' : 'castle', text: en ? 'Upgrade Barracks for Elite Troops' : '升级兵营解锁精锐禁卫军' },
       { key: 'grail', done: grailDone, goIcon: (state.grailFound && !grailDone) ? 'castle' : 'compass', text: grailDone ? (en ? 'Grail Shrine Built!' : '已建圣杯神殿（帝国巅峰）') : (state.grailFound ? (en ? 'Return Grail to Castle!' : '携带圣杯回城堡修建神殿！') : (en ? `Visit Ancient Obelisks (${obFound}/${obTotal})` : `参悟远古方尖碑 (${obFound}/${obTotal})`)) },
-    ];
+    );
     const seerObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut' && o.data.accepted && !o.data.claimed);
     if (seerObj) {
       const qk = seerObj.data.questKind;
@@ -1218,7 +3567,7 @@ export class UI {
         : qk === 'level_hero'
           ? (en ? 'Seer Quest: Reach Hero Lv.3' : '先知悬赏：英雄升至 Lv.3')
           : (en ? 'Seer Quest: Capture Mines' : '先知悬赏：占领矿场');
-      items.push({ key: 'seer', done: cur >= tgt, goIcon: 'compass', text: `${lbl} (${Math.min(cur, tgt)}/${tgt})` });
+      sideItems.push({ key: 'seer', done: cur >= tgt, goIcon: 'compass', text: `${lbl} (${Math.min(cur, tgt)}/${tgt})` });
     }
     const curReg = world.hero ? getRegionAt(world.hero.x, world.hero.y, state.scenario, world.type?.length || 40, world.type?.[0]?.length || 40) : null;
     const regCount = (state.discoveredRegions || ['royal_heartland']).length;
@@ -1227,11 +3576,22 @@ export class UI {
       ? `<div style="font-size:11px;color:#fde047;background:rgba(120,82,16,.42);border:1px solid rgba(250,204,21,.45);border-radius:6px;padding:3px 7px;margin-bottom:5px;font-weight:700">📜 ${campaignChapterTitle(campCh.chapter, campCh.title)}</div>`
       : '';
     const escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const visEnemy = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]);
+    const threatEh = (topEnemyThreat?.eh && world.visible?.[topEnemyThreat.eh.x]?.[topEnemyThreat.eh.y] && (!world.objects?.get || world.objects.get(`${topEnemyThreat.eh.x},${topEnemyThreat.eh.y}`) === topEnemyThreat.eh))
+      ? topEnemyThreat.eh
+      : null;
+    const visEnemy = threatEh || (topEnemyThreat === undefined ? (world.enemyHeroes || []).find(eh => eh && world.visible?.[eh.x]?.[eh.y]) : null);
+    const threatFc = (threatEh && topEnemyThreat?.forecast?.state) ? topEnemyThreat.forecast : null;
     const enemyWarnTip = en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将';
-    const enemyWarnLbl = visEnemy ? (en ? `Enemy Spotted: ${enemyNameLabel(visEnemy.data?.name, 'Shadow Lord')}` : `敌将逼近：${visEnemy.data?.name || '暗影领主'}`) : '';
+    const enemyDispName = visEnemy ? (en ? enemyNameLabel(visEnemy.data?.name, 'Shadow Lord') : (visEnemy.data?.name || '暗影领主')) : '';
+    const enemyWarnLbl = visEnemy
+      ? (threatFc
+          ? formatEnemyQtLabel(threatFc, enemyDispName)
+          : (en ? `Enemy Spotted: ${enemyDispName}` : `敌将逼近：${enemyDispName}`))
+      : '';
+    const enemyWarnCls = threatFc ? ` is-intent-${resolveEnemyCssCls(threatFc)}` : '';
+    const enemyIntentAttr = threatFc ? ` data-enemy-intent="${escAttr(threatFc.state)}"` : '';
     const enemyWarnHtml = visEnemy
-      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" data-otip-t="${escAttr(enemyWarnLbl)}" data-otip-d="${escAttr(enemyWarnTip)}" aria-label="${escAttr(`${enemyWarnLbl} — ${enemyWarnTip}`)}"><span class="qt-check">⚠</span><span class="qt-label">${enemyWarnLbl}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
+      ? `<button type="button" class="qt-item qt-warn-item${enemyWarnCls}" data-qt-go="enemyHero"${enemyIntentAttr} data-otip-t="${escAttr(enemyWarnLbl)}" data-otip-d="${escAttr(enemyWarnTip)}" aria-label="${escAttr(`${enemyWarnLbl} — ${enemyWarnTip}`)}"><span class="qt-check">⚠</span><span class="qt-label">${escHtmlUi(enemyWarnLbl)}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
       : '';
     const grailObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
     const grailRevealed = !state.grailFound && !grailDone && !!(world.grailPos || grailObj);
@@ -1247,15 +3607,40 @@ export class UI {
       : '');
     const flyTip = i18nT('qt.flyTip', '点击平滑飞跃镜头定位目标');
     const castleTip = i18nT('qt.castleTip', '点击打开城堡建设与招募');
-    const qtHtml = regHtml + items.map(it => {
-      const itTip = it.goIcon === 'castle' ? castleTip : flyTip;
-      return `<button type="button" class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" data-otip-t="${escAttr(it.text)}" data-otip-d="${escAttr(itTip)}" aria-label="${escAttr(`${it.text} — ${itTip}`)}">
+    const locateOnlyTip = i18nT('qt.locateOnlyTip', en ? 'Click to locate only (bottom-left action executes)' : '点击仅定位目标（左下主行动负责执行）');
+    const renderItem = (it) => {
+      const itTip = it.main ? locateOnlyTip : (it.goIcon === 'castle' ? castleTip : flyTip);
+      const cls = `qt-item${it.main ? ' main' : ''}${it.done ? ' done' : ''}${it.extraCls ? ` ${it.extraCls}` : ''}`;
+      return `<button type="button" class="${cls}" data-qt-go="${it.key}" data-otip-t="${escAttr(it.text)}" data-otip-d="${escAttr(itTip)}" aria-label="${escAttr(`${it.text} — ${itTip}`)}">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
-         <span class="qt-label">${it.text}</span>
+         <span class="qt-label">${escHtmlUi(it.text)}</span>
          <span class="qt-go-ico" aria-hidden="true">${icon(it.goIcon || 'compass', 12)}</span>
        </button>`;
-    }).join('');
+    };
+    const sideDone = sideItems.filter(it => it.done).length;
+    const sideTotal = sideItems.length;
+    const fmtSideLabel = (exp) => `${exp ? '▾' : '▸'} ${i18nT(exp ? 'qt.sideHide' : 'qt.sideShow', exp ? '收起支线 ({done}/{total})' : '支线目标 ({done}/{total})').replace('{done}', String(sideDone)).replace('{total}', String(sideTotal))}`;
+    const sideExpanded = !!this.questSideExpanded;
+    const sideWrapHtml = sideTotal > 0
+      ? `<div class="qt-side-wrap">
+           <button type="button" id="qt-side-toggle" class="qt-side-toggle" aria-expanded="${sideExpanded ? 'true' : 'false'}" aria-controls="qt-side-list">${escHtmlUi(fmtSideLabel(sideExpanded))}</button>
+           <div id="qt-side-list" class="qt-side-list${sideExpanded ? '' : ' hidden'}">${sideItems.map(renderItem).join('')}</div>
+         </div>`
+      : '';
+    const qtHtml = regHtml + renderItem(mainItem) + sideWrapHtml;
     if (!this._setHtmlIfChanged('questTracker', this.els.qtBody, qtHtml)) return;
+    const sideToggle = this.els.qtBody.querySelector?.('#qt-side-toggle');
+    if (sideToggle) {
+      sideToggle.onclick = () => {
+        this.questSideExpanded = !this.questSideExpanded;
+        const exp = this.questSideExpanded;
+        const sideList = this.els.qtBody.querySelector?.('#qt-side-list');
+        if (sideList) sideList.classList.toggle('hidden', !exp);
+        sideToggle.setAttribute('aria-expanded', exp ? 'true' : 'false');
+        sideToggle.textContent = fmtSideLabel(exp);
+        this._hudMemo.questTracker = null;
+      };
+    }
     this.els.qtBody.querySelectorAll('[data-qt-go]').forEach(el => {
       el.onclick = () => { this.hideTooltip(); this.h.onQuestClick?.(el.dataset.qtGo); };
       this._attachOverworldTip(el, {
@@ -1295,7 +3680,7 @@ export class UI {
       if (this._hudMemo.heroSleepBtn !== sleepKey) {
         this._hudMemo.heroSleepBtn = sleepKey;
         sleepBtn.classList.toggle('hidden', !curH);
-        sleepBtn.textContent = isSleep ? i18nT('hero.wakeBtn', '☀ 唤醒 (Z)') : i18nT('hero.sleepBtn', '💤 休整 (Z)');
+        sleepBtn.innerHTML = formatHotkeyLabelHtml(isSleep ? i18nT('hero.wakeBtn', '☀ 唤醒 (Z)') : i18nT('hero.sleepBtn', '💤 休整 (Z)'));
         const sleepTip = en
           ? 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N'
           : '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过';
@@ -1377,7 +3762,7 @@ export class UI {
   }
 
   // ---------- 英雄栏 ----------
-  updateHeroBar(hero) {
+  updateHeroBar(hero, relicStash = [], opts = {}) {
     const en = getLang() === 'en';
     const xpNeed = hero.level * DIFF.xpThreshold;
     const xpPct = Math.min(100, (hero.xp / xpNeed) * 100).toFixed(1);
@@ -1386,7 +3771,16 @@ export class UI {
     const cls = HERO_CLASSES[hero.classId];
     const displayName = heroShortName(hero);
     const hArts = hero.artifacts || [];
-    const hasSet = Object.entries(ARTIFACT_SETS).some(([sk, sd]) => hArts.filter(k => ARTIFACTS_FULL[k]?.set === sk).length >= (sd.need || 2));
+    const setSum = getHeroSetSummary(hero);
+    const hasSet = setSum.activeCount > 0;
+    const relicN = hArts.length;
+    const relicStatHtml = relicN
+      ? (setSum.activeCount >= 1
+          ? `<span id="hb-relic-stat">${i18nT('hero.arts')} <b>${relicN}</b> · <b class="hb-set-badge is-active">★${setSum.activeCount}${en ? ` ${setSum.activeCount === 1 ? 'Set' : 'Sets'}` : '套'}</b></span>`
+          : (setSum.partialCount > 0
+              ? `<span id="hb-relic-stat">${i18nT('hero.arts')} <b>${relicN}</b> <span class="hb-set-badge is-partial">(1/2)</span></span>`
+              : `<span id="hb-relic-stat">${i18nT('hero.arts')} <b>${relicN}</b></span>`))
+      : '';
     const rankCls = (hasSet || (hero.level || 1) >= 7) ? 'rank-mythic' : ((hero.level || 1) >= 5 ? 'rank-gold' : ((hero.level || 1) >= 3 ? 'rank-silver' : ''));
     const hRankTitle = rankCls === 'rank-mythic' ? (en ? 'Mythic Commander' : '神话统帅')
       : rankCls === 'rank-gold' ? (en ? 'Grand Marshal' : '皇家大元帅')
@@ -1409,7 +3803,7 @@ export class UI {
             (cls ? `<span class="hero-class-tag">${i18nT('clstag.' + hero.classId, cls.name.split(' · ')[1] || cls.title)}</span>` : '') +
           `</div>` +
           `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span id="hb-mp-stat"${mpOverTip ? ` data-otip-t="${escAttr(en ? '⚡ Overcharged Mana' : '⚡ 星界魔力超载')}" data-otip-d="${escAttr(mpOverTip)}"` : ''}>${i18nT('hero.mp')} <b style="${hero.mp > hero.mpMax ? 'color:#c084fc' : ''}">${hero.mp > hero.mpMax ? '⚡' : ''}${hero.mp}/${hero.mpMax}</b></span>` +
-          `${hero.artifacts?.length ? `<span>${i18nT('hero.arts')} <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
+          `${relicStatHtml}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
         `</div>` +
       `</div>` +
       `<div class="xp-bar" id="hb-xp-bar" aria-label="${escAttr(xpTip)}"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
@@ -1441,22 +3835,49 @@ export class UI {
       }
     }
 
-    const armyHtml = hero.army.length
-      ? hero.army.map(a => {
-          const t = UNITS[a.type];
-          const uNm = unitName(a.type, t.name);
-          const traits = (UNIT_TRAITS[a.type] || []).map(tr => traitName(tr.id, tr.name)).join(' / ');
-          const chipHead = `${uNm} ×${a.count}`;
-          const chipDesc = en
-            ? `ATK ${t.atk} · DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]} · HP ${t.hp} · SPD ${t.spd}${traits ? `\n✦ ${traits}` : ''}\nClick to inspect full unit dossier`
-            : `攻${t.atk} · 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} · 速${t.spd}${traits ? `\n✦ ${traits}` : ''}\n点击查看完整兵种档案`;
-          const chipAria = `${chipHead} — ${chipDesc.replace(/\n/g, ' · ')}`;
-          return `<div class="chip army-chip" role="button" tabindex="0" data-unit-inspect="${a.type}" data-unit-count="${a.count}" data-otip-t="${escAttr(chipHead)}" data-otip-d="${escAttr(chipDesc)}" style="border-color:#3b82f6;cursor:pointer" aria-label="${escAttr(chipAria)}">
-            ${unitBadge(a.type, 15)}
-            ${uNm} <b>${a.count}</b></div>`;
-        }).join('')
+    const armyArr = Array.isArray(hero.army) ? hero.army : [];
+    const armyRawSum = armyArr.reduce((s, a) => s + evalStackPowerRaw(a), 0);
+    const armyTotalPwr = Math.round(armyRawSum);
+    const specSet = getHeroCombatSpecialtySet(hero);
+    const armyHtml = armyArr.length
+      ? (() => {
+          const sumHead = en ? `Army Power ${armyTotalPwr}` : `军团总战力 ${armyTotalPwr}`;
+          const sumDesc = en
+            ? `${armyArr.length}/7 stacks · Click or press H for Hero Sheet & Auto-Sort`
+            : `当前编队 ${armyArr.length}/7 槽 · 点击或按 H 打开英雄档案整编`;
+          const summaryChip = `<div class="chip hb-army-summary" id="hb-army-summary" role="button" tabindex="0" data-otip-t="${escAttr(sumHead)}" data-otip-d="${escAttr(sumDesc)}" aria-label="${escAttr(`${sumHead} · ${armyArr.length}/7`)}">⚔ ${armyTotalPwr} · ${armyArr.length}/7</div>`;
+          const stackChips = armyArr.map(a => {
+            const t = UNITS[a.type];
+            const uNm = unitName(a.type, t.name);
+            const stRaw = evalStackPowerRaw(a);
+            const stPwr = Math.round(stRaw);
+            const pct = Math.round((stRaw / Math.max(1, armyRawSum)) * 100);
+            const isSpec = specSet.has(a.type);
+            const canUp = !!(opts?.barracksUpgraded && BASE_TO_UPGRADE[a.type]);
+            const traits = (UNIT_TRAITS[a.type] || []).map(tr => traitName(tr.id, tr.name)).join(' / ');
+            const chipHead = `${uNm} ×${a.count}`;
+            const pwrLine = en
+              ? `⚔ Power ${stPwr} (${pct}%)${isSpec ? ' · ★Spec' : ''}${canUp ? ' · ⬆Upgradable' : ''}`
+              : `⚔ 战力 ${stPwr}（占 ${pct}%）${isSpec ? ' · ★专长' : ''}${canUp ? ' · ⬆可进阶' : ''}`;
+            const statLine = en
+              ? `ATK ${t.atk} · DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]} · HP ${t.hp} · SPD ${t.spd}${traits ? `\n✦ ${traits}` : ''}\nClick to inspect full unit dossier`
+              : `攻${t.atk} · 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} · 速${t.spd}${traits ? `\n✦ ${traits}` : ''}\n点击查看完整兵种档案`;
+            const chipDesc = `${pwrLine}\n${statLine}`;
+            const chipAria = `${chipHead} — ${chipDesc.replace(/\n/g, ' · ')}`;
+            return `<div class="chip army-chip${isSpec ? ' is-specialty' : ''}${canUp ? ' is-upgradable' : ''}" role="button" tabindex="0" data-unit-inspect="${a.type}" data-unit-count="${a.count}" data-otip-t="${escAttr(chipHead)}" data-otip-d="${escAttr(chipDesc)}" style="${(!isSpec && !canUp) ? 'border-color:#3b82f6;' : ''}cursor:pointer" aria-label="${escAttr(chipAria)}">
+            ${unitBadge(a.type, 15)}${isSpec ? '<span class="hb-spec-star" aria-hidden="true">★</span>' : ''}
+            ${uNm} <b>${a.count}</b>${canUp ? '<span class="hb-up-mark" aria-hidden="true">⬆</span>' : ''}</div>`;
+          }).join('');
+          return summaryChip + stackChips;
+        })()
       : `<div class="chip">${en ? 'No Troops' : '没有部队'}</div>`;
     if (this._setHtmlIfChanged('heroArmy', this.els.army, armyHtml)) {
+      const sumBtn = $('hb-army-summary');
+      if (sumBtn) {
+        sumBtn.onclick = () => { this.hideTooltip(); this.h.onOpenHeroSheet?.(); };
+        wireKbdClick(sumBtn);
+        this._attachOverworldTip(sumBtn, { id: 'hb-army-summary', key: 'H', below: false });
+      }
       this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
         el.onclick = () => { this.hideTooltip(); this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0); };
         wireKbdClick(el);
@@ -1471,6 +3892,311 @@ export class UI {
       this.els.mpFill.style.width = mpWidth;
     }
     this._setTextIfChanged('heroMpText', this.els.mpText, `${i18nT('hero.move')} ${fmtMove(hero.movePoints)}/${fmtMove(hero.moveMax)}`);
+  }
+
+  /** 通关老客无外部种子时，按推荐目标自动预选剧本/职业/词条/难度 */
+  applySmartVictoryPreselect(rec) {
+    if (!rec || this._inboundSeed) return false;
+    if (rec.scenario && Object.prototype.hasOwnProperty.call(SCENARIOS, rec.scenario)) {
+      this.selectedScenario = rec.scenario;
+    }
+    if (rec.heroClass && Object.prototype.hasOwnProperty.call(HERO_CLASSES, rec.heroClass)) {
+      this.selectedClass = rec.heroClass;
+    }
+    this.selectedMutators = new Set(
+      (Array.isArray(rec.mutators) ? rec.mutators : []).filter(k => Object.prototype.hasOwnProperty.call(MUTATORS, k))
+    );
+    if (typeof document !== 'undefined' && (rec.diff === 'easy' || rec.diff === 'normal' || rec.diff === 'hard')) {
+      document.querySelectorAll?.('button[data-diff]')?.forEach?.(btn => {
+        btn?.classList?.toggle?.('diff-rec', btn.dataset?.diff === rec.diff);
+      });
+    }
+    this.renderStartPickers();
+    return true;
+  }
+
+  /** 更新标题页主存档单行摘要条（0 按钮纯文本，动态挂载于 .start-primary-row 下） */
+  setStartSaveBrief(sv) {
+    this._lastSaveBrief = sv || null;
+    return this.syncStartSaveBrief();
+  }
+
+  syncStartSaveBrief() {
+    if (typeof document === 'undefined') return null;
+    let el = document.getElementById?.('start-save-brief') || this._startSaveBriefEl || null;
+    if (!el && typeof document.createElement === 'function') {
+      const card = document.querySelector?.('.start-card') || this.els?.startScreen?.querySelector?.('.start-card');
+      if (card) {
+        el = document.createElement('div');
+        el.id = 'start-save-brief';
+        el.className = 'start-save-brief hidden';
+        el.setAttribute?.('role', 'status');
+        const primRow = card.querySelector?.('.start-primary-row') || document.querySelector?.('.start-primary-row');
+        if (primRow && primRow.nextSibling && typeof card.insertBefore === 'function') {
+          card.insertBefore(el, primRow.nextSibling);
+        } else if (primRow && typeof primRow.after === 'function') {
+          primRow.after(el);
+        } else if (typeof card.appendChild === 'function') {
+          card.appendChild(el);
+        }
+        this._startSaveBriefEl = el;
+      }
+    }
+    if (!el) return null;
+    const sv = this._lastSaveBrief;
+    if (!sv?.state) {
+      el.classList?.add?.('hidden');
+      el.textContent = '';
+      el.removeAttribute?.('data-won');
+      if (el.dataset) delete el.dataset.won;
+      el.title = '';
+      return el;
+    }
+    const bs = sv.state;
+    const en = getLang() === 'en';
+    const scenKey = bs.scenario && Object.prototype.hasOwnProperty.call(SCENARIOS, bs.scenario) ? bs.scenario : 'classic';
+    const baseScenLabel = i18nT('scen.' + scenKey, SCENARIOS[scenKey]?.name || (en ? 'Emerald Isle' : '翡翠龙岛'));
+    const chNum = Number(bs.campaignChapter);
+    const scenLabel = chNum >= 1 ? campaignChapterTitle(chNum, baseScenLabel) : baseScenLabel;
+    const rawDiff = sv.diff || bs.diff;
+    const diffKey = (rawDiff === 'easy' || rawDiff === 'normal' || rawDiff === 'hard') ? rawDiff : 'normal';
+    const diffLabel = i18nT(
+      { easy: 'start.easy', normal: 'start.norm', hard: 'start.hard' }[diffKey],
+      en ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[diffKey]) : ({ easy: '简单', normal: '普通', hard: '困难' }[diffKey])
+    );
+    const heroObj = bs.hero || bs.heroes?.[bs.activeHeroIdx || 0] || bs.heroes?.[0] || { classId: bs.heroClass || 'paladin' };
+    const heroLabel = heroShortName({ name: heroObj.name, classId: heroObj.classId || bs.heroClass || 'paladin' });
+    const gold = Number.isFinite(Number(bs.res?.gold)) ? Math.round(Number(bs.res.gold)) : 0;
+    const day = Number.isFinite(Number(bs.day)) ? Math.max(1, Math.round(Number(bs.day))) : 1;
+    if (bs.won === true) {
+      el.setAttribute?.('data-won', '1');
+      if (el.dataset) el.dataset.won = '1';
+      el.textContent = i18nT(
+        'start.saveBriefWon',
+        en
+          ? '👑 Run Cleared ({scen} · {day}d) · Open Custom or More Modes for a new run'
+          : '👑 本局已凯旋（{scen} · {day}天）· 点「自定义」或「其他玩法」开启新征程'
+      )
+        .replaceAll('{scen}', scenLabel)
+        .replaceAll('{day}', String(day));
+    } else {
+      el.removeAttribute?.('data-won');
+      if (el.dataset) delete el.dataset.won;
+      el.textContent = i18nT(
+        'start.saveBriefActive',
+        en ? '🏰 {scen} · {diff} · {hero} · 💰{gold}g' : '🏰 {scen} · {diff} · {hero} · 💰{gold}金'
+      )
+        .replaceAll('{scen}', scenLabel)
+        .replaceAll('{diff}', diffLabel)
+        .replaceAll('{hero}', heroLabel)
+        .replaceAll('{gold}', String(gold));
+    }
+    el.title = el.textContent;
+    el.classList?.remove?.('hidden');
+    return el;
+  }
+
+  /** 动态挂载并同步标题页「其他玩法」内存档档案入口按钮 */
+  syncStartSaveArchiveBtn(slots = null) {
+    if (Array.isArray(slots)) this._lastStartSlots = slots;
+    if (typeof document === 'undefined') return null;
+    let btn = document.getElementById?.('btn-start-saves') || this._startSaveArchiveBtn || null;
+    if (!btn && typeof document.createElement === 'function') {
+      const footer = document.querySelector?.('#start-more-panel .start-footer-btns')
+        || document.getElementById?.('start-more-panel')?.querySelector?.('.start-footer-btns')
+        || null;
+      if (footer && typeof footer.appendChild === 'function') {
+        btn = document.createElement('button');
+        btn.id = 'btn-start-saves';
+        btn.type = 'button';
+        btn.className = 'btn-gold';
+        footer.appendChild(btn);
+        this._startSaveArchiveBtn = btn;
+      }
+    }
+    if (!btn) return null;
+    btn.onclick = () => this.h?.onOpenStartSaves?.();
+    const list = Array.isArray(slots) ? slots : (Array.isArray(this._lastStartSlots) ? this._lastStartSlots : []);
+    const count = list.filter(s => !!s?.meta).length;
+    const en = getLang() === 'en';
+    btn.textContent = i18nT('start.savesBtn', en ? '💾 Save Archives ({n}/3)' : '💾 存档档案 ({n}/3)')
+      .replaceAll('{n}', String(count));
+    if (btn.dataset) btn.dataset.count = String(count);
+    return btn;
+  }
+
+  /** 标题页存档档案与 JSON 导入导出弹窗（只读槽位 + 立即热载入） */
+  openStartSaveArchiveModal({ slots = [], getSlots = null, hasAutoSave = false, onLoadSlot = null, onExport = null, onImport = null } = {}) {
+    const en = getLang() === 'en';
+    const curSlots = typeof getSlots === 'function' ? (getSlots() || []) : (Array.isArray(slots) ? slots : []);
+    const slotList = (Array.isArray(curSlots) && curSlots.length > 0)
+      ? curSlots
+      : [1, 2, 3].map(slot => ({ slot, meta: null }));
+    const normalizeSlotDate = (raw) => {
+      if (!raw) return '';
+      const s = String(raw);
+      if (!en) return s;
+      return s
+        .replace(/上午\s*/g, 'AM ')
+        .replace(/下午\s*/g, 'PM ')
+        .replace(/[年月]/g, '-')
+        .replace(/日/g, '')
+        .replace(/[\u4e00-\u9fff]+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+    const emptyLbl = i18nT('start.archiveEmpty', en ? 'Empty Archive' : '空存档槽位');
+    const slotRows = slotList.map(sl => {
+      const m = sl?.meta || null;
+      const scKey = m?.scenario && Object.prototype.hasOwnProperty.call(SCENARIOS, m.scenario) ? m.scenario : 'classic';
+      const scName = m ? i18nT('scen.' + scKey, SCENARIOS[scKey]?.name || (en ? 'Emerald Isle' : '翡翠龙岛')) : '';
+      const diffKey = (m?.diff === 'easy' || m?.diff === 'normal' || m?.diff === 'hard') ? m.diff : 'normal';
+      const diffLbl = m ? i18nT(
+        { easy: 'start.easy', normal: 'start.norm', hard: 'start.hard' }[diffKey],
+        en ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[diffKey]) : ({ easy: '简单', normal: '普通', hard: '困难' }[diffKey])
+      ) : '';
+      const wkNum = m ? (m.week || Math.floor(((m.day || 1) - 1) / 7) + 1) : 1;
+      const dayStr = m ? (en ? `W${wkNum} · Day ${m.day || 1}` : `第${wkNum}周 · 第${m.day || 1}天`) : '';
+      const goldChip = (m && Number.isFinite(m.gold))
+        ? `<span class="slot-gold-pill">💰 ${m.gold}${en ? 'g' : '金'}</span>`
+        : '';
+      const dateClean = m ? normalizeSlotDate(m.date) : '';
+      const info = m
+        ? `<div class="slot-meta-wrap"><span class="slot-ava-ring">${heroPortrait(m.classId || 'paladin', 28)}</span><div class="slot-meta-txt"><div class="slot-head-line"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b><span class="slot-scen-pill">${escHtmlUi(scName)}</span><span class="slot-diff-pill is-${diffKey}">${escHtmlUi(diffLbl)}</span><span class="slot-day-pill">${escHtmlUi(dayStr)}</span></div><div class="slot-sub-line"><b>${escHtmlUi(heroShortName({ name: m.heroName, classId: m.classId }))}</b> <span class="slot-lv-tag">Lv.${m.level || 1}</span>${goldChip}${m.mutators ? ` <span class="slot-mut-tag">✦${m.mutators}</span>` : ''}${dateClean ? ` <small class="slot-date-txt">${escHtmlUi(dateClean)}</small>` : ''}</div></div></div>`
+        : `<div class="slot-meta-wrap"><span class="slot-empty-orb">${sl.slot}</span><div class="slot-meta-txt"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b> <i style="color:var(--text-dim);font-size:11.5px">${escHtmlUi(emptyLbl)}</i></div></div>`;
+      return `
+      <div class="slot-row slot-card ${m ? 'has-save' : ''}" data-start-slot-card="${sl.slot}">
+        ${info}
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <button type="button" class="btn-gold btn-sm" data-start-slot-load="${sl.slot}" title="${escHtmlUi(i18nT('slot.quickLoadTip', en ? 'Load this save slot and resume' : '读取此存档槽位并继续征战'))}" ${m ? '' : 'disabled'}>${en ? 'Load' : '读取'}</button>
+        </div>
+      </div>`;
+    }).join('');
+    const exportDisabled = hasAutoSave === false ? ' disabled' : '';
+    this.openModal(
+      `<div class="modal-title">💾 ${escHtmlUi(i18nT('start.archiveTitle', en ? 'Save Archives & Transfer' : '存档档案与导入导出'))}</div>
+       <div class="start-archive-sub">${escHtmlUi(i18nT('start.archiveSub', en ? 'Load any manual slot directly, or import a JSON save to jump right into the map.' : '点击任意手动槽位直接载入，或导入 JSON 文件立即进入大地图。'))}</div>
+       <div class="slot-list" style="margin-bottom:10px">${slotRows}</div>
+       <div class="set-row" style="border-bottom:none;padding-bottom:2px">
+         <span>${escHtmlUi(i18nT('set.savefile', en ? 'Save File' : '存档文件'))}</span>
+         <div class="set-q">
+           <button type="button" id="start-export" class="btn-gold"${exportDisabled}>${escHtmlUi(i18nT('set.export', en ? 'Export JSON' : '导出 JSON'))}</button>
+           <button type="button" id="start-import" class="btn-gold">${escHtmlUi(i18nT('set.import', en ? 'Import JSON' : '导入 JSON'))}</button>
+         </div>
+         <input type="file" id="start-import-file" accept="application/json,.json" hidden>
+       </div>
+       <div class="modal-btns">
+         <button type="button" id="btn-close-modal" class="btn-gold">${escHtmlUi(i18nT('ui.close', en ? 'Close' : '关闭'))}</button>
+       </div>`
+    );
+    this.els.modalBox?.querySelectorAll?.('[data-start-slot-load]')?.forEach?.(btn => {
+      btn.onclick = () => {
+        const sNum = Number(btn.dataset.startSlotLoad);
+        this.closeModal();
+        onLoadSlot?.(sNum);
+      };
+    });
+    const expBtn = $('start-export');
+    if (expBtn) expBtn.onclick = () => {
+      if (!onExport) return;
+      const json = onExport();
+      if (json) {
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `homm3d_save_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.toast(en ? 'Save exported to JSON' : '存档已导出', 'good');
+      } else {
+        this.toast(en ? 'No save data available to export' : '暂无可导出的存档', 'warn');
+      }
+    };
+    const impBtn = $('start-import');
+    const impFile = $('start-import-file');
+    if (impBtn && impFile) {
+      impBtn.onclick = () => impFile.click();
+      impFile.onchange = (e) => {
+        const file = e.target?.files?.[0];
+        if (e.target) e.target.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (!onImport) return;
+          const ok = onImport(reader.result);
+          if (ok) this.closeModal();
+        };
+        reader.readAsText(file);
+      };
+    }
+    const closeBtn = $('btn-close-modal');
+    if (closeBtn) closeBtn.onclick = () => this.closeModal();
+    this._modalOnEsc = () => this.closeModal();
+    this._modalRerender = () => this.openStartSaveArchiveModal({
+      slots: typeof getSlots === 'function' ? getSlots() : curSlots,
+      getSlots,
+      hasAutoSave,
+      onLoadSlot,
+      onExport,
+      onImport,
+    });
+  }
+
+  /** 开启新征程前覆写当前未通关主档确认框（非铁人提供一键备份至手动槽位） */
+  confirmOverwriteSave({ save = null, backupSlot = 3, isIronman = false, onBackupAndStart = null, onStartDirect = null, onCancel = null } = {}) {
+    const en = getLang() === 'en';
+    const bs = save?.state || {};
+    const scenKey = bs.scenario && Object.prototype.hasOwnProperty.call(SCENARIOS, bs.scenario) ? bs.scenario : 'classic';
+    const scenLabel = i18nT('scen.' + scenKey, SCENARIOS[scenKey]?.name || (en ? 'Emerald Isle' : '翡翠龙岛'));
+    const rawDiff = save?.diff || bs.diff;
+    const diffKey = (rawDiff === 'easy' || rawDiff === 'normal' || rawDiff === 'hard') ? rawDiff : 'normal';
+    const diffLabel = i18nT(
+      { easy: 'start.easy', normal: 'start.norm', hard: 'start.hard' }[diffKey],
+      en ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[diffKey]) : ({ easy: '简单', normal: '普通', hard: '困难' }[diffKey])
+    );
+    const day = Number.isFinite(Number(bs.day)) ? Math.max(1, Math.round(Number(bs.day))) : 1;
+    const wins = Number.isFinite(Number(bs.battlesWon)) ? Math.max(0, Math.round(Number(bs.battlesWon))) : 0;
+    const slot = Number.isFinite(Number(backupSlot)) ? Math.max(1, Math.min(3, Math.round(Number(backupSlot)))) : 3;
+    const descTxt = isIronman
+      ? i18nT(
+        'start.overwriteIronDesc',
+        en
+          ? '☠ Ironman run active ([{scen}] Day {day}). Manual backup is locked — starting a new run will permanently replace this save.'
+          : '当前处于☠铁人模式（《{scen}》第 {day} 天），不支持转存手动槽位。开启新局将直接放弃并覆盖当前自动存档。'
+      )
+        .replaceAll('{scen}', scenLabel)
+        .replaceAll('{day}', String(day))
+      : i18nT(
+        'start.overwriteDesc',
+        en
+          ? 'Current run: [{scen}] Day {day} ({diff} · {wins} wins). Starting a new run overwrites the auto-save — back it up to Slot {slot} first?'
+          : '当前存档为《{scen}》第 {day} 天（{diff} · 胜 {wins} 场）。开启新局将覆盖自动存档，建议先转存至手动槽位 {slot}。'
+      )
+        .replaceAll('{scen}', scenLabel)
+        .replaceAll('{day}', String(day))
+        .replaceAll('{diff}', diffLabel)
+        .replaceAll('{wins}', String(wins))
+        .replaceAll('{slot}', String(slot));
+    const btnsHtml = isIronman
+      ? `<button type="button" id="btn-overwrite-direct" class="btn-gold btn-danger">${escHtmlUi(i18nT('start.overwriteDirectBtn', en ? '⚔ Start New Run' : '⚔ 直接开启新局'))}</button>
+         <button type="button" id="btn-overwrite-cancel" class="btn-gold">${escHtmlUi(i18nT('start.overwriteCancelBtn', en ? 'Keep Current Save' : '保留当前存档'))}</button>`
+      : `<button type="button" id="btn-overwrite-backup" class="btn-gold btn-primary">${escHtmlUi(i18nT('start.overwriteBackupBtn', en ? '💾 Backup to Slot {slot} & Start' : '💾 备份至槽位 {slot} 并开局').replaceAll('{slot}', String(slot)))}</button>
+         <button type="button" id="btn-overwrite-direct" class="btn-gold">${escHtmlUi(i18nT('start.overwriteDirectBtn', en ? '⚔ Start New Run' : '⚔ 直接开启新局'))}</button>
+         <button type="button" id="btn-overwrite-cancel" class="btn-gold">${escHtmlUi(i18nT('start.overwriteCancelBtn', en ? 'Keep Current Save' : '保留当前存档'))}</button>`;
+    this.openModal(
+      `<div class="modal-title">${escHtmlUi(i18nT('start.overwriteTitle', en ? 'Backup current progress before starting?' : '开启新征程前备份当前进度？'))}</div>
+       <div class="overwrite-save-summary">${escHtmlUi(descTxt)}</div>
+       <div class="modal-btns">${btnsHtml}</div>`
+    );
+    const bakBtn = $('btn-overwrite-backup');
+    if (bakBtn) bakBtn.onclick = () => { this.closeModal(); onBackupAndStart?.(slot); };
+    const dirBtn = $('btn-overwrite-direct');
+    if (dirBtn) dirBtn.onclick = () => { this.closeModal(); onStartDirect?.(); };
+    const cancelBtn = $('btn-overwrite-cancel');
+    if (cancelBtn) cancelBtn.onclick = () => { this.closeModal(); onCancel?.(); };
+    this._modalOnEsc = () => { this.closeModal(); onCancel?.(); };
+    this._modalRerender = () => this.confirmOverwriteSave({ save, backupSlot: slot, isIronman, onBackupAndStart, onStartDirect, onCancel });
   }
 
   /** 更新标题页是否存在存档的状态与唯一主按钮强调（避免双主按钮） */
@@ -1500,7 +4226,7 @@ export class UI {
         btn.removeAttribute('aria-label');
         delete btn.dataset.actionKind;
       }
-      if (endBtn) endBtn.classList.remove('btn-primary', 'btn-endturn-ready', 'pulse-ready');
+      restoreEndTurnBtn(endBtn, true);
       this._hudMemo.primaryAction = null;
       return;
     }
@@ -1533,6 +4259,37 @@ export class UI {
     } else if (kind === 'invest') {
       mainLabel = pickTxt(action.label) || i18nT('pa.invest', '王国首投 · 建城募兵');
       subText = rawSubInput || i18nT('pa.investSub', '0 步 · 建议会/升兵营');
+    } else if (kind === 'reinforce') {
+      mainLabel = pickTxt(action.label) || i18nT('pa.reinforce', '回城整军补兵');
+      subText = rawSubInput || i18nT('pa.reinforceSub', '0 步 · 城堡招兵增援');
+    } else if (kind === 'boss') {
+      const costNum = Number(action.cost);
+      mainLabel = pickTxt(action.label) || i18nT('pa.boss', '决战黑龙巢穴');
+      subText = rawSubInput || (Number.isFinite(costNum) && costNum > 0
+        ? i18nT('pa.bossSub', '移动 {cost} · 击败即通关').replace('{cost}', fmtMove(costNum))
+        : i18nT('pa.bossSubNow', '立即接战 · 击败即通关'));
+    } else if (kind === 'siege') {
+      const costNum = Number(action.cost);
+      const fortDef = i18nT('pa.siegeDefault', '暗黑堡垒');
+      const rawTgt = pickTxt(action.targetName || action.name).trim();
+      const fortName = rawTgt
+        ? (lang === 'en' ? enemyNameLabel(rawTgt, fortDef) : (rawTgt === 'Enemy Fort' ? fortDef : rawTgt.slice(0, 6)))
+        : fortDef;
+      mainLabel = pickTxt(action.label) || i18nT('pa.siege', '攻占{name}').replace('{name}', fortName).trim();
+      subText = rawSubInput || (Number.isFinite(costNum) && costNum > 0
+        ? i18nT('pa.siegeSub', '移动 {cost} · 日增500金').replace('{cost}', fmtMove(costNum))
+        : i18nT('pa.siegeSubNow', '立即攻城 · 日增500金'));
+    } else if (kind === 'scout') {
+      const costNum = Number(action.cost);
+      const rawDir = pickTxt(action.dirKey || action.targetName || action.name).trim();
+      const validDir = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].includes(rawDir) ? rawDir : '';
+      const dirLbl = validDir ? i18nT(`qt.dir.${validDir}`, validDir) : '';
+      mainLabel = pickTxt(action.label) || (dirLbl
+        ? i18nT('pa.scoutLair', '向{dir}探路龙巢').replace('{dir}', dirLbl).trim()
+        : (lang === 'en' ? 'Scout · Lair' : '探路黑龙巢穴'));
+      subText = rawSubInput || (Number.isFinite(costNum) && costNum > 0
+        ? i18nT('pa.scoutSub', '移动 {cost} · 探索迷雾').replace('{cost}', fmtMove(costNum))
+        : i18nT('pa.scoutSub', '移动 {cost} · 探索迷雾').replace('{cost}', '0'));
     } else {
       const rawLbl = pickTxt(action.label);
       const tgt = pickTxt(action.targetName || action.name).trim();
@@ -1551,23 +4308,29 @@ export class UI {
         subText = i18nT('pa.marchSub', '移动 {cost}').replace('{cost}', fmtMove(action.cost));
       }
     }
-    const memoKey = `${lang}|${kind}|${enabled ? 1 : 0}|${mainLabel}|${subText}`;
+    const memoKey = `${lang}|${kind}|${enabled ? 1 : 0}|${incGold}|${mainLabel}|${subText}`;
     if (this._hudMemo.primaryAction === memoKey) {
       this._domPerfStats.hudSkips++;
       return;
     }
     this._hudMemo.primaryAction = memoKey;
     if (kind === 'endTurn') {
-      if (endBtn) endBtn.classList.add('btn-primary', 'btn-endturn-ready', 'pulse-ready');
+      if (endBtn) {
+        endBtn.classList.add('btn-primary', 'btn-endturn-ready', 'pulse-ready', 'has-endturn-income');
+        if (endBtn.dataset) endBtn.dataset.incomeGold = String(incGold);
+        const incStr = i18nT('pa.incomeFmt', '+{n}g').replace('{n}', String(incGold));
+        endBtn.innerHTML = `<span class="et-main">${formatHotkeyLabelHtml(i18nT('top.endturn', '结束回合 (空格)'), { cls: 'et-hk hk-hint' })}</span><span class="et-income">${escHtmlUi(incStr)}</span>`;
+      }
       if (btn) {
-        btn.classList.remove('hidden', 'btn-primary', 'is-primary');
+        btn.classList.add('hidden');
+        btn.classList.remove('btn-primary', 'is-primary');
       }
     } else {
       if (btn) {
         btn.classList.remove('hidden');
         btn.classList.add('btn-primary', 'is-primary');
       }
-      if (endBtn) endBtn.classList.remove('btn-primary', 'btn-endturn-ready', 'pulse-ready');
+      restoreEndTurnBtn(endBtn, true);
     }
     if (btn) {
       btn.disabled = !enabled;
@@ -1580,8 +4343,24 @@ export class UI {
     }
   }
 
+  triggerPrimaryActionFeedback() {
+    const btn = $('btn-primary-action');
+    if (!btn || btn.classList?.contains('hidden') || btn.disabled) return false;
+    clearTimeout(this._paTriggerTimer);
+    btn.classList?.remove('is-triggered');
+    void btn.offsetWidth;
+    btn.classList?.add('is-triggered');
+    this._paTriggerTimer = setTimeout(() => {
+      btn.classList?.remove('is-triggered');
+      this._paTriggerTimer = null;
+    }, 130);
+    return true;
+  }
+
   // ---------- 模式切换 ----------
   setMode(mode) {
+    this._f3dRecent = [];
+    this._wfRecent = [];
     if (mode !== 'town' && mode !== 'map' && this.isTownOpen()) {
       this.closeTownScreen({ silent: true });
     }
@@ -1603,6 +4382,8 @@ export class UI {
     }
     if (mode === 'battle') {
       // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
+      this._battleLogUserOpened = false;
+      this._battleLogUserClosed = false;
       this._lastBattleTools = null;
       this._battleEmphasisMode = null;
       this.els.battlebar?.classList.remove('aux-open', 'is-auto-active', 'is-takeover-pending');
@@ -1614,6 +4395,8 @@ export class UI {
       }
       this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
       this.syncBattleToggleAria({ log: false, camPreset: 0, threat: false, auto: false, speed: 1 });
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => this._syncBattlebarClearance());
+      else this._syncBattlebarClearance();
     }
     if (mode !== 'battle') {
       this._lastBattleTools = null;
@@ -1640,6 +4423,11 @@ export class UI {
       this.hideTooltip();
     }
     if (mode !== 'map') {
+      clearTimeout(this._paTriggerTimer);
+      this._paTriggerTimer = null;
+      $('btn-primary-action')?.classList?.remove('is-triggered');
+      restoreEndTurnBtn($('btn-endturn'), true);
+      this._hudMemo.primaryAction = null;
       this.hideDimensionDoorBar?.();
       this.hideRegionDiscovery?.();
       this.hideWeekBanner?.();
@@ -1648,6 +4436,7 @@ export class UI {
       if (cDot) cDot.classList.add('hidden');
       this._hudMemo.castleReadyDot = null;
       if (mode === 'start') {
+        this.resetTopbarResourceBaseline();
         clearTimeout(this.bannerTimer);
         this.bannerTimer = null;
         $('turn-banner')?.classList.remove('tb-anim');
@@ -1671,17 +4460,58 @@ export class UI {
 
   // ---------- 提示与 Steam 成就横幅 ----------
   toast(msg, cls = '') {
-    const d = document.createElement('div');
-    d.className = 'toast ' + cls;
+    const normCls = String(cls || '').trim();
     const out = localizeRuntimeText(msg);
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const host = this.els?.toasts;
+    if (!host) return null;
+    const normalToasts = Array.from(host.children || []).filter(el => !el.classList?.contains('guide'));
+    const tail = normalToasts[normalToasts.length - 1] || null;
+    if (
+      tail &&
+      tail.dataset?.toastText === out &&
+      (tail.dataset?.toastCls || '') === normCls &&
+      (now - Number(tail.dataset?.toastAt || 0)) <= 900
+    ) {
+      tail.dataset.toastAt = String(now);
+      clearTimeout(tail._toastTimer);
+      clearTimeout(tail._toastPingTimer);
+      tail.classList?.remove('is-toast-ping');
+      if (!isReducedMotion() && tail.style) {
+        tail.style.animation = 'none';
+        void tail.offsetWidth;
+        tail.style.animation = '';
+      }
+      tail.classList?.add('is-toast-ping');
+      tail._toastPingTimer = setTimeout(() => {
+        tail.classList?.remove('is-toast-ping');
+        tail._toastPingTimer = null;
+      }, 120);
+      tail._toastTimer = setTimeout(() => tail.remove?.(), 2400);
+      return tail;
+    }
+    const d = document.createElement('div');
+    d.className = normCls ? ('toast ' + normCls) : 'toast';
+    if (d.dataset) {
+      d.dataset.toastText = out;
+      d.dataset.toastCls = normCls;
+      d.dataset.toastAt = String(now);
+    }
     if (getLang() === 'en' && out === 'Imperial milestone recorded in the realm annals') {
       this._fallbackToastCount = (this._fallbackToastCount || 0) + 1;
-      d.dataset.fallback = '1';
+      if (d.dataset) d.dataset.fallback = '1';
     }
     d.textContent = out;
-    this.els.toasts.appendChild(d);
-    while (this.els.toasts.children.length > 4) this.els.toasts.firstChild.remove();
-    setTimeout(() => d.remove(), 2900);
+    host.appendChild(d);
+    const curNormals = Array.from(host.children || []).filter(el => !el.classList?.contains('guide'));
+    while (curNormals.length > 2) {
+      const oldest = curNormals.shift();
+      clearTimeout(oldest._toastTimer);
+      clearTimeout(oldest._toastPingTimer);
+      oldest.remove?.();
+    }
+    d._toastTimer = setTimeout(() => d.remove?.(), 2400);
+    return d;
   }
   guide(msg) {
     this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
@@ -1695,7 +4525,11 @@ export class UI {
     setTimeout(() => d.remove(), 7000);
   }
   syncGuideToasts() {
-    this.els.toasts?.querySelectorAll('.toast:not(.guide)').forEach(el => el.remove());
+    this.els.toasts?.querySelectorAll('.toast:not(.guide)').forEach(el => {
+      clearTimeout(el._toastTimer);
+      clearTimeout(el._toastPingTimer);
+      el.remove();
+    });
     this.els.toasts?.querySelectorAll('.toast.guide').forEach(el => {
       const raw = el.dataset.rawGuide;
       const sp = el.querySelector('span');
@@ -1768,6 +4602,7 @@ export class UI {
 
   /** 战场高光瞬间全屏边缘暗角辉光冲击（暴击金光 / 烈焰吐息 / 奥术绝技） */
   flashVignette(kind = 'gold') {
+    if (isReducedMotion()) return;
     const v = $('vignette');
     if (!v) return;
     v.classList.remove('vig-gold', 'vig-fire', 'vig-arcane');
@@ -2077,9 +4912,13 @@ export class UI {
         this.els.btnAuto.disabled = takeoverPending;
         this.els.btnAuto.classList.toggle('btn-active', effAuto || takeoverPending);
         this.els.btnAuto.setAttribute('aria-pressed', (effAuto || takeoverPending) ? 'true' : 'false');
-        this.els.btnAuto.textContent = takeoverPending
-          ? i18nT('bat.autoPending', '接管中…')
-          : (effAuto ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)'));
+        if (takeoverPending) {
+          this.els.btnAuto.textContent = i18nT('bat.autoPending', '接管中…');
+        } else {
+          this.els.btnAuto.innerHTML = formatHotkeyLabelHtml(
+            effAuto ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)')
+          );
+        }
         this._domPerfStats.hudWrites++;
       } else {
         this._domPerfStats.hudSkips++;
@@ -2090,7 +4929,7 @@ export class UI {
       const spdKey = String(sp);
       if (this._hudMemo.btSpeed !== spdKey) {
         this._hudMemo.btSpeed = spdKey;
-        this.els.btnSpeed.textContent = `${sp}x (F)`;
+        this.els.btnSpeed.innerHTML = formatHotkeyLabelHtml(`${sp}x (F)`);
         this.els.btnSpeed.setAttribute('aria-pressed', sp > 1 ? 'true' : 'false');
         this.els.btnSpeed.classList.toggle('btn-active', sp > 1);
         this._domPerfStats.hudWrites++;
@@ -2296,8 +5135,13 @@ export class UI {
     const speedMult = [1, 2, 3].includes(rawSp) ? rawSp : ([1, 2, 3].includes(fallbackSp) ? fallbackSp : 1);
     const bb = this.els.battlebar || $('battlebar');
     if (bb) {
+      const prevAuto = bb.classList.contains('is-auto-active');
+      const prevPend = bb.classList.contains('is-takeover-pending');
       bb.classList.toggle('is-auto-active', mode === 'auto');
       bb.classList.toggle('is-takeover-pending', mode === 'pending');
+      if (prevAuto !== (mode === 'auto') || prevPend !== (mode === 'pending')) {
+        this._syncBattlebarClearance?.();
+      }
     }
     const auxBtn = $('btn-battle-aux-toggle');
     if (auxBtn) {
@@ -2448,30 +5292,11 @@ export class UI {
     $('week-banner')?.remove();
   }
 
-  /** 军团合并去重并按阶位与战力降序一键整编（严格保证非空军团不变式） */
-  _consolidateAndSortArmy(army) {
+  /** 军团合并去重并按阵型与战力一键整编（委托 planSmartArmyOrder） */
+  _consolidateAndSortArmy(army, hero = null) {
     if (!Array.isArray(army) || !army.length) return [];
-    const TIER_RANK = {
-      angel: 65, dragon: 62,
-      champion2: 55, champion: 50,
-      swordsman2: 45, swordsman: 40, ghost: 38,
-      griffin2: 35, griffin: 30, orc: 28,
-      archer2: 25, archer: 20, wolf: 18,
-      pikeman2: 15, pikeman: 10, skeleton: 12,
-    };
-    const merged = new Map();
-    for (const a of army) {
-      if (!a || !a.type || !(a.count > 0)) continue;
-      merged.set(a.type, (merged.get(a.type) || 0) + Math.floor(a.count));
-    }
-    const out = [...merged.entries()]
-      .map(([type, count]) => ({ type, count }))
-      .sort((a, b) => {
-        const td = (TIER_RANK[b.type] || 0) - (TIER_RANK[a.type] || 0);
-        if (td !== 0) return td;
-        return calcArmyPower([b]) - calcArmyPower([a]);
-      });
-    return out.length ? out : army;
+    const res = planSmartArmyOrder(army, hero, { keepFormation: !hero });
+    return res.army.length ? res.army : army;
   }
 
   /** 动态同步底栏高度至 CSS 变量 --battlebar-h，确保桌面 #tactics-ribbon 与 #battle-quote 永不与队列/状态胶囊重叠 */
@@ -2480,10 +5305,27 @@ export class UI {
     const bar = $('battlebar');
     if (!bar || bar.classList.contains('hidden')) return;
     const h = Math.round(bar.getBoundingClientRect().height || 0);
-    if (h >= 80 && this._lastBattlebarH !== h) {
+    if (h >= 48 && this._lastBattlebarH !== h) {
       this._lastBattlebarH = h;
-      document.documentElement.style.setProperty('--battlebar-h', `${h}px`);
+      document.documentElement?.style?.setProperty?.('--battlebar-h', `${h}px`);
     }
+  }
+  /** 动态同步主城底栏高度至 CSS 变量 --town-dock-h，确保横屏/移动抽屉底部与底栏留出安全间距 */
+  _syncTownDrawerClearance() {
+    if (typeof document === 'undefined') return;
+    const dock = $('town-dock');
+    if (!dock || !this.isTownOpen?.()) return;
+    const h = Math.round(dock.getBoundingClientRect?.()?.height || 0);
+    if (h >= 40 && this._lastTownDockH !== h) {
+      this._lastTownDockH = h;
+      document.documentElement?.style?.setProperty?.('--town-dock-h', `${h}px`);
+    }
+  }
+  _isMobileViewport() {
+    return Boolean(typeof window !== 'undefined' && (
+      window.matchMedia?.('(max-width: 820px)')?.matches
+      || window.matchMedia?.('(max-height: 460px) and (orientation: landscape)')?.matches
+    ));
   }
 
   /** 首回合战前布阵悬浮金带（含一键智能布阵与开战按钮，行动后或摄影模式自动优雅淡出） */
@@ -3085,14 +5927,27 @@ export class UI {
     const log = $('battle-log');
     if (!log) return;
     this.hideTooltip();
-    log.classList.toggle('hidden');
-    const vis = !log.classList.contains('hidden');
-    if (vis && window.matchMedia('(max-width: 820px)').matches) {
+    const isMob = this._isMobileViewport();
+    let vis;
+    if (isMob && !log.classList.contains('hidden') && !log.classList.contains('mobile-show')) {
+      log.classList.remove('hidden');
       log.classList.add('mobile-show');
-    } else if (!vis) {
-      log.classList.remove('mobile-show');
+      vis = true;
+    } else {
+      log.classList.toggle('hidden');
+      vis = !log.classList.contains('hidden');
+      if (vis && isMob) {
+        log.classList.add('mobile-show');
+      } else {
+        log.classList.remove('mobile-show');
+      }
     }
-    if (vis) this._scrollBattleLogToBottom(log, false);
+    this._battleLogUserOpened = vis;
+    this._battleLogUserClosed = !vis;
+    if (vis) {
+      this._syncBattlebarClearance();
+      this._scrollBattleLogToBottom(log, false);
+    }
     this.syncBattleToggleAria({ log: vis });
     if (!vis && restoreFocus) {
       const btn = $('btn-log-toggle');
@@ -3116,9 +5971,18 @@ export class UI {
     const log = $('battle-log');
     if (!log) return;
     if (!log.querySelector('.bl-head')) this._resetBattleLog(log);
-    log.classList.remove('hidden');
-    if (window.matchMedia('(max-width: 820px)').matches) log.classList.add('mobile-show');
-    this.syncBattleToggleAria({ log: true });
+    const isMob = this._isMobileViewport();
+    const shouldShow = isMob
+      ? (this._battleLogUserOpened && !log.classList.contains('hidden'))
+      : !this._battleLogUserClosed;
+    if (shouldShow) {
+      log.classList.remove('hidden');
+      if (isMob) log.classList.add('mobile-show');
+      else log.classList.remove('mobile-show');
+      this.syncBattleToggleAria({ log: true });
+    } else if (isMob) {
+      log.classList.remove('mobile-show');
+    }
     const raw = String(msg || '').trim();
     const rdMatch = raw.match(/^[-—\s]*(?:第\s*(\d+)\s*回合|Round\s*(\d+))[-—\s]*$/i);
     const d = document.createElement('div');
@@ -3145,7 +6009,9 @@ export class UI {
       else break;
     }
     this._updateBattleLogCounts(log);
-    this._scrollBattleLogToBottom(log, true);
+    if (shouldShow && !log.classList.contains('hidden')) {
+      this._scrollBattleLogToBottom(log, true);
+    }
   }
 
   // ---------- 回合横幅 ----------
@@ -3537,15 +6403,38 @@ export class UI {
     if (cls === 'kill') v.y -= 0.22;
     this.floater3D(v, text, cls, delay);
   }
+  _enforceFloaterCap(max = 10) {
+    const host = this.els?.floaters;
+    if (!host) return;
+    let guard = 0;
+    while ((host.children?.length || 0) > max && guard++ < 64) {
+      const oldest = host.firstChild || host.children[0];
+      if (!oldest) break;
+      clearTimeout(oldest._floaterTimer);
+      if (typeof oldest.remove === 'function') oldest.remove();
+      else if (typeof host.removeChild === 'function') host.removeChild(oldest);
+      else break;
+    }
+  }
   floater3D(v3, text, cls = '', delay = 0) {
     const epoch = this._modeEpoch || 0;
-    setTimeout(() => {
-      if (epoch !== (this._modeEpoch || 0)) return;
-      if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) return;
+    const spawn = () => {
+      if (epoch !== (this._modeEpoch || 0)) return null;
+      if (typeof document !== 'undefined' && document.body?.classList?.contains('photo-mode')) return null;
+      if (!this.els?.floaters) return null;
       const cam = this.h.getCamera();
-      if (!cam) return;
+      if (!cam) return null;
       const p = projectToScreen(v3, cam, {});
-      if (p.behind) return;
+      if (p.behind) return null;
+      const reduced = isReducedMotion();
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      this._f3dRecent = (this._f3dRecent || []).filter(r => now - r.t < 320);
+      let layers = 0;
+      for (const r of this._f3dRecent) {
+        if (Math.hypot(r.bx - p.x, r.by - p.y) < 56) layers++;
+      }
+      const stackOffset = Math.min(3, layers) * 22;
+      this._f3dRecent.push({ bx: p.x, by: p.y, t: now });
       const rawTxt = String(text ?? '');
       const dispTxt = getLang() === 'en' ? localizeRuntimeText(rawTxt) : rawTxt;
       const d = document.createElement('div');
@@ -3556,14 +6445,34 @@ export class UI {
       if (/复活|REVIVE/i.test(rawTxt)) extraCls.push('is-revive');
       d.className = ['floater', cls, ...extraCls].filter(Boolean).join(' ');
       d.textContent = dispTxt;
-      const jitterX = (cls === 'kill' || cls === 'crit' || cls === 'holy') ? ((Math.random() - 0.5) * 18) : ((Math.random() - 0.5) * 10);
-      d.style.left = (p.x + jitterX).toFixed(1) + 'px';
-      d.style.top = p.y.toFixed(1) + 'px';
+      const jitterX = reduced ? 0 : ((cls === 'kill' || cls === 'crit' || cls === 'holy') ? ((Math.random() - 0.5) * 18) : ((Math.random() - 0.5) * 10));
+      if (d.style) {
+        d.style.left = (p.x + jitterX).toFixed(1) + 'px';
+        d.style.top = (p.y - stackOffset).toFixed(1) + 'px';
+      }
       this.els.floaters.appendChild(d);
-      const cleanup = () => d.remove();
-      d.addEventListener('animationend', cleanup, { once: true });
-      setTimeout(cleanup, 1350);
-    }, delay * 1000);
+      this._enforceFloaterCap(10);
+      let removed = false;
+      const cleanup = () => {
+        if (removed) return;
+        removed = true;
+        clearTimeout(d._floaterTimer);
+        d._floaterTimer = null;
+        d.remove?.();
+      };
+      if (reduced) {
+        d._floaterTimer = setTimeout(cleanup, 850);
+      } else {
+        d.addEventListener?.('animationend', cleanup, { once: true });
+        d._floaterTimer = setTimeout(cleanup, 1350);
+      }
+      return d;
+    };
+    if (Number(delay) > 0) {
+      setTimeout(spawn, Number(delay) * 1000);
+      return null;
+    }
+    return spawn();
   }
 
   /**
@@ -3575,9 +6484,10 @@ export class UI {
    */
   _wfVec = new THREE.Vector3();
   _wfRecent = [];
+  _f3dRecent = [];
   worldFloaterAt(worldPos3D, camera, text, style = 'gold') {
-    if (!worldPos3D || !text || !this.els.floaters) return null;
-    if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) return null;
+    if (!worldPos3D || !text || !this.els?.floaters) return null;
+    if (typeof document !== 'undefined' && document.body?.classList?.contains('photo-mode')) return null;
     const cam = camera || this.h.getCamera?.();
     if (!cam) return null;
     const vx = Number(worldPos3D.x), vy = Number(worldPos3D.y), vz = Number(worldPos3D.z);
@@ -3587,14 +6497,15 @@ export class UI {
     if (p.behind || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
     if (p.x < -120 || p.x > window.innerWidth + 120 || p.y < -80 || p.y > window.innerHeight + 80) return null;
 
+    const reduced = isReducedMotion();
     // 防止同格短时间连续弹字重叠：350ms 内邻近飘字自动向上错开 24px
-    const now = performance.now();
-    this._wfRecent = this._wfRecent.filter(r => now - r.t < 380);
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    this._wfRecent = (this._wfRecent || []).filter(r => now - r.t < 380);
     let stackOffset = 0;
     for (const r of this._wfRecent) {
       if (Math.hypot(r.x - p.x, r.y - p.y) < 76) stackOffset += 24;
     }
-    const sx = Math.max(64, Math.min(window.innerWidth - 64, p.x + (Math.random() - 0.5) * 10));
+    const sx = Math.max(64, Math.min(window.innerWidth - 64, p.x + (reduced ? 0 : (Math.random() - 0.5) * 10)));
     const sy = Math.max(72, Math.min(window.innerHeight - 72, p.y - stackOffset));
     this._wfRecent.push({ x: sx, y: sy, t: now });
 
@@ -3602,13 +6513,26 @@ export class UI {
     const d = document.createElement('div');
     d.className = `floater world-floater wf-${safeStyle}`;
     d.textContent = text;
-    d.style.left = sx.toFixed(1) + 'px';
-    d.style.top = sy.toFixed(1) + 'px';
+    if (d.style) {
+      d.style.left = sx.toFixed(1) + 'px';
+      d.style.top = sy.toFixed(1) + 'px';
+    }
     this.els.floaters.appendChild(d);
+    this._enforceFloaterCap(10);
     let removed = false;
-    const cleanup = () => { if (!removed) { removed = true; d.remove(); } };
-    d.addEventListener('animationend', cleanup, { once: true });
-    setTimeout(cleanup, 1220);
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      clearTimeout(d._floaterTimer);
+      d._floaterTimer = null;
+      d.remove?.();
+    };
+    if (reduced) {
+      d._floaterTimer = setTimeout(cleanup, 850);
+    } else {
+      d.addEventListener?.('animationend', cleanup, { once: true });
+      d._floaterTimer = setTimeout(cleanup, 1220);
+    }
     return d;
   }
 
@@ -3620,10 +6544,25 @@ export class UI {
     try { this._modalRerender(); } finally { this._isRerenderingModal = false; }
     return true;
   }
+  rerenderOpenModal() {
+    if (!this.isModalOpen() || typeof this._modalRerender !== 'function') return false;
+    const prev = this._isRerenderingModal;
+    this._isRerenderingModal = true;
+    try { this._modalRerender(); } finally { this._isRerenderingModal = prev; }
+    return true;
+  }
   openModal(html) {
     if (!this._isRerenderingModal) {
+      this.clearInlineConfirmTimers();
       this._modalRerender = null;
       this._modalOnEsc = null;
+      if (!this._openingSkillChoice) {
+        clearTimeout(this._skillPickUnlockTimer);
+        this._skillPickUnlockTimer = null;
+        const staleSkillOnClose = this._skillChoiceOnClose;
+        this._skillChoiceOnClose = null;
+        staleSkillOnClose?.();
+      }
     }
     // 若全屏主城正开启且上方叠加二级弹窗，临时卸下主城离开按钮的 btn-close-modal ID，避免全文档 ID 冲突
     if (this.isTownOpen()) {
@@ -3638,11 +6577,16 @@ export class UI {
     } else if (this._isRerenderingModal && document.activeElement && this.els.modalBox.contains(document.activeElement)) {
       const act = document.activeElement;
       if (act.id) rerenderFocusKey = { type: 'id', val: act.id };
+      else if (act.dataset?.evIdx !== undefined) rerenderFocusKey = { type: 'attr', attr: 'data-ev-idx', val: act.dataset.evIdx };
       else if (act.dataset?.tab) rerenderFocusKey = { type: 'attr', attr: 'data-tab', val: act.dataset.tab };
       else if (act.dataset?.ct) rerenderFocusKey = { type: 'attr', attr: 'data-ct', val: act.dataset.ct };
       else if (act.dataset?.helpTab) rerenderFocusKey = { type: 'attr', attr: 'data-help-tab', val: act.dataset.helpTab };
       else if (act.dataset?.wmf) rerenderFocusKey = { type: 'attr', attr: 'data-wmf', val: act.dataset.wmf };
+      else if (act.dataset?.wmRoute) rerenderFocusKey = { type: 'attr', attr: 'data-wm-route', val: act.dataset.wmRoute };
       else if (act.dataset?.advSchool) rerenderFocusKey = { type: 'attr', attr: 'data-adv-school', val: act.dataset.advSchool };
+      else if (act.dataset?.retireStack !== undefined) rerenderFocusKey = { type: 'attr', attr: 'data-retire-stack', val: act.dataset.retireStack };
+      else if (act.dataset?.mercEvict !== undefined) rerenderFocusKey = { type: 'attr', attr: 'data-merc-evict', val: act.dataset.mercEvict };
+      else if (act.dataset?.dwEvict !== undefined) rerenderFocusKey = { type: 'attr', attr: 'data-dw-evict', val: act.dataset.dwEvict };
       else {
         const list = [...this.els.modalBox.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
         const idx = list.indexOf(act);
@@ -3682,7 +6626,7 @@ export class UI {
       ? this.els.modalBox
       : (this.isTownOpen() ? this.els.townScreen : (this.isSpellMenuOpen() ? $('spell-menu') : null));
     if (!container) return false;
-    const sel = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const sel = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const focusables = [...container.querySelectorAll(sel)].filter(el => {
       if (!el.isConnected || el.closest?.('.hidden')) return false;
       const st = getComputedStyle(el);
@@ -3746,8 +6690,6 @@ export class UI {
     this._townBannerTimer = null;
     clearTimeout(this._prereqFlashTimer);
     this._prereqFlashTimer = null;
-    clearTimeout(this._quickHireTimer);
-    this._quickHireTimer = null;
     if (this.els.townBuildBanner) {
       this.els.townBuildBanner.classList.add('hidden');
       this.els.townBuildBanner.innerHTML = '';
@@ -3788,6 +6730,7 @@ export class UI {
     }
     if (this.els.townHotkeyStrip) this.els.townHotkeyStrip.innerHTML = '';
     if (this.els.townDock) this.els.townDock.innerHTML = '';
+    this._lastTownDockH = null;
     this._townController = null;
     this._townRerender = null;
     this._townState = null;
@@ -3805,9 +6748,22 @@ export class UI {
       this._restoreReturnFocus(ts, '_townReturnFocusEl');
     }
   }
+  clearInlineConfirmTimers() {
+    clearTimeout(this._retireConfirmTimer);
+    this._retireConfirmTimer = null;
+    this._retireConfirmKey = null;
+    clearTimeout(this._evictConfirmTimer);
+    this._evictConfirmTimer = null;
+    this._evictConfirmKey = null;
+  }
   closeModal() {
+    this.clearInlineConfirmTimers();
     clearTimeout(this._importCloseTimer);
     this._importCloseTimer = null;
+    clearTimeout(this._skillPickUnlockTimer);
+    this._skillPickUnlockTimer = null;
+    const skillOnClose = this._skillChoiceOnClose;
+    this._skillChoiceOnClose = null;
     this.hideTooltip();
     this.setTownHoverInfo(null);
     this.stopConfetti();
@@ -3827,8 +6783,10 @@ export class UI {
         stopCastleMusic();
       }
       this._restoreReturnFocus(this.els.modal, '_modalReturnFocusEl');
+      skillOnClose?.();
       return;
     }
+    skillOnClose?.();
     if (townWasOpen) {
       this.closeTownScreen();
     }
@@ -4058,8 +7016,6 @@ export class UI {
     if (!ts) return;
     clearTimeout(this._prereqFlashTimer);
     this._prereqFlashTimer = null;
-    clearTimeout(this._quickHireTimer);
-    this._quickHireTimer = null;
     // 确保开启全屏主城时关闭任何阻塞旧弹窗并清理其 DOM（保证全文档仅存在一个 #btn-close-modal）
     this.setTownHoverInfo(null);
     if (!this.els.modal.classList.contains('hidden') || this.els.modalBox.innerHTML) {
@@ -4080,7 +7036,7 @@ export class UI {
     let activeCastleIdx = Number.isInteger(helpers.activeCastleIdx) ? helpers.activeCastleIdx : 0;
     let selectedSlot = null; // { row: 'garrison'|'hero', idx: number }
     let splitFlashKeys = new Set();
-    let quickHireFlash = null; // { type: string, label: string }
+    let showBaseUnits = false;
     let focusedBuildingId = null;
     let activeFocusBuildingId = null;
     let focusedUnitType = null;
@@ -4122,22 +7078,7 @@ export class UI {
       return '';
     };
 
-    const effectiveUnitCost = (type) => {
-      const bld = getBld();
-      const base = UNITS[type].cost;
-      const out = { ...base };
-      if (bld.stables_town && (type === 'champion' || type === 'champion2') && out.gold) {
-        out.gold = Math.round(out.gold * 0.9);
-      }
-      if (state.weekEvent?.id === 'griffin' && (type === 'griffin' || type === 'griffin2') && out.gold) {
-        out.gold = Math.round(out.gold * 0.8);
-      }
-      const capDisc = Math.min(0.10, (state.capturedCastles || 0) * 0.05);
-      if (capDisc > 0 && out.gold) {
-        out.gold = Math.max(10, Math.round(out.gold * (1 - capDisc)));
-      }
-      return out;
-    };
+    const effectiveUnitCost = (type) => effectiveUnitCostFor(state, type);
 
     const maxAffCost = (cost) => {
       let m = Infinity;
@@ -4216,9 +7157,61 @@ export class UI {
       const bldDoneCnt = Object.keys(TOWN_BUILDINGS).filter(k => !!bld[k]).length;
       const bldTotalCnt = Object.keys(TOWN_BUILDINGS).length;
       const builtTotal12 = bldDoneCnt + (state.barracksUpgraded ? 1 : 0);
-      const fortLabel = bld.castle_keep
-        ? i18nT('town.fortLv3', '城防 Lv.3 · 巨城')
-        : (bld.citadel ? i18nT('town.fortLv2', '城防 Lv.2 · 内城') : i18nT('town.fortLv1', '城防 Lv.1 · 城堡'));
+      const heroSpec = getHeroSpecialtyInfo(state);
+      const specRecSet = new Set(heroSpec.recommendedTypes);
+      const sortBySpec = (list) => [
+        ...heroSpec.recommendedTypes.filter(t => list.includes(t)),
+        ...list.filter(t => !specRecSet.has(t)),
+      ];
+      const classBuildPrio = getClassBuildPriority(state);
+      const isBuildPrioItemReady = (bid) => {
+        if (bid === 'barracks') return !state.barracksUpgraded;
+        const b = TOWN_BUILDINGS[bid];
+        if (!b || bld[bid]) return false;
+        return (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+      };
+      const buildQueue = normalizeBuildQueue(state);
+      const queueHeadInfo = getBuildQueueHeadInfo(state, inc);
+      const smartPlan = planSmartReinforce(state);
+      const queueItemDisplayName = (id, isEn = en) => (
+        id === 'barracks'
+          ? i18nT('town.queue.barracks', isEn ? 'Upgrade Barracks' : '升级兵营')
+          : buildingName(id, TOWN_BUILDINGS[id]?.name || id)
+      );
+      const formatCompactCost = (costObj, isEn = en) => {
+        const parts = [];
+        if (costObj?.gold > 0) parts.push(isEn ? `${costObj.gold}g` : `${costObj.gold}金`);
+        if (costObj?.wood > 0) parts.push(isEn ? `${costObj.wood}W` : `${costObj.wood}木`);
+        if (costObj?.ore > 0) parts.push(isEn ? `${costObj.ore}O` : `${costObj.ore}矿`);
+        return parts.join(' ');
+      };
+      const formatQueueEtaText = (headInfo) => {
+        if (!headInfo) return '';
+        if (headInfo.canBuildNow) return i18nT('town.queue.readyNow', '资源已备 · 可立即建造');
+        const shortStr = ['gold', 'wood', 'ore']
+          .filter(k => headInfo.shortfall[k] > 0)
+          .map(k => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${headInfo.shortfall[k]}`)
+          .join(en ? ', ' : '·');
+        if (headInfo.blockedByMat) {
+          return i18nT('town.queue.blockedMat', '⚠ 缺{short}（无日产，需市场配平或占矿）').replace('{short}', shortStr);
+        }
+        if (headInfo.etaDays === null) {
+          return i18nT('town.queue.noIncome', '缺 {short}（暂无日产）').replace('{short}', shortStr);
+        }
+        return i18nT('town.queue.eta', '缺 {short} · 约 {d} 天可建')
+          .replace('{short}', shortStr)
+          .replace('{d}', String(headInfo.etaDays));
+      };
+      const smartDisabledMsg = (() => {
+        if (smartPlan.reason === 'reserved_for_queue') {
+          const hdNm = queueHeadInfo ? queueItemDisplayName(queueHeadInfo.id, en) : '';
+          return i18nT('town.rec.smartDisQueue', '剩余资源已全部预留给队列【{head}】').replace('{head}', hdNm);
+        }
+        if (smartPlan.reason === 'army_full') {
+          return i18nT('town.rec.smartDisFull', '军团 7/7 已满编，请先存入驻防或进阶现有兵种');
+        }
+        return i18nT('town.rec.smartDisRes', '当前可用预算不足以招募 1 名兵种');
+      })();
 
       const renderCostPills = (costObj) => {
         const entries = Object.entries(costObj || {}).filter(([, v]) => v > 0);
@@ -4327,13 +7320,18 @@ export class UI {
       let bodyHtml = '';
 
       if (activeTab === 'recruit') {
-        const unitCard = type => {
+        const unitCard = (type, opts = {}) => {
+          const isCollapsedBase = !!opts.isCollapsedBase;
+          const isSpecUnit = !isCollapsedBase && specRecSet.has(type);
+          const specBonus = isSpecUnit ? heroSpec.bonusFor(type, en) : '';
           const t = UNITS[type];
           const cost = effectiveUnitCost(type);
           const afford = maxAffCost(cost);
           const owned = hero.army.find(a => a.type === type);
           const full = !owned && hero.army.length >= 7;
-          const dis = afford <= 0 || full;
+          const evictMatch = (full && afford >= 1) ? findEvictableWeakStack(hero.army, { type, count: afford }) : null;
+          const canEvict = !!evictMatch;
+          const dis = afford <= 0 || (full && !canEvict);
           const upgraded = !!UPGRADE_BASE[type];
           const isMythic = type === 'angel';
           const tierNum = UNIT_TIER_MAP[type] || 1;
@@ -4369,31 +7367,23 @@ export class UI {
             : `攻${t.atk} 防${t.def} · 伤害${t.dmg[0]}-${t.dmg[1]}<br>生命${t.hp} 速度${t.spd}${t.shots ? ` · 箭${t.shots}` : ''}${t.fly ? ' · 飞行' : ''}`;
           const uDisp = unitName(type, t.name);
           const stockPillHtml = full
-            ? `<span class="castle-stock-pill is-full" title="${i18nT('castle.stockFullTip', '英雄部队已满 7 格，请先存入城堡驻防或合并同兵种')}">${i18nT('castle.stockFull', '军团满编 7/7')}</span>`
+            ? (canEvict
+                ? `<span class="castle-stock-pill is-evict" title="${escHtmlUi(i18nT('castle.stockEvictTip', '军团已满 7/7，但新兵强于最弱残兵：招募时自动将残兵转入城防驻军'))}">${i18nT('castle.stockEvict', '可腾退募 {n}').replace('{n}', String(afford))}</span>`
+                : `<span class="castle-stock-pill is-full" title="${i18nT('castle.stockFullTip', '英雄部队已满 7 格，请先存入城堡驻防或合并同兵种')}">${i18nT('castle.stockFull', '军团满编 7/7')}</span>`)
             : (afford > 0
                 ? `<span class="castle-stock-pill is-ready" title="${i18nT('castle.stockReadyTip', '当前国库资源最多可立即招募 {n} 名该兵种').replace('{n}', String(afford))}">${i18nT('castle.stockReady', '可募 {n}').replace('{n}', String(afford))}</span>`
                 : `<span class="castle-stock-pill is-short" title="${i18nT('castle.stockShortTip', '当前资源不足以招募 1 名该兵种')}">${i18nT('castle.stockShort', '资源不足')}</span>`);
-          const sliderMax = Math.min(afford, 99);
-          const sliderDefault = Math.min(sliderMax, Math.max(1, Math.min(5, Math.ceil(sliderMax / 2))));
-          const sliderGold = (cost.gold || 0) * sliderDefault;
-          const sliderPwr = calcArmyPower([{ type, count: sliderDefault }]);
-          const qtySliderHtml = (!dis && sliderMax >= 2)
-            ? `<div class="town-qty-row" data-qty-wrap="${type}" data-unit-gold="${cost.gold || 0}" data-unit-wood="${cost.wood || 0}" data-unit-ore="${cost.ore || 0}" data-unit-pwr="${calcArmyPower([{ type, count: 1 }])}">
-                <input type="range" class="town-qty-slider" min="1" max="${sliderMax}" value="${sliderDefault}" data-qty-slider="${type}" aria-label="${en ? `Recruit quantity for ${uDisp}` : `${uDisp} 招募数量滑杆`}">
-                <div class="town-qty-meta">
-                  <span class="tqm-cost" data-qty-cost="${type}">${icon('gold', 11)} <b>${sliderGold}</b></span>
-                  <span class="tqm-pwr" data-qty-pwr="${type}">${i18nT('town.qty.pwr', '+{n} 战力').replace('{n}', String(sliderPwr))}</span>
-                  <button type="button" class="btn-gold town-qty-go" data-type="${type}" data-n="${sliderDefault}" data-qty-btn="${type}">${i18nT('town.qty.hire', '募 ×{n}').replace('{n}', String(sliderDefault))}</button>
-                </div>
-              </div>`
+          const specRibbonHtml = isSpecUnit
+            ? `<span class="castle-spec-pill">★ ${i18nT('town.rec.specialtyTag', '主将专长')}</span>${specBonus ? `<span class="castle-spec-note">${escHtmlUi(specBonus)}</span>` : ''}`
             : '';
-          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''} ${dis ? 'is-unaffordable' : 'is-affordable'} ${focusedUnitType === type ? 'is-focused-pulse' : ''}" data-unit-card="${type}">
+          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''} ${isSpecUnit ? 'is-specialty-unit' : ''} ${dis ? 'is-unaffordable' : 'is-affordable'} ${focusedUnitType === type ? 'is-focused-pulse' : ''}" data-unit-card="${type}"${isSpecUnit ? ' data-specialty-unit="1"' : ''}>
             <div>
               <div class="castle-unit-head">
                 <span class="castle-unit-medallion ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${unitBadge(type, 32)}</span>
                 <div class="castle-unit-meta">
                   <div class="card-title"><span>${uDisp}</span><span class="castle-tier-pill ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${tierLbl}</span></div>
                   <div class="castle-unit-sub">
+                    ${specRibbonHtml}
                     ${owned ? `<span class="castle-owned-pill">${en ? `Owned ${owned.count}` : `已有${owned.count}`}</span>` : ''}
                     ${wkGrow ? `<span class="castle-growth-pill" title="${en ? 'Free weekly castle reinforcement' : '每周清晨免费补充产量'}">+${wkGrow}${en ? '/wk' : '/周'}</span>` : ''}
                     ${stockPillHtml}
@@ -4405,25 +7395,29 @@ export class UI {
             </div>
             <div>
               ${renderCostPills(cost)}
-              ${qtySliderHtml}
               <div class="card-btns">
                 ${[1, 5, 10].map(n => {
-                  const btnDis = dis || afford < n;
+                  const evictN = (full && afford >= n) ? findEvictableWeakStack(hero.army, { type, count: n }) : null;
+                  const btnDis = afford < n || (full && !evictN);
                   const shortN = (!full && afford < n) ? formatCostShortfall(cost, n) : '';
-                  const tipN = full
+                  const tipN = (full && !evictN)
                     ? (en ? `Cannot recruit ${uDisp}: Hero army is full (7/7 slots)` : `无法招募${uDisp}：英雄部队已满 7/7 格，请先驻防或合并`)
                     : (shortN
                         ? (en ? `Cannot recruit ${n} ${uDisp}: Missing ${shortN}` : `无法招募 ${n} 名${uDisp}：还差 ${shortN}`)
-                        : (en ? `Recruit ${n} ${uDisp} (${formatCostInline(cost, n)})` : `招募 ${n} 名${uDisp}（${formatCostInline(cost, n)}）`));
+                        : (evictN
+                            ? (en ? `Recruit ${n} ${uDisp} (auto-moves [${unitName(evictN.stack.type, UNITS[evictN.stack.type].name)} ×${evictN.stack.count}] to Garrison)` : `招募 ${n} 名${uDisp}（自动将残兵【${UNITS[evictN.stack.type].name}×${evictN.stack.count}】转城防驻军）`)
+                            : (en ? `Recruit ${n} ${uDisp} (${formatCostInline(cost, n)})` : `招募 ${n} 名${uDisp}（${formatCostInline(cost, n)}）`)));
                   return `<button type="button" data-type="${type}" data-n="${n}" ${btnDis ? 'disabled' : ''} title="${tipN}" aria-label="${tipN}">+${n}</button>`;
                 }).join('')}
                 ${(() => {
                   const short1 = (!full && afford <= 0) ? formatCostShortfall(cost, 1) : '';
-                  const maxTip = full
+                  const maxTip = (full && !canEvict)
                     ? (en ? `Cannot recruit ${uDisp}: Hero army is full (7/7 slots)` : `无法招募${uDisp}：英雄部队已满 7/7 格，请先驻防或合并`)
                     : (afford <= 0 && short1
                         ? (en ? `Cannot recruit ${uDisp}: Missing ${short1}` : `无法招募${uDisp}：还差 ${short1}`)
-                        : (en ? `Recruit Max (${Math.max(0, afford)}) ${uDisp}` : `最大招募 ${Math.max(0, afford)} 名${uDisp}`));
+                        : (canEvict
+                            ? (en ? `Recruit Max (${afford}) ${uDisp} (auto-moves [${unitName(evictMatch.stack.type, UNITS[evictMatch.stack.type].name)} ×${evictMatch.stack.count}] to Garrison)` : `最大招募 ${afford} 名${uDisp}（自动将残兵【${UNITS[evictMatch.stack.type].name}×${evictMatch.stack.count}】转城防驻军）`)
+                            : (en ? `Recruit Max (${Math.max(0, afford)}) ${uDisp}` : `最大招募 ${Math.max(0, afford)} 名${uDisp}`)));
                   return `<button type="button" data-type="${type}" data-n="max" ${dis ? 'disabled' : ''} title="${maxTip}" aria-label="${maxTip}">${en ? `Max(${Math.max(0, afford)})` : `最大(${Math.max(0, afford)})`}</button>`;
                 })()}
                 ${upgradeBtnHtml}
@@ -4433,59 +7427,85 @@ export class UI {
         };
 
         let barracksHtml;
-        const reinforceTargets = hero.army.filter(a => {
-          const allow = state.barracksUpgraded ? [...RECRUITABLE2, ...RECRUITABLE, ...(bld.grail_shrine ? ['angel'] : [])] : RECRUITABLE;
-          return allow.includes(a.type);
-        });
-        const autoGoldMiss = Math.max(0, 200 - Math.floor(state.res.gold || 0));
-        const autoRecTip = autoGoldMiss > 0
-          ? (en ? `Cannot Auto-Reinforce: Missing Gold ${autoGoldMiss} (requires at least 200 Gold)` : `无法均衡补兵：还差 金币${autoGoldMiss}（至少需 200 金）`)
-          : (en ? 'Spend up to 50% Gold to reinforce all current army stacks evenly' : '按当前军团配比消耗最多 50% 金币一键均衡补充麾下各兵种兵力');
-        const autoRecruitBtn = reinforceTargets.length
-          ? `<button type="button" id="btn-auto-recruit" class="btn-gold btn-sm" ${state.res.gold >= 200 ? '' : 'disabled'} title="${autoRecTip}" aria-label="${autoRecTip}">${en ? '⚡ Auto-Reinforce' : '⚡ 一键均衡补兵'}</button>`
-          : '';
+        const smartCostStr = formatCompactCost(smartPlan.cost, en);
+        const headNameForSmart = queueHeadInfo ? queueItemDisplayName(queueHeadInfo.id, en) : '';
+        const autoRecTip = smartPlan.canExecute
+          ? (smartPlan.reserveMode === 'queue' && queueHeadInfo
+              ? i18nT('town.rec.smartTipQueue', '智能补兵（保留【{head}】所需资源，专长加权）· 预计 +{pwr} 战力 · 耗 {cost}')
+                  .replace('{head}', headNameForSmart)
+                  .replace('{pwr}', String(smartPlan.strategicPower))
+                  .replace('{cost}', smartCostStr)
+              : i18nT('town.rec.smartTipHalf', '智能补兵（最多动用 50% 库存，专长加权）· 预计 +{pwr} 战力 · 耗 {cost}')
+                  .replace('{pwr}', String(smartPlan.strategicPower))
+                  .replace('{cost}', smartCostStr))
+          : smartDisabledMsg;
+        const makeAutoRecruitBtn = (primaryCls = '') =>
+          `<button type="button" id="btn-auto-recruit" class="btn-gold btn-sm${primaryCls ? ` ${primaryCls}` : ''}" ${smartPlan.canExecute ? '' : 'disabled'} title="${escHtmlUi(autoRecTip)}" aria-label="${escHtmlUi(autoRecTip)}">${i18nT('town.rec.smartBtn', '⚡ 一键补兵')}</button>`;
         const recruitAllPool = [
           ...(bld.grail_shrine ? ['angel'] : []),
           ...(state.barracksUpgraded ? [...RECRUITABLE2].reverse() : [...RECRUITABLE].reverse()),
         ];
-        // Wave 7: 精准演算【一键满募】可招募总兵力、预计战力增量与所需金币/建材
+        // Wave 7 / Phase 17: 精准演算【一键满募】可招募总兵力、预计真实战力增量（含 7/7 自动腾退）与所需金币/建材
         const simRes = { gold: state.res.gold || 0, wood: state.res.wood || 0, ore: state.res.ore || 0 };
-        const simTypes = new Set((hero.army || []).map(a => a.type));
-        let simSlots = (hero.army || []).length;
-        let simPlanPower = 0, simPlanCount = 0, simGold = 0, simWood = 0, simOre = 0;
+        const simArmy = (hero.army || []).map(a => ({ type: a.type, count: Math.max(0, Number(a.count) || 0) }));
+        let simPlanCount = 0, simGold = 0, simWood = 0, simOre = 0;
         for (const tp of recruitAllPool) {
-          const hasSlot = simTypes.has(tp) || simSlots < 7;
-          if (!hasSlot) continue;
           const cost = effectiveUnitCost(tp);
           let maxN = 20;
           for (const [k, v] of Object.entries(cost)) {
             if (v > 0) maxN = Math.min(maxN, Math.floor((simRes[k] || 0) / v));
           }
           if (maxN <= 0) continue;
+          const ownedSim = simArmy.find(a => a.type === tp);
+          if (!ownedSim) {
+            if (simArmy.length >= 7) {
+              const evictSim = findEvictableWeakStack(simArmy, { type: tp, count: maxN });
+              if (!evictSim) continue;
+              simArmy.splice(evictSim.idx, 1);
+            }
+            simArmy.push({ type: tp, count: maxN });
+          } else {
+            ownedSim.count += maxN;
+          }
           simRes.gold -= (cost.gold || 0) * maxN;
           simRes.wood -= (cost.wood || 0) * maxN;
           simRes.ore -= (cost.ore || 0) * maxN;
           simGold += (cost.gold || 0) * maxN;
           simWood += (cost.wood || 0) * maxN;
           simOre += (cost.ore || 0) * maxN;
-          if (!simTypes.has(tp)) { simTypes.add(tp); simSlots++; }
           simPlanCount += maxN;
-          simPlanPower += calcArmyPower([{ type: tp, count: maxN }]);
         }
+        const simPlanPower = simPlanCount > 0 ? Math.max(0, evalArmyPower(simArmy) - evalArmyPower(hero.army || [])) : 0;
         const canRecruitAny = simPlanCount > 0;
         const planCostParts = [];
         if (simGold > 0) planCostParts.push(en ? `${simGold}g` : `${simGold} 金`);
         if (simWood > 0) planCostParts.push(en ? `${simWood}W` : `${simWood} 木`);
         if (simOre > 0) planCostParts.push(en ? `${simOre}O` : `${simOre} 矿`);
+        const headCostForWarn = queueHeadInfo?.meta?.cost || null;
+        const recAllDipsReserve = !!(canRecruitAny && headCostForWarn && Object.entries(headCostForWarn).some(([k, v]) => v > 0 && (simRes[k] || 0) < v));
+        const reserveWarnHtml = recAllDipsReserve
+          ? ` <span class="trt-reserve-warn">${i18nT('town.rec.reserveWarn', '（将动用队列预留）')}</span>`
+          : '';
+        const smartPreviewText = smartPlan.canExecute
+          ? (smartPlan.reserveMode === 'queue' && queueHeadInfo
+              ? i18nT('town.rec.smartPreviewQueue', '⚡ 补兵 +{pwr}战力 · 耗{cost}（已留【{head}】）')
+                  .replace('{pwr}', String(smartPlan.strategicPower))
+                  .replace('{cost}', smartCostStr)
+                  .replace('{head}', headNameForSmart)
+              : i18nT('town.rec.smartPreviewHalf', '⚡ 补兵 +{pwr}战力 · 耗{cost}（留 50% 库存）')
+                  .replace('{pwr}', String(smartPlan.strategicPower))
+                  .replace('{cost}', smartCostStr))
+          : `⚡ ${smartDisabledMsg}`;
         const wkPike = Math.round(6 * growthMult);
         const wkArch = Math.round(4 * growthMult);
         const recruitTelemetryHtml = `
           <div id="town-recruit-telemetry" class="town-rec-telemetry">
+            <span class="trt-smart ${smartPlan.canExecute ? '' : 'is-empty'}">${escHtmlUi(smartPreviewText)}</span>
             <span class="trt-plan ${canRecruitAny ? '' : 'is-empty'}">⚔ ${canRecruitAny
               ? i18nT('town.rec.summary', '满募预估 +{pwr} 战力 · 需 {cost}')
                   .replace('{pwr}', String(simPlanPower))
                   .replace('{cost}', planCostParts.join(' '))
-              : i18nT('town.rec.summaryEmpty', '军团满编 7/7 或国库暂不足以继续征募')}</span>
+              : i18nT('town.rec.summaryEmpty', '军团满编 7/7 或国库暂不足以继续征募')}${reserveWarnHtml}</span>
             <span class="trt-wk">🌱 ${i18nT('town.rec.weeklyLine', '每周免费增援：枪兵×{p} · 弓手×{a}').replace('{p}', String(wkPike)).replace('{a}', String(wkArch))}</span>
           </div>`;
         const firstInvestBarHtml = isFirstInvestmentOpen ? renderFirstInvestmentBar() : '';
@@ -4509,8 +7529,17 @@ export class UI {
             upPairs.push({ fromType, toType, count: ownedBase.count, dCost });
           }
           const canUpAllNow = upPairs.length > 0 && Object.entries(totalDiff).every(([k, v]) => (state.res[k] || 0) >= v);
-          const upAllPrimaryCls = takePrimary(canUpAllNow);
-          const recAllPrimaryCls = takePrimary(canRecruitAny);
+          let autoRecPrimaryCls = '', upAllPrimaryCls = '', recAllPrimaryCls = '';
+          if (buildQueue.length > 0) {
+            autoRecPrimaryCls = takePrimary(smartPlan.canExecute);
+            upAllPrimaryCls = takePrimary(canUpAllNow);
+            recAllPrimaryCls = takePrimary(canRecruitAny);
+          } else {
+            upAllPrimaryCls = takePrimary(canUpAllNow);
+            recAllPrimaryCls = takePrimary(canRecruitAny);
+            autoRecPrimaryCls = takePrimary(smartPlan.canExecute);
+          }
+          const autoRecruitBtn = makeAutoRecruitBtn(autoRecPrimaryCls);
           const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm${recAllPrimaryCls ? ` ${recAllPrimaryCls}` : ''}" ${canRecruitAny ? '' : 'disabled'} title="${recruitAllTip}" aria-label="${recruitAllTip}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
           const diffLabel = Object.entries(totalDiff).map(([k, v]) => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${v}`).join(' ');
           const upAllShort = !canUpAllNow ? formatCostShortfall(totalDiff) : '';
@@ -4521,30 +7550,52 @@ export class UI {
             ? `<button type="button" id="btn-upgrade-all" class="btn-gold btn-sm${upAllPrimaryCls ? ` ${upAllPrimaryCls}` : ''}" ${canUpAllNow ? '' : 'disabled'} title="${upAllTip}" aria-label="${upAllTip}">${en ? `Upgrade All (${diffLabel})` : `一键全部进阶 (${diffLabel})`}</button>`
             : '';
           barracksHtml = `<div class="barracks done"><span>${en ? '★ Elite Barracks Active · Recruit & Upgrade Royal Guard' : '★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}${upAllBtn}</div>${recruitTelemetryHtml}</div>
-            <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
-            <div class="sec-title">${en ? 'Core Kingdom Troops' : '基础部队'}</div>`;
+            <div class="cards">${sortBySpec(RECRUITABLE2).map(t => unitCard(t)).join('')}</div>`;
         } else if (isFirstInvestmentOpen) {
           const recAllPrimaryCls = takePrimary(canRecruitAny);
+          const autoRecPrimaryCls = takePrimary(smartPlan.canExecute);
+          const autoRecruitBtn = makeAutoRecruitBtn(autoRecPrimaryCls);
           const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm${recAllPrimaryCls ? ` ${recAllPrimaryCls}` : ''}" ${canRecruitAny ? '' : 'disabled'} title="${recruitAllTip}" aria-label="${recruitAllTip}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
-          barracksHtml = (recruitAllBtn || autoRecruitBtn || recruitTelemetryHtml)
-            ? `<div class="barracks is-recruit-actions-only">
-                <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}</div>
-                ${recruitTelemetryHtml}
-              </div>`
-            : '';
+          barracksHtml = `<div class="barracks is-recruit-actions-only">
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}</div>
+              ${recruitTelemetryHtml}
+            </div>`;
         } else {
           const costText = Object.entries(BARRACKS_COST).map(([k, v]) => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${v}`).join(' ');
           const can = Object.entries(BARRACKS_COST).every(([k, v]) => state.res[k] >= v);
-          const recAllPrimaryCls = takePrimary(canRecruitAny);
-          const upBrkPrimaryCls = takePrimary(can);
+          let autoRecPrimaryCls = '', recAllPrimaryCls = '', upBrkPrimaryCls = '';
+          if (buildQueue.length > 0) {
+            autoRecPrimaryCls = takePrimary(smartPlan.canExecute);
+            recAllPrimaryCls = takePrimary(canRecruitAny);
+            upBrkPrimaryCls = takePrimary(can);
+          } else {
+            recAllPrimaryCls = takePrimary(canRecruitAny);
+            upBrkPrimaryCls = takePrimary(can);
+            autoRecPrimaryCls = takePrimary(smartPlan.canExecute);
+          }
+          const autoRecruitBtn = makeAutoRecruitBtn(autoRecPrimaryCls);
           const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm${recAllPrimaryCls ? ` ${recAllPrimaryCls}` : ''}" ${canRecruitAny ? '' : 'disabled'} title="${recruitAllTip}" aria-label="${recruitAllTip}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
           const brkShort = !can ? formatCostShortfall(BARRACKS_COST) : '';
           const brkTip = !can && brkShort
             ? (en ? `Cannot Upgrade Barracks: Missing ${brkShort}` : `无法升级兵营：还差 ${brkShort}`)
             : (en ? `Upgrade Barracks (${costText}) to unlock all 5 Elite tiers` : `升级兵营（${costText}）解锁全部 5 种精锐部队`);
+          let brkQueueBtnHtml = '';
+          if (!can) {
+            const brkQIdx = buildQueue.indexOf('barracks');
+            if (brkQIdx >= 0) {
+              const rmTip = i18nT('town.queue.rmTip', '将【{name}】移出建造队列（连同依赖项）').replace('{name}', queueItemDisplayName('barracks', en));
+              brkQueueBtnHtml = `<button type="button" class="btn-sm bq-queued-btn" data-queue-remove="barracks" title="${escHtmlUi(rmTip)}" aria-label="${escHtmlUi(rmTip)}">${i18nT('town.queue.queuedAt', '已排 #{n} ×').replace('{n}', String(brkQIdx + 1))}</button>`;
+            } else {
+              const brkAddRes = resolveBuildQueueAddition(state, 'barracks');
+              const addTip = brkAddRes.ok
+                ? i18nT('town.queue.addTip', '将【{name}】排入建造队列，破晓资源达标自动建成').replace('{name}', queueItemDisplayName('barracks', en))
+                : i18nT('town.queue.fullTip', '建造队列容量不足（需 {need} 格，剩 {free} 格）').replace('{need}', String(brkAddRes.needSlots)).replace('{free}', String(brkAddRes.freeSlots));
+              brkQueueBtnHtml = `<button type="button" class="btn-sm bq-add-btn" data-queue-add="barracks" ${brkAddRes.ok ? '' : 'disabled'} title="${escHtmlUi(addTip)}" aria-label="${escHtmlUi(addTip)}">${i18nT('town.queue.add', '+ 排入队列')}</button>`;
+            }
+          }
           barracksHtml = `<div class="barracks">
               <span>${en ? `Upgrade Barracks to unlock all 5 Elite tiers & field promotion (${costText})` : `升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）`}</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}<button type="button" id="btn-up-barracks" class="btn-gold${upBrkPrimaryCls ? ` ${upBrkPrimaryCls}` : ''}" ${can ? '' : 'disabled'} title="${brkTip}" aria-label="${brkTip}">${en ? 'Upgrade Barracks' : '升级兵营'}</button></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}<button type="button" id="btn-up-barracks" class="btn-gold${upBrkPrimaryCls ? ` ${upBrkPrimaryCls}` : ''}" ${can ? '' : 'disabled'} title="${brkTip}" aria-label="${brkTip}">${en ? 'Upgrade Barracks' : '升级兵营'}</button>${brkQueueBtnHtml}</div>
               ${recruitTelemetryHtml}
             </div>`;
         }
@@ -4559,58 +7610,86 @@ export class UI {
         const forwardBanner = capCnt > 0
           ? `<div class="barracks done" style="border-color:#60a5fa;margin-bottom:8px;font-size:12px"><span>${en ? `🏰 <b>Forward Bastion Supply</b>: <b>${capCnt}</b> liberated fortress(es) grant +${capCnt * 500} Gold/day and <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> recruit cost!` : `🏰 <b>前线要塞联合军需</b>：已光复 <b>${capCnt}</b> 座敌方城堡，每日额外进贡 +${capCnt * 500} 金，全军征兵金币享 <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> 军需折扣！`}</span></div>`
           : '';
-        bodyHtml = `${forwardBanner}${grailAngelHtml}${firstInvestBarHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${stablesExpressHtml}`;
+        const mainCardsHtml = state.barracksUpgraded
+          ? `<button type="button" id="btn-toggle-base-units" class="town-base-toggle" aria-expanded="${showBaseUnits ? 'true' : 'false'}" aria-controls="town-base-units-wrap">${showBaseUnits ? i18nT('town.rec.hideBase', '▾ 收起基础兵种 (5)') : i18nT('town.rec.showBase', '▸ 展开基础兵种 (5)')}</button>` +
+            (showBaseUnits ? `<div id="town-base-units-wrap" class="cards town-base-units-grid">${RECRUITABLE.map(t => unitCard(t, { isCollapsedBase: true })).join('')}</div>` : '')
+          : `<div class="cards">${sortBySpec(RECRUITABLE).map(t => unitCard(t)).join('')}</div>`;
+        bodyHtml = `${forwardBanner}${grailAngelHtml}${firstInvestBarHtml}${barracksHtml}${mainCardsHtml}${stablesExpressHtml}`;
       } else if (activeTab === 'build') {
-        const growthTags = [
-          bld.citadel && (en ? 'Citadel +35%' : '内城+35%'),
-          bld.castle_keep && (en ? 'Castle +50%' : '巨城+50%'),
-          bld.grail_shrine && (en ? 'Grail +100%' : '圣杯+100%'),
-        ].filter(Boolean).join(' · ') || (en ? 'Base Growth (Build Citadel / Castle to scale)' : '基础产量（修筑内城/巨城可大幅提升）');
-        const growthBanner = `<div class="barracks done" style="margin-bottom:6px;font-size:12px">
-          <span>${en ? `🏰 <b>Weekly Free Growth</b>: Pikemen ×${Math.round(6 * growthMult)} · Archers ×${Math.round(4 * growthMult)} · Daily Tax +${inc.gold} Gold` : `🏰 <b>每周清晨免费征召预估</b>：枪兵×${Math.round(6 * growthMult)} · 弓箭手×${Math.round(4 * growthMult)} · 每日城堡税收 +${inc.gold} 金`}</span>
-          <span style="color:#86efac">${growthTags}</span>
-        </div>`;
         const bldDoneCnt = Object.keys(TOWN_BUILDINGS).filter(k => !!bld[k]).length;
         const bldTotalCnt = Object.keys(TOWN_BUILDINGS).length;
-        const townPills = [
-          state.barracksUpgraded && (en ? '★ Elite Barracks' : '★ 精锐兵营'),
-          bld.city_hall && (bld.capitol ? (en ? '👑 Capitol +2000g/d' : '👑 皇宫税收+2000/天') : (en ? '🏛 City Hall +500g/d' : '🏛 议会税收+500/天')),
-          bld.tavern && (en ? '🍺 Tavern +3% Morale' : '🍺 酒馆士气+3%'),
-          bld.castle_keep && (en ? '🛡 Grand Castle +5% Morale' : '🛡 巨城士气+5%·攻防工事'),
-          bld.mage_guild_3 ? (en ? '🔮 Guild Lv.3 · +15% Spell' : '🔮 3阶禁咒·法伤+15%') : (bld.mage_guild_2 && (en ? '🔮 Guild Lv.2 · Town Portal' : '🔮 2阶法术·回城术')),
-          bld.stables_town && (en ? '🐎 Stables +2 Move' : '🐎 马厩全英雄移+2'),
-          bld.marketplace && (en ? '⚖ Royal Marketplace' : '⚖ 皇家市场配平'),
-          bld.blacksmith && (en ? '⚒ Blacksmith & Forge' : '⚒ 铁匠铺器械与锻炉'),
-          bld.grail_shrine && (en ? '👼 Grail Shrine · Archangels' : '👼 圣杯神殿·天使解锁'),
-        ].filter(Boolean);
-        const townSynergyStrip = `<div id="castle-bonus-strip" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:5px 8px;border-radius:6px;background:rgba(18,14,9,.68);border:1px solid rgba(182,146,74,.32);font-size:11px">
-          <span style="color:var(--gold);font-weight:700">${i18nT('castle.builtCount', '✦ 城镇竣工')} ${builtTotal12}/12</span>
-          ${townPills.length ? townPills.map(p => `<span class="castle-syn-pill">${p}</span>`).join('') : `<span style="color:var(--text-dim)">${en ? 'Construct City Hall, Tavern & Mage Guild to unlock realm bonuses' : '建造议会大厅、酒馆与魔法塔开启全域王国增益'}</span>`}
-        </div>`;
-        // 皇家军师智能建城优先推荐：按战略收益顺序标出首个可建前置就绪的建筑 + 一键智建 CTA
-        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
-        const recBldId = buildPriority.find(bid => {
-          const b = TOWN_BUILDINGS[bid];
-          if (!b || bld[bid]) return false;
-          return (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
-        }) || null;
+        // 皇家军师智能建城优先推荐：按职业优先级标出首个可建前置就绪项目（支持虚拟兵营升级），同时保证卡片 data-rec-bld="1" 落在首个 TOWN_BUILDINGS 上
+        const recBldId = classBuildPrio.find(isBuildPrioItemReady) || null;
+        const recCardBldId = classBuildPrio.find(bid => bid !== 'barracks' && isBuildPrioItemReady(bid)) || null;
         let advisorBarHtml = '';
         if (isFirstInvestmentOpen) {
           advisorBarHtml = renderFirstInvestmentBar();
+        } else if (buildQueue.length > 0 && queueHeadInfo) {
+          const slotsHtml = buildQueue.map((qid, idx) => {
+            const qm = getQueueItemMeta(qid);
+            const qNm = queueItemDisplayName(qid, en);
+            const rmTip = i18nT('town.queue.rmTip', '将【{name}】移出建造队列（连同依赖项）').replace('{name}', qNm);
+            return `${idx > 0 ? '<span class="bq-arrow" aria-hidden="true">→</span>' : ''}<span class="bq-chip ${idx === 0 ? 'is-head' : ''}" data-queue-slot="${idx + 1}" data-queue-id="${qid}"><b>#${idx + 1}</b> ${icon(qm?.icon || 'castle', 12)} <span>${escHtmlUi(qNm)}</span><button type="button" class="bq-rm-btn" data-queue-remove="${qid}" title="${escHtmlUi(rmTip)}" aria-label="${escHtmlUi(rmTip)}">×</button></span>`;
+          }).join('');
+          const headNm = queueItemDisplayName(queueHeadInfo.id, en);
+          const etaTxt = formatQueueEtaText(queueHeadInfo);
+          const headLackMats = (queueHeadInfo.shortfall.wood > 0 || queueHeadInfo.shortfall.ore > 0);
+          const headCanBal = !queueHeadInfo.canBuildNow && headLackMats && bld.marketplace && (state.res.gold || 0) >= 400;
+          const headShortCompact = ['gold', 'wood', 'ore']
+            .filter(k => queueHeadInfo.shortfall[k] > 0)
+            .map(k => `${resName(k, RES_NAME[k])} ${queueHeadInfo.shortfall[k]}`).join(' · ');
+          let ctaHtml;
+          if (queueHeadInfo.canBuildNow) {
+            if (queueHeadInfo.id === 'barracks') {
+              const tip = en ? `Upgrade Barracks now` : `立即升级兵营`;
+              ctaHtml = `<button type="button" id="btn-advisor-smart-build" data-invest-barracks="1" class="btn-gold ${takePrimary(true)} btn-sm" title="${escHtmlUi(tip)}" aria-label="${escHtmlUi(tip)}">${i18nT('invest.upgradeNow', '立即升级')}</button>`;
+            } else {
+              const tip = en ? `Build ${headNm} now` : `立即建造${headNm}`;
+              ctaHtml = `<button type="button" id="btn-advisor-smart-build" data-build="${queueHeadInfo.id}" class="btn-gold ${takePrimary(true)} btn-sm" title="${escHtmlUi(tip)}" aria-label="${escHtmlUi(tip)}">${i18nT('castle.advisorBuild', '✦ 一键建造')}</button>`;
+            }
+          } else if (headCanBal) {
+            const tip = en ? `Go to Marketplace to balance materials for ${headNm}` : `前往市场为${headNm}配平建材`;
+            ctaHtml = `<button type="button" id="btn-advisor-smart-build" data-go-market="1" class="btn-gold btn-sm" title="${escHtmlUi(tip)}" aria-label="${escHtmlUi(tip)}">${i18nT('castle.advisorBalance', '⚖ 市场配平')}</button>`;
+          } else {
+            const tip = en ? `Cannot build ${headNm}: Missing ${headShortCompact}` : `无法建造${headNm}：还差 ${headShortCompact}`;
+            ctaHtml = `<button type="button" id="btn-advisor-smart-build" class="btn-gold btn-sm" disabled title="${escHtmlUi(tip)}" aria-label="${escHtmlUi(tip)}">${en ? `Need ${headShortCompact}` : `缺 ${headShortCompact}`}</button>`;
+          }
+          advisorBarHtml = `<div id="castle-advisor-bar" class="barracks castle-advisor-bar has-build-queue">
+            <div class="bq-header">
+              <span class="castle-rec-ribbon">✦ ${i18nT('town.queue.title', '建造队列')} ${buildQueue.length}/3</span>
+              <span class="bq-sub">${i18nT('town.queue.autoHint', '破晓达标自动建成队首')}</span>
+            </div>
+            <div class="bq-slots">${slotsHtml}</div>
+            <div class="bq-foot">
+              <span class="bq-eta ${queueHeadInfo.blockedByMat ? 'is-mat-warn' : (queueHeadInfo.canBuildNow ? 'is-ready' : '')}">${escHtmlUi(etaTxt)}</span>
+              ${ctaHtml}
+            </div>
+          </div>`;
         } else if (recBldId) {
-          const rb = TOWN_BUILDINGS[recBldId];
-          const rbName = buildingName(rb.id, rb.name);
+          const isRecBarracks = recBldId === 'barracks';
+          const rb = isRecBarracks ? getQueueItemMeta('barracks') : TOWN_BUILDINGS[recBldId];
+          const rbName = isRecBarracks ? queueItemDisplayName('barracks', en) : buildingName(rb.id, rb.name);
           const rbAfford = Object.entries(rb.cost).every(([k, v]) => (state.res[k] || 0) >= v);
           const rbLackMats = !rbAfford && ((rb.cost.wood || 0) > (state.res.wood || 0) || (rb.cost.ore || 0) > (state.res.ore || 0));
           const rbCanBal = rbLackMats && bld.marketplace && (state.res.gold || 0) >= 400;
           const rbShortTxt = Object.entries(rb.cost)
             .filter(([k, v]) => v > (state.res[k] || 0))
             .map(([k, v]) => `${resName(k, RES_NAME[k])} ${v - (state.res[k] || 0)}`).join(' · ');
+          let recQueueBtn = '';
+          if (!rbAfford && rb.id !== 'grail_shrine') {
+            const addRes = resolveBuildQueueAddition(state, rb.id);
+            const qTip = addRes.ok
+              ? i18nT('town.queue.addTip', '将【{name}】排入建造队列，破晓资源达标自动建成').replace('{name}', rbName)
+              : i18nT('town.queue.fullTip', '建造队列容量不足（需 {need} 格，剩 {free} 格）').replace('{need}', String(addRes.needSlots)).replace('{free}', String(addRes.freeSlots));
+            recQueueBtn = `<button type="button" class="btn-sm bq-add-btn" data-queue-add="${rb.id}" ${addRes.ok ? '' : 'disabled'} title="${escHtmlUi(qTip)}" aria-label="${escHtmlUi(qTip)}">${i18nT('town.queue.add', '+ 排入队列')}</button>`;
+          }
           const ctaHtml = rbAfford
-            ? `<button type="button" id="btn-advisor-smart-build" data-build="${rb.id}" class="btn-gold ${takePrimary(true)} btn-sm" title="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}" aria-label="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}">${i18nT('castle.advisorBuild', '✦ 一键建造')}</button>`
+            ? (isRecBarracks
+                ? `<button type="button" id="btn-advisor-smart-build" data-invest-barracks="1" class="btn-gold ${takePrimary(true)} btn-sm" title="${en ? `Advisor Smart-Build: ${rbName}` : `军师一键升级：${rbName}`}" aria-label="${en ? `Advisor Smart-Build: ${rbName}` : `军师一键升级：${rbName}`}">${i18nT('invest.upgradeNow', '立即升级')}</button>`
+                : `<button type="button" id="btn-advisor-smart-build" data-build="${rb.id}" class="btn-gold ${takePrimary(true)} btn-sm" title="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}" aria-label="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}">${i18nT('castle.advisorBuild', '✦ 一键建造')}</button>`)
             : rbCanBal
-              ? `<button type="button" id="btn-advisor-smart-build" data-go-market="1" class="btn-gold btn-sm" title="${en ? `Go to Marketplace to balance materials for ${rbName}` : `前往市场为${rb.name}配平建材`}" aria-label="${en ? `Go to Marketplace to balance materials for ${rbName}` : `前往市场为${rb.name}配平建材`}">${i18nT('castle.advisorBalance', '⚖ 市场配平')}</button>`
-              : `<button type="button" id="btn-advisor-smart-build" class="btn-gold btn-sm" disabled title="${en ? `Cannot build ${rbName}: Missing ${rbShortTxt}` : `无法建造${rb.name}：还差 ${rbShortTxt}`}" aria-label="${en ? `Cannot build ${rbName}: Missing ${rbShortTxt}` : `无法建造${rb.name}：还差 ${rbShortTxt}`}">${en ? `Need ${rbShortTxt}` : `缺 ${rbShortTxt}`}</button>`;
+              ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="btn-advisor-smart-build" data-go-market="1" class="btn-gold btn-sm" title="${en ? `Go to Marketplace to balance materials for ${rbName}` : `前往市场为${rbName}配平建材`}" aria-label="${en ? `Go to Marketplace to balance materials for ${rbName}` : `前往市场为${rbName}配平建材`}">${i18nT('castle.advisorBalance', '⚖ 市场配平')}</button>${recQueueBtn}</div>`
+              : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="btn-advisor-smart-build" class="btn-gold btn-sm" disabled title="${en ? `Cannot build ${rbName}: Missing ${rbShortTxt}` : `无法建造${rbName}：还差 ${rbShortTxt}`}" aria-label="${en ? `Cannot build ${rbName}: Missing ${rbShortTxt}` : `无法建造${rbName}：还差 ${rbShortTxt}`}">${en ? `Need ${rbShortTxt}` : `缺 ${rbShortTxt}`}</button>${recQueueBtn}</div>`;
           advisorBarHtml = `<div id="castle-advisor-bar" class="barracks castle-advisor-bar">
             <div class="castle-advisor-info">
               <span class="castle-rec-ribbon">✦ ${i18nT('castle.advisorRec', '军师智荐')}</span>
@@ -4622,15 +7701,6 @@ export class UI {
         } else if (bldDoneCnt >= bldTotalCnt) {
           advisorBarHtml = `<div id="castle-advisor-bar" class="barracks done castle-advisor-bar"><span>${i18nT('castle.advisorAllDone', '👑 全部城镇设施已圆满竣工！')}</span></div>`;
         }
-        const progPct = Math.round((builtTotal12 / 12) * 100);
-        const progressBarHtml = `
-          <div id="town-build-progress" class="town-build-prog ${builtTotal12 >= 12 ? 'is-sovereign' : ''}">
-            <div class="tbp-head">
-              <span class="tbp-lbl">${builtTotal12 >= 12 ? i18nT('town.prog.sovereign', '👑 皇家鼎盛盛世 · 12/12 圆满竣工') : `✦ ${i18nT('town.prog.title', '王城繁盛度')} <b>${builtTotal12}/12</b>`}</span>
-              <span class="tbp-pct">${progPct}%</span>
-            </div>
-            <div class="tbp-track"><div class="tbp-fill" style="width:${Math.min(100, progPct)}%"></div></div>
-          </div>`;
 
         const BLD_IMPACT_TONE = {
           city_hall: 'gold', capitol: 'gold', marketplace: 'gold', grail_shrine: 'gold',
@@ -4640,7 +7710,7 @@ export class UI {
         };
         const renderBuildCard = (b) => {
           const built = !!bld[b.id];
-          const isRec = !built && b.id === recBldId;
+          const isRec = !built && b.id === recCardBldId;
           const reqs = b.req || [];
           const missingReq = reqs.filter(r => r === '__grail__' ? !state.grailFound : !bld[r]);
           const canAfford = Object.entries(b.cost).every(([k, v]) => (state.res[k] || 0) >= v);
@@ -4698,9 +7768,30 @@ export class UI {
               <div class="card-btns">
                 ${(() => {
                   const bldTip = buildActionReason(b, built, missingReq, canAfford);
-                  return built
-                    ? `<button type="button" disabled title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.doneBtn', '已竣工')}</button>`
-                    : `${goMktBtn}<button type="button" data-build="${b.id}" class="${buildableNow ? (takePrimary(true) || 'btn-gold btn-sm') : ''}" ${missingReq.length || !canAfford ? 'disabled' : ''} title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.buildBtn', '建造')}</button>`;
+                  if (built) {
+                    return `<button type="button" disabled title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.doneBtn', '已竣工')}</button>`;
+                  }
+                  if (buildableNow) {
+                    return `${goMktBtn}<button type="button" data-build="${b.id}" class="${takePrimary(true) || 'btn-gold btn-sm'}" title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.buildBtn', '建造')}</button>`;
+                  }
+                  if (b.id === 'grail_shrine') {
+                    return `${goMktBtn}<button type="button" data-build="${b.id}" disabled title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.buildBtn', '建造')}</button>`;
+                  }
+                  const qIdx = buildQueue.indexOf(b.id);
+                  if (qIdx >= 0) {
+                    const rmTip = i18nT('town.queue.rmTip', '将【{name}】移出建造队列（连同依赖项）').replace('{name}', buildingName(b.id, b.name));
+                    return `${goMktBtn}<button type="button" class="btn-sm bq-queued-btn" data-queue-remove="${b.id}" title="${escHtmlUi(rmTip)}" aria-label="${escHtmlUi(rmTip)}">${i18nT('town.queue.queuedAt', '已排 #{n} ×').replace('{n}', String(qIdx + 1))}</button>`;
+                  }
+                  const addRes = resolveBuildQueueAddition(state, b.id);
+                  const addNames = addRes.added.map(aid => queueItemDisplayName(aid, en)).join(' → ');
+                  const addTip = addRes.ok
+                    ? (addRes.added.length > 1
+                        ? i18nT('town.queue.addChainTip', '将自动按序排入前置：{chain}').replace('{chain}', addNames)
+                        : i18nT('town.queue.addTip', '将【{name}】排入建造队列，破晓资源达标自动建成').replace('{name}', buildingName(b.id, b.name)))
+                    : (addRes.reason === 'full'
+                        ? i18nT('town.queue.fullTip', '建造队列容量不足（需 {need} 格，剩 {free} 格）').replace('{need}', String(addRes.needSlots)).replace('{free}', String(addRes.freeSlots))
+                        : bldTip);
+                  return `${goMktBtn}<button type="button" class="btn-sm bq-add-btn" data-queue-add="${b.id}" ${addRes.ok ? '' : 'disabled'} title="${escHtmlUi(addTip)}" aria-label="${escHtmlUi(addTip)}">${i18nT('town.queue.add', '+ 排入队列')}</button>`;
                 })()}
               </div>
             </div>
@@ -4725,7 +7816,7 @@ export class UI {
             </section>`;
         }).join('');
 
-        bodyHtml = progressBarHtml + growthBanner + townSynergyStrip + advisorBarHtml + wingsHtml;
+        bodyHtml = advisorBarHtml + wingsHtml;
       } else if (activeTab === 'tavern') {
         if (!bld.tavern) {
           bodyHtml = `<div class="barracks">
@@ -4771,7 +7862,7 @@ export class UI {
                   ? (en ? `Cannot hire ${heroDisp}: need ${goldDeficit} more Gold` : `无法招募${heroDisp}：还差 ${goldDeficit} 金`)
                   : (en ? `Recruit ${heroDisp} for ${th.cost} Gold` : `花费 ${th.cost} 金招募${heroDisp}`);
             const clsIco = ({ paladin: 'shield', archmage: 'book', ranger: 'bow', warlord: 'sword' }[th.classId]) || 'hero';
-            const startPwr = calcArmyPower(th.army || []);
+            const startPwr = evalArmyPower(th.army || []);
             const baseAtk = 2 + (cls?.bonus?.atk || 0) + (th.bonusAtk || 0);
             const baseDef = 2 + (cls?.bonus?.def || 0) + (th.bonusDef || 0);
             const baseMp = 10 + (cls?.bonus?.mp || 0) + (th.bonusMp || 0);
@@ -4805,12 +7896,13 @@ export class UI {
         const capMkt = Math.min(2, state.capturedCastles || 0);
         const buyRate = 350 - capMkt * 50;   // 1座城堡=350金/2材，光复要塞降至 300 / 250 金！
         const sellRate = 300 + capMkt * 60;  // 1座城堡=300金/3材，光复要塞升至 360 / 420 金！
-        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
-        const nextBldId = buildPriority.find(bid => {
-          const b = TOWN_BUILDINGS[bid];
-          return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
-        });
-        const nextBld = nextBldId ? TOWN_BUILDINGS[nextBldId] : null;
+        const nextBldId = buildQueue.length > 0
+          ? buildQueue[0]
+          : (classBuildPrio.find(isBuildPrioItemReady) || null);
+        const nextBld = nextBldId === 'barracks'
+          ? getQueueItemMeta('barracks')
+          : (nextBldId ? TOWN_BUILDINGS[nextBldId] : null);
+        const nextBldName = nextBld ? (nextBld.isBarracks ? queueItemDisplayName('barracks', en) : buildingName(nextBld.id, nextBld.name)) : '';
         const needW = nextBld ? Math.max(0, (nextBld.cost.wood || 0) - state.res.wood) : 0;
         const needO = nextBld ? Math.max(0, (nextBld.cost.ore || 0) - state.res.ore) : 0;
         const wPacks = Math.ceil(needW / 2), oPacks = Math.ceil(needO / 2);
@@ -4818,16 +7910,16 @@ export class UI {
         const autoBalHtml = (bld.marketplace && nextBld && (needW > 0 || needO > 0))
           ? `<div class="barracks mkt-autobal-bar is-spotlight">
                <div class="mkt-ab-info">
-                 <div class="mkt-ab-head"><span class="castle-rec-ribbon">${i18nT('town.mkt.targetTag', '⚡ 军师目标建筑缺口配平')}</span><b>${icon(nextBld.icon, 14)} ${buildingName(nextBld.id, nextBld.name)}</b></div>
+                 <div class="mkt-ab-head"><span class="castle-rec-ribbon">${i18nT('town.mkt.targetTag', '⚡ 军师目标建筑缺口配平')}</span><b>${icon(nextBld.icon, 14)} ${nextBldName}</b></div>
                  <div class="mkt-ab-sub">${en
                    ? `Missing ${needW ? `${needW} Wood ` : ''}${needO ? `${needO} Ore` : ''} → Buy ${wPacks ? `+${wPacks * 2} Wood ` : ''}${oPacks ? `+${oPacks * 2} Ore` : ''} for <b>${autoGold} Gold</b>`
                    : `缺口 ${needW ? `木材 ${needW} ` : ''}${needO ? `矿石 ${needO}` : ''} → 一键采购 ${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}（共耗 <b>${autoGold} 金</b>）`}</div>
                </div>
-               <button type="button" id="btn-market-autobal" class="btn-gold${takePrimary(state.res.gold >= autoGold) ? ' btn-primary' : ''} btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'} title="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材（${autoGold} 金）`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}" aria-label="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材 (${autoGold} 金)`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}">⚡ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
+               <button type="button" id="btn-market-autobal" class="btn-gold${takePrimary(state.res.gold >= autoGold) ? ' btn-primary' : ''} btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'} title="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${nextBldName} (${autoGold} Gold)` : `为${nextBldName}一键补齐建材（${autoGold} 金）`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}" aria-label="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${nextBldName} (${autoGold} Gold)` : `为${nextBldName}一键补齐建材 (${autoGold} 金)`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}">⚡ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
              </div>`
           : ((bld.marketplace && nextBld)
               ? `<div class="barracks done mkt-autobal-bar">
-                   <span>✦ ${en ? `Materials ready for [${buildingName(nextBld.id, nextBld.name)}]!` : `【${nextBld.name}】所需木矿已齐备！`}</span>
+                   <span>✦ ${en ? `Materials ready for [${nextBldName}]!` : `【${nextBldName}】所需木矿已齐备！`}</span>
                    <button type="button" data-go-build="1" class="btn-gold btn-sm">${i18nT('town.mkt.readyGo', '✦ 建材已齐 · 前往建造')}</button>
                  </div>`
               : '');
@@ -4970,14 +8062,19 @@ export class UI {
             const price = ART_PRICE[a.rarity] || 1800;
             const sold = state.marketSold && state.marketSold[idx];
             const can = !sold && state.res.gold >= price;
-            const allOwned = new Set([...(hero.artifacts || []), ...(state.relicStash || [])]);
-            const completesSet = !sold && a.set && ARTIFACT_SETS[a.set] && !allOwned.has(ak)
-              && [...allOwned].some(ok => ARTIFACTS_FULL[ok]?.set === a.set);
-            const setNm = a.set && ARTIFACT_SETS[a.set] ? artifactSetName(a.set, ARTIFACT_SETS[a.set].name) : '';
+            const setSt = getArtifactSetStatus(ak, state);
+            const completesSet = !sold && setSt.mode === 'completes';
+            const setNm = setSt.setKey ? artifactSetName(setSt.setKey, setSt.setDef.name) : '';
             const setTag = setNm
-              ? (completesSet
-                  ? `<div class="card-trait" style="color:#e879f9;font-weight:700">✦ ${en ? `Completes [${setNm}]!` : `购入即凑齐【${setNm}】！`}</div>`
-                  : `<div class="card-trait">★ ${setNm}</div>`)
+              ? (sold
+                  ? `<div class="card-trait">★ ${setNm}</div>`
+                  : (setSt.mode === 'completes'
+                      ? `<div class="card-trait" style="color:#e879f9;font-weight:700">✦ ${en ? `Completes [${setNm}] (${setSt.eqCnt + 1}/${setSt.need})!` : `购入即凑齐【${setNm}】(${setSt.eqCnt + 1}/${setSt.need})！`}</div>`
+                      : (setSt.mode === 'in_kingdom'
+                          ? `<div class="card-trait" style="color:#c084fc">★ ${en ? `[${setNm}] (1/${setSt.need} ${i18nT('hero.set.inKingdom', 'in Stash/Ally · Press H')})` : `【${setNm}】(1/${setSt.need} ${i18nT('hero.set.inKingdom', '在行囊/副将 · 按 H 凑齐')})`}</div>`
+                          : (setSt.mode === 'active'
+                              ? `<div class="card-trait" style="color:#4ade80">✦ ${en ? `[${setNm}] (${setSt.eqCnt}/${setSt.need} ${i18nT('hero.set.activeShort', 'Active')})` : `【${setNm}】(${setSt.eqCnt}/${setSt.need} ${i18nT('hero.set.activeShort', '已激活')})`}</div>`
+                              : `<div class="card-trait">★ ${en ? `[${setNm}] (${setSt.eqCnt}/${setSt.need})` : `【${setNm}】(${setSt.eqCnt}/${setSt.need})`}</div>`))))
               : '';
             const synStyle = completesSet ? 'style="border-color:#c084fc;box-shadow:0 0 14px rgba(192,132,252,.28)"' : '';
             const aDisp = artifactName(ak, a.name);
@@ -4997,15 +8094,28 @@ export class UI {
                 <div class="card-btns"><button type="button" data-buy-art="${idx}" ${can ? '' : 'disabled'} title="${artTip}" aria-label="${artTip}">${sold ? (en ? 'Sold' : '已购') : (en ? 'Buy & Equip' : '购入装备')}</button></div>
               </div>
             </div>`;
-          }).join('') + `</div>` + ((hero.artifacts || []).length ? `
+          }).join('') + `</div>` + (((state.relicStash || []).length > 0 || (hero.artifacts || []).length > 0) ? `
           <div class="barracks" style="margin-top:6px">
             <span style="color:var(--gold)">${en ? 'Sell Spare Relics (50% Refund):' : '回收闲置宝物（50% 折现）：'}</span>
             <div style="display:flex;gap:5px;flex-wrap:wrap">
-              ${hero.artifacts.map((ak, ai) => {
+              ${(state.relicStash || []).map((ak, si) => {
                 const a = ARTIFACTS_FULL[ak];
                 const aDisp = artifactName(ak, a?.name || ak);
                 const val = Math.round((ART_PRICE[a?.rarity] || 900) * 0.5);
-                return `<button type="button" class="btn-gold btn-sm" data-sell-art="${ai}" title="${en ? `Sell ${aDisp} for ${val} Gold` : `出售 ${a?.name || ak} 换取 ${val} 金币`}" aria-label="${en ? `Sell ${aDisp} for ${val} Gold` : `出售${a?.name || ak}换取 ${val} 金币`}">${en ? `Sell ${aDisp} (+${val}g)` : `售 ${a?.name || ak} (+${val}金)`}</button>`;
+                const stashTag = i18nT('market.sellStashTag', '行囊');
+                const tip = en ? `Sell [${stashTag}] ${aDisp} for ${val} Gold` : `出售[${stashTag}] ${a?.name || ak} 换取 ${val} 金币`;
+                return `<button type="button" class="btn-gold btn-sm" data-sell-stash="${si}" data-sell-key="${escHtmlUi(ak)}" title="${escHtmlUi(tip)}" aria-label="${escHtmlUi(tip)}"><span class="sell-stash-tag">[${stashTag}]</span> ${en ? `Sell ${aDisp} (+${val}g)` : `售 ${a?.name || ak} (+${val}金)`}</button>`;
+              }).join('')}
+              ${(hero.artifacts || []).map((ak, ai) => {
+                const a = ARTIFACTS_FULL[ak];
+                const aDisp = artifactName(ak, a?.name || ak);
+                const val = Math.round((ART_PRICE[a?.rarity] || 900) * 0.5);
+                const breaks = wouldSellingEquippedBreakSet(hero, ak);
+                const breakLbl = i18nT('market.breaksSet', '拆套');
+                const tip = en
+                  ? `Sell ${aDisp} for ${val} Gold${breaks ? ' (Warning: Breaks Set!)' : ''}`
+                  : `出售 ${a?.name || ak} 换取 ${val} 金币${breaks ? '（警告：将拆散套装！）' : ''}`;
+                return `<button type="button" class="btn-gold btn-sm${breaks ? ' is-breaks-set' : ''}" data-sell-art="${ai}" title="${escHtmlUi(tip)}" aria-label="${escHtmlUi(tip)}">${en ? `Sell ${aDisp} (+${val}g)` : `售 ${a?.name || ak} (+${val}金)`}${breaks ? ` <span class="sell-break-warn">⚠${breakLbl}</span>` : ''}</button>`;
               }).join('')}
             </div>
           </div>` : '') : '';
@@ -5089,8 +8199,8 @@ export class UI {
           ${renderSpellShrineTier(2, i18nT('town.mage.tier2', '二阶秘法 · 需魔法塔 II 级'))}
           ${renderSpellShrineTier(3, i18nT('town.mage.tier3', '三阶终极禁咒 · 需魔法塔 III 级'))}`;
       } else if (activeTab === 'garrison') {
-        const gPower = calcArmyPower(garrison);
-        const hPower = calcArmyPower(hero.army || []);
+        const gPower = evalArmyPower(garrison);
+        const hPower = evalArmyPower(hero.army || []);
         const fortLv = bld.castle_keep ? 3 : (bld.citadel ? 2 : 1);
         const nextFortId = !bld.citadel ? 'citadel' : (!bld.castle_keep ? 'castle_keep' : null);
         const nextFortDef = nextFortId ? TOWN_BUILDINGS[nextFortId] : null;
@@ -5197,8 +8307,7 @@ export class UI {
               }).join('') : `<small style="color:var(--text-dim)">${i18nT('town.dock.keepOne', '拜访英雄至少保留 1 支护卫部队')}</small>`}
             </div>
           </div>
-          <div class="town-gar-tip">${i18nT('town.dock.swapHint', '左键点击两格互换 / 合并 / 转移 · 双击快转 · Shift+点击拆分')}</div>
-          <div id="town-gar-touch-hint" class="town-gar-touch-hint">${i18nT('town.gar.touchHint', '📱 触屏 / 鼠标快操：轻点槽位 A → 轻点槽位 B 即刻互换、合并或移入驻防！')}</div>`;
+          <div class="town-gar-tip">${i18nT('town.dock.swapHint', '左键点击两格互换 / 合并 / 转移 · 双击快转 · Shift+点击拆分')}</div>`;
       }
 
       // ===== 1. 顶部皇家指挥栏 (#town-header) + 每日经济收支明细悬浮卡 =====
@@ -5238,17 +8347,19 @@ export class UI {
         ...(bld.grail_shrine ? ['angel'] : []),
       ];
       const canAffordBld = (bid) => {
+        if (bid === 'barracks') {
+          return !state.barracksUpgraded && Object.entries(BARRACKS_COST).every(([k, v]) => (state.res[k] || 0) >= v);
+        }
         const b = TOWN_BUILDINGS[bid];
         if (!b || bld[bid]) return false;
         const reqOk = (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
         return reqOk && Object.entries(b.cost || {}).every(([k, v]) => (state.res[k] || 0) >= v);
       };
-      const dockBuildPrio = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
-      const buildReadyCount = dockBuildPrio.filter(canAffordBld).length;
-      const dockRecBldId = dockBuildPrio.find(bid => {
-        const b = TOWN_BUILDINGS[bid];
-        return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
-      }) || null;
+      const dockBuildPrio = classBuildPrio;
+      const buildReadyCount = dockBuildPrio.filter(bid => bid !== 'barracks' && canAffordBld(bid)).length;
+      const dockRecBldId = buildQueue.length > 0
+        ? buildQueue[0]
+        : (dockBuildPrio.find(isBuildPrioItemReady) || null);
       const buildAdvisorReady = !!(dockRecBldId && canAffordBld(dockRecBldId));
       const buildAnyReady = buildReadyCount > 0;
       const canUpgradeBarracksNow = !state.barracksUpgraded && Object.entries(BARRACKS_COST).every(([k, v]) => (state.res[k] || 0) >= v);
@@ -5263,10 +8374,10 @@ export class UI {
       if (canUpgradeBarracksNow) leaveTodoParts.push(i18nT('town.leave.todoBarracks', '兵营可升级精锐'));
       else if (recruitStockReady) leaveTodoParts.push(i18nT('town.leave.todoRecruit', '兵营有兵力可招募'));
       const hasTownTodo = leaveTodoParts.length > 0;
-      const leaveTipAttr = (hasTownTodo
+      const leaveTipAttr = escHtmlUi(hasTownTodo
         ? i18nT('town.leave.tipTodo', '离开主城返回大地图 (ESC)\n✦ 城内待办：{items}').replace('{items}', leaveTodoParts.join(' · '))
         : i18nT('town.leave.tipClean', '离开主城返回大地图 (ESC)\n✔ 城务妥善，随时可率军出征！')
-      ).replace(/"/g, '&quot;');
+      ).replace(/'/g, '&#39;');
 
       const camPresets = [
         ['overview', i18nT('town.cam.overview', '全景')],
@@ -5281,9 +8392,6 @@ export class UI {
             ${castles.map((c, idx) => `<button type="button" class="town-sw-pill ${idx === activeCastleIdx ? 'active' : ''} is-${c.theme}" data-castle-idx="${idx}" aria-pressed="${idx === activeCastleIdx ? 'true' : 'false'}" title="${c.dispName}">${c.theme === 'dread' ? '☠' : '🏰'} ${c.dispName}</button>`).join('')}
           </div>`
         : '';
-      const wkBadgeHtml = state.weekEvent
-        ? `<span class="town-week-pill" title="${weekEventName(state.weekEvent)}: ${weekEventDesc(state.weekEvent)}">✦ ${weekEventName(state.weekEvent)}</span>`
-        : '';
       const headerHtml = `
         <div class="town-hd-left">
           <div class="town-crest is-${activeTheme}">${icon(activeTheme === 'dread' ? 'skull' : 'castle', 20)}</div>
@@ -5291,7 +8399,6 @@ export class UI {
             <div class="town-name-row">
               <span class="town-name">${activeCastle.dispName}</span>
               <button type="button" class="town-built-pill" data-go-build="1" title="${en ? 'Click to open Town Hall Construction Grid' : '点击打开市政建设树'}" aria-label="${en ? `Town structures built ${builtTotal12} of 12 — open Construction Grid` : `城镇竣工进度 ${builtTotal12}/12，点击打开市政建设树`}">✦ ${builtTotal12}/12</button>
-              ${wkBadgeHtml}
             </div>
             ${switcherHtml}
           </div>
@@ -5302,7 +8409,6 @@ export class UI {
             <span class="town-res-pill is-wood" role="button" tabindex="0" data-res-pill="wood" data-ctip="${woodTipAttr}" aria-label="${woodTipAttr.replace(/\n/g, ' · ')}">${icon('wood', 14)} <b>${state.res.wood}</b> <span class="th-inc">+${inc.wood}</span></span>
             <span class="town-res-pill is-ore" role="button" tabindex="0" data-res-pill="ore" data-ctip="${oreTipAttr}" aria-label="${oreTipAttr.replace(/\n/g, ' · ')}">${icon('ore', 14)} <b>${state.res.ore}</b> <span class="th-inc">+${inc.ore}</span></span>
           </div>
-          <span class="town-fort-pill" title="${en ? 'Castle Fortification Level' : '城堡城防等级'}">🛡 ${fortLabel}</span>
         </div>
         <div class="town-hd-right">
           <div class="town-cam-bar" role="group" aria-label="${i18nT('town.camAria', '3D 主城镜头预设视角')}">
@@ -5315,8 +8421,8 @@ export class UI {
           </div>
           <button type="button" id="btn-town-showcase" class="btn-gold btn-sm town-showcase-btn ${showcaseMode ? 'btn-active' : ''}" aria-pressed="${showcaseMode ? 'true' : 'false'}" aria-keyshortcuts="H" title="${i18nT('town.showcase.tip', '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城')}" aria-label="${i18nT('town.showcase.tip', '纯景观赏模式 (H)')}">👁</button>
           <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" aria-keyshortcuts="B" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景 (B / 手柄 Start)')}" aria-label="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景 (B / 手柄 Start)')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
-          <button type="button" id="btn-town-pills-toggle" class="btn-gold btn-sm town-pills-toggle ${pillsOpen ? 'btn-active' : ''}" aria-expanded="${pillsOpen ? 'true' : 'false'}" aria-controls="town-quick-pills" title="${i18nT('town.pillsToggleTip', '展开/收起 3D 建筑快捷导览')}" aria-label="${i18nT('town.pillsToggleTip', '展开/收起 3D 建筑快捷导览')}">${i18nT('town.pillsToggle', '建筑导览')}</button>
-          <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold${!townPrimaryAssigned ? ' btn-primary' : ''} town-leave-btn ${hasTownTodo ? 'has-town-todo' : ''}" aria-keyshortcuts="Escape" title="${leaveTipAttr}">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}${hasTownTodo ? '<span class="town-leave-dot" aria-hidden="true"></span>' : ''}</button>
+          <button type="button" id="btn-town-pills-toggle" class="btn-gold btn-sm town-pills-toggle ${pillsOpen ? 'btn-active' : ''}" aria-expanded="${pillsOpen ? 'true' : 'false'}" aria-controls="town-quick-pills" title="${i18nT('town.pillsToggleTip', '展开/收起 3D 建筑快捷导览与镜头预设')}" aria-label="${i18nT('town.pillsToggleTip', '展开/收起 3D 建筑快捷导览与镜头预设')}">${i18nT('town.pillsToggle', '建筑导览')}</button>
+          <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold${!townPrimaryAssigned ? ' btn-primary' : ''} town-leave-btn ${hasTownTodo ? 'has-town-todo' : ''}" aria-keyshortcuts="Escape" aria-label="${leaveTipAttr.replace(/\n/g, ' · ')}" title="${leaveTipAttr}">${icon('castle', 14)} ${formatHotkeyLabelHtml(i18nT('town.leaveEsc', '离开主城 (ESC)'))}${hasTownTodo ? '<span class="town-leave-dot" aria-hidden="true"></span>' : ''}</button>
         </div>`;
 
       // ===== 2. 可折叠 2D 交互式建筑蓝图全景 (#town-blueprint-panel) — 始终常驻 DOM 保证 100% E2E 兼容 =====
@@ -5347,8 +8453,12 @@ export class UI {
         <div id="town-drawer-body" class="town-drawer-body">${bodyHtml}</div>`;
 
       // ===== 4. 经典 HoMM3 全宽底部指令坞 (#town-dock) =====
-      const hPowerDock = calcArmyPower(hero.army || []);
-      const gPowerDock = calcArmyPower(garrison);
+      const hPowerDock = evalArmyPower(hero.army || []);
+      const gPowerDock = evalArmyPower(garrison);
+      const castleRemnants = findRemnantStacks(hero.army || [], { barracksUpgraded: !!state.barracksUpgraded });
+      const evictRemBtnHtml = castleRemnants.length > 0
+        ? `<button type="button" id="btn-evict-remnants" class="btn-gold btn-sm" title="${escHtmlUi(i18nT('castle.btn.evictRemnantsTip', '将残兵一键转入城防驻军以腾出招募槽位（保留至少 1 队护卫）'))}" aria-label="${escHtmlUi(i18nT('castle.btn.evictRemnantsTip', '将残兵一键转入城防驻军以腾出招募槽位（保留至少 1 队护卫）'))}">${i18nT('castle.btn.evictRemnants', '🏰残兵入驻({k})').replace('{k}', String(castleRemnants.length))}</button>`
+        : '';
       const mageLvDock = bld.mage_guild_3 ? 3 : (bld.mage_guild_2 ? 2 : 1);
       const renderArmySlots = (rowKey, arr) => {
         let html = '';
@@ -5388,30 +8498,6 @@ export class UI {
       const splitBtnHtml = canSplitSel
         ? `<button type="button" id="btn-town-split-sel" class="town-split-pill" title="${i18nT('town.dock.splitTip', '将已选中的部队一分为二（快捷键：Shift+点击）')}">${i18nT('town.dock.splitBtn', '✂ 拆分')}</button>`
         : '';
-
-      const hadHirePop = !!quickHireFlash;
-      const quickStripHtml = quickTypes.map(tp => {
-        const u = UNITS[tp];
-        if (!u) return '';
-        const cost = effectiveUnitCost(tp);
-        const afford = maxAffCost(cost);
-        const uNm = unitName(tp, u.name);
-        const tierNum = UNIT_TIER_MAP[tp] || 1;
-        const wkBase = BASE_GROWTH_MAP[tp] || 0;
-        const wkGrow = wkBase ? Math.round(wkBase * growthMult) : 0;
-        const costStr = Object.entries(cost).filter(([, v]) => v > 0).map(([k, v]) => `${resName(k, RES_NAME[k])} ${v}`).join(' · ');
-        const tip = en
-          ? `${uNm} [T${tierNum}] · Can Hire ${afford}${wkGrow ? ` · +${wkGrow}/wk` : ''}\nATK ${u.atk} DEF ${u.def} · DMG ${u.dmg[0]}-${u.dmg[1]} · HP ${u.hp} SPD ${u.spd}\nCost: ${costStr} · Click to inspect · Shift+Click +1`
-          : `${uNm} [T${tierNum}] · 可募 ${afford}${wkGrow ? ` · 周产 +${wkGrow}` : ''}\n攻${u.atk} 防${u.def} · 伤害${u.dmg[0]}-${u.dmg[1]} · 命${u.hp} 速${u.spd}\n造价：${costStr} · 点击直达兵营 · Shift+点击快募 +1`;
-        const isMythic = tp === 'angel';
-        const isElite = !!UPGRADE_BASE[tp];
-        const isHirePop = !!(quickHireFlash && quickHireFlash.type === tp);
-        return `<button type="button" class="town-qr-btn ${afford > 0 ? 'is-ready' : 'is-short'} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')} ${isHirePop ? 'is-hire-pop' : ''}" data-quick-unit="${tp}" title="${tip}" aria-label="${uNm} (${afford})">
-          ${isHirePop ? `<span class="tqr-pop" aria-hidden="true">${quickHireFlash.label}</span>` : ''}
-          ${unitBadge(tp, 24)}
-          <span class="tqr-cnt">${afford > 99 ? '99+' : afford}</span>
-        </button>`;
-      }).join('');
 
       const heroesList = Array.isArray(state.heroes) && state.heroes.length > 1 ? state.heroes : [];
       const heroSwitcherHtml = heroesList.length > 1
@@ -5488,13 +8574,9 @@ export class UI {
           <div class="town-dock-foot-row">
             ${heroSwitcherHtml}
             ${heroSheetBtnHtml}
-            <div id="town-army-hint" class="town-army-hint ${selStackObj ? 'is-selecting' : ''}"><span>${armyHintText}</span>${splitBtnHtml}</div>
+            ${evictRemBtnHtml}
+            ${selStackObj ? `<div id="town-army-hint" class="town-army-hint is-selecting"><span>${armyHintText}</span>${splitBtnHtml}</div>` : ''}
           </div>
-        </div>
-
-        <div class="town-dock-recruit">
-          <div class="town-qr-title">${i18nT('town.dock.quickGrow', '快捷征募')}</div>
-          <div class="town-qr-strip">${quickStripHtml}</div>
         </div>`;
 
       // ===== 5. 3D 建筑浮空快捷导览胶囊 (#town-quick-pills) =====
@@ -5644,14 +8726,6 @@ export class UI {
       }
       this.els.townDock.innerHTML = dockHtml;
       splitFlashKeys.clear();
-      quickHireFlash = null;
-      if (hadHirePop) {
-        clearTimeout(this._quickHireTimer);
-        this._quickHireTimer = setTimeout(() => {
-          this.els.townDock?.querySelectorAll('.town-qr-btn.is-hire-pop')?.forEach(el => el.classList.remove('is-hire-pop'));
-          this.els.townDock?.querySelectorAll('.tqr-pop')?.forEach(el => el.remove());
-        }, 1040);
-      }
       this._upgradeCustomTooltipsIn(ts);
       ts.classList.toggle('town-pills-open', pillsOpen);
       ts.classList.remove('hidden');
@@ -6109,50 +9183,68 @@ export class UI {
         splitBtn.onclick = () => handleSlotTransfer(selectedSlot.row, selectedSlot.idx, true);
       }
 
-      // 快捷征募条（点击跳招募高亮，Shift+点击直接快募 +1）
-      ts.querySelectorAll('[data-quick-unit]').forEach(btn => {
-        btn.onclick = (e) => {
-          const type = btn.dataset.quickUnit;
-          const t = UNITS[type];
-          if (!t) return;
-          if (e.shiftKey) {
-            const cost = effectiveUnitCost(type);
-            const owned = hero.army.find(a => a.type === type);
-            if ((!owned && hero.army.length >= 7) || maxAffCost(cost) < 1) {
-              this.toast(en ? 'Cannot quick-hire right now.' : '当前资源不足或英雄满编 7 格', 'warn');
-              return;
-            }
-            for (const [k, v] of Object.entries(cost)) state.res[k] -= v;
-            if (owned) owned.count += 1; else hero.army.push({ type, count: 1 });
-            quickHireFlash = { type, label: `+1 ${unitName(type, t.name)}` };
-            playUiSfx('recruit');
-            this.toast(en ? `Recruited ${unitName(type, t.name)} ×1` : `快捷招募了 ${t.name} ×1`, 'good');
-            helpers.onRecruit?.(type, 1);
-            onChange();
-            render();
+      const restoreInvestFocus = (selectors) => {
+        const act = typeof document !== 'undefined' ? document.activeElement : null;
+        if (act && act !== document.body && act !== document.documentElement && act.isConnected) return;
+        for (const sel of selectors) {
+          const target = sel === '#btn-close-modal' ? $('btn-close-modal') : (this.els.townDrawer?.querySelector(sel) || ts.querySelector(sel));
+          if (target && !target.disabled && typeof target.focus === 'function') {
+            try { target.focus({ preventScroll: true }); } catch {}
             return;
           }
-          activeTab = 'recruit';
-          drawerCollapsed = false;
-          focusedUnitType = type;
-          playRichSfx('ui_tab');
-          render();
-        };
-      });
+        }
+      };
 
-      // 一键整编（支持底部坞 #btn-castle-army-tidy 与驻防页 [data-army-tidy]）
+      // 展开/收起基础兵种（兵营已升级时默认折叠）
+      const toggleBaseBtn = $('btn-toggle-base-units');
+      if (toggleBaseBtn) toggleBaseBtn.onclick = () => {
+        showBaseUnits = !showBaseUnits;
+        playRichSfx('ui_tab');
+        render();
+        restoreInvestFocus(['#btn-toggle-base-units', '.tab-btn.active', '#btn-close-modal']);
+      };
+
+      // 一键整编（阵型感知：合并同系、自动择阵并安全排槽；驻防仅排序不改主将阵型）
       const doTidyArmy = () => {
-        hero.army = this._consolidateAndSortArmy(hero.army);
-        if (state.garrison?.length) state.garrison = this._consolidateAndSortArmy(state.garrison);
+        const res = planSmartArmyOrder(hero.army, hero);
+        hero.army = res.army;
+        hero.formation = res.formation;
+        if (state.garrison?.length) state.garrison = planSmartArmyOrder(state.garrison, null, { keepFormation: true }).army;
         selectedSlot = null;
+        const formDisp = formationName(res.formation, FORMATIONS[res.formation]?.name || res.formation);
         playRichSfx('formation');
-        this.toast(i18nT('army.sortedToast', '军团已合并同系兵种并按阶位战力整编完成'), 'good');
+        this.toast(
+          i18nT('army.smartTidyToast', '✦ 一键整编：已合并同系并匹配【{form}】（战力 {pwr}）')
+            .replace('{form}', formDisp)
+            .replace('{pwr}', String(res.power)),
+          'good'
+        );
         onChange();
         render();
       };
       const casTidy = $('btn-castle-army-tidy');
       if (casTidy) casTidy.onclick = doTidyArmy;
       ts.querySelectorAll('[data-army-tidy]').forEach(b => { b.onclick = doTidyArmy; });
+
+      // 残兵一键入驻城防（保留至少 1 队护卫）
+      const evictRemBtn = $('btn-evict-remnants');
+      if (evictRemBtn) evictRemBtn.onclick = () => {
+        const rems = findRemnantStacks(hero.army || [], { barracksUpgraded: !!state.barracksUpgraded });
+        if (!rems.length) return;
+        const indices = rems.map(r => r.idx).sort((a, b) => b - a);
+        let moved = 0;
+        for (const ri of indices) {
+          if (hero.army.length <= 1) break;
+          const st = hero.army.splice(ri, 1)[0];
+          if (st) { addStackToGarrison(state, st); moved++; }
+        }
+        if (moved <= 0) return;
+        selectedSlot = null;
+        playRichSfx('ui_tab');
+        this.toast(i18nT('castle.toast.evictedRemnants', '🏰 已将 {k} 队残兵转入城防驻军').replace('{k}', String(moved)), 'good');
+        onChange();
+        render();
+      };
 
       // 2D 建筑蓝图全景交互与 EN 双语净化
       const liveTip = $('pano-live-tip');
@@ -6352,23 +9444,13 @@ export class UI {
       });
 
       // 兵营升级与城镇建筑建造共享执行器（避免与「第一笔王国投资」重复扣费/音效/横幅逻辑）
-      const restoreInvestFocus = (selectors) => {
-        const act = typeof document !== 'undefined' ? document.activeElement : null;
-        if (act && act !== document.body && act !== document.documentElement && act.isConnected) return;
-        for (const sel of selectors) {
-          const target = sel === '#btn-close-modal' ? $('btn-close-modal') : (this.els.townDrawer?.querySelector(sel) || ts.querySelector(sel));
-          if (target && !target.disabled && typeof target.focus === 'function') {
-            try { target.focus({ preventScroll: true }); } catch {}
-            return;
-          }
-        }
-      };
       const doUpgradeBarracks = () => {
         if (state.barracksUpgraded) return;
         if (!Object.entries(BARRACKS_COST).every(([k, v]) => (Number(state.res[k]) || 0) >= v)) return;
         const wasFirstInvest = isFirstInvestmentOpen;
         for (const [k, v] of Object.entries(BARRACKS_COST)) state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - v));
         state.barracksUpgraded = true;
+        state.buildQueue = normalizeBuildQueue(state);
         playUiSfx('build');
         this.showTownBuildBanner(en ? 'Elite Royal Barracks' : '皇家精锐禁卫军兵营', 'sword', en ? 'All 5 Elite Guards & field promotion unlocked!' : '全部 5 种精锐部队招募与原地进阶已解锁！');
         this.toast(en ? 'Barracks upgraded! Elite Guards unlocked for recruitment & promotion.' : '兵营升级完成！精锐禁卫军开放招募与进阶', 'good');
@@ -6387,6 +9469,7 @@ export class UI {
         const wasFirstInvest = isFirstInvestmentOpen;
         for (const [k, v] of Object.entries(b.cost)) state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - v));
         bld[id] = true;
+        state.buildQueue = normalizeBuildQueue(state);
         playUiSfx('build');
         this.showTownBuildBanner(buildingName(id, b.name), b.icon, buildingDesc(id, b.desc));
         this.toast(en ? `[${buildingName(id, b.name)}] construction complete!` : `【${b.name}】建造完成！`, 'good');
@@ -6408,26 +9491,6 @@ export class UI {
         if (btn !== upBtn) btn.onclick = doUpgradeBarracks;
       });
 
-      // 招募数量滑杆实时联动费用与战力增量（零闪烁流畅 60fps 更新）
-      ts.querySelectorAll('input[data-qty-slider]').forEach(inp => {
-        inp.oninput = () => {
-          const tp = inp.dataset.qtySlider;
-          const n = Math.max(1, parseInt(inp.value, 10) || 1);
-          const wrap = inp.closest('[data-qty-wrap]');
-          const unitGold = Number(wrap?.dataset?.unitGold) || 0;
-          const unitPwr = Number(wrap?.dataset?.unitPwr) || 0;
-          const costEl = wrap?.querySelector(`[data-qty-cost="${tp}"]`);
-          const pwrEl = wrap?.querySelector(`[data-qty-pwr="${tp}"]`);
-          const goBtn = wrap?.querySelector(`[data-qty-btn="${tp}"]`);
-          if (costEl) costEl.innerHTML = `${icon('gold', 11)} <b>${unitGold * n}</b>`;
-          if (pwrEl) pwrEl.textContent = i18nT('town.qty.pwr', '+{n} 战力').replace('{n}', String(unitPwr * n));
-          if (goBtn) {
-            goBtn.dataset.n = String(n);
-            goBtn.textContent = i18nT('town.qty.hire', '募 ×{n}').replace('{n}', String(n));
-          }
-        };
-      });
-
       // 招募部队
       ts.querySelectorAll('button[data-type]').forEach(btn => {
         btn.onclick = () => {
@@ -6437,19 +9500,42 @@ export class UI {
           let n = btn.dataset.n === 'max' ? maxAffCost(cost) : parseInt(btn.dataset.n);
           n = Math.min(n, maxAffCost(cost));
           if (n <= 0) return;
-          for (const [k, v] of Object.entries(cost)) state.res[k] -= v * n;
           const owned = hero.army.find(a => a.type === type);
+          let evictedWeak = null;
+          if (!owned && hero.army.length >= 7) {
+            const evict = findEvictableWeakStack(hero.army, { type, count: n });
+            if (!evict) {
+              this.toast(en ? 'Army slots full (max 7 stacks).' : '英雄部队已满 7/7 格，请先驻防或合并', 'warn');
+              return;
+            }
+            evictedWeak = hero.army.splice(evict.idx, 1)[0];
+            addStackToGarrison(state, evictedWeak);
+          }
+          for (const [k, v] of Object.entries(cost)) state.res[k] -= v * n;
           if (owned) owned.count += n;
           else hero.army.push({ type, count: n });
           playUiSfx('recruit');
-          this.toast(en ? `Recruited ${unitName(type, t.name)} ×${n}` : `招募了 ${t.name} x${n}`, 'good');
+          if (evictedWeak) {
+            const wNm = unitName(evictedWeak.type, UNITS[evictedWeak.type]?.name || evictedWeak.type);
+            const uNm = unitName(type, t.name);
+            this.toast(
+              i18nT('castle.toast.evictRecruit', '⚔ 招募 {new}×{n}（残兵【{old}×{m}】已转城防驻军）')
+                .replace('{new}', uNm)
+                .replace('{n}', String(n))
+                .replace('{old}', wNm)
+                .replace('{m}', String(evictedWeak.count)),
+              'good'
+            );
+          } else {
+            this.toast(en ? `Recruited ${unitName(type, t.name)} ×${n}` : `招募了 ${t.name} x${n}`, 'good');
+          }
           helpers.onRecruit?.(type, n);
           onChange();
           render();
         };
       });
 
-      // 一键满募（优先高阶精锐与天使，快速将可用国库转化为战力）
+      // 一键满募（优先高阶精锐与天使；7/7 满编时若新兵更强则自动腾退最弱残兵入驻城防）
       const recAllBtn = $('btn-recruit-all');
       if (recAllBtn) recAllBtn.onclick = () => {
         const order = [
@@ -6457,12 +9543,19 @@ export class UI {
           ...(state.barracksUpgraded ? [...RECRUITABLE2].reverse() : [...RECRUITABLE].reverse()),
         ];
         const hired = [];
+        const evictedList = [];
         for (const tp of order) {
           const owned = hero.army.find(a => a.type === tp);
-          if (!owned && hero.army.length >= 7) continue;
           const cost = effectiveUnitCost(tp);
           const n = Math.min(maxAffCost(cost), 20);
           if (n <= 0) continue;
+          if (!owned && hero.army.length >= 7) {
+            const evict = findEvictableWeakStack(hero.army, { type: tp, count: n });
+            if (!evict) continue;
+            const weak = hero.army.splice(evict.idx, 1)[0];
+            addStackToGarrison(state, weak);
+            evictedList.push(weak);
+          }
           for (const [k, v] of Object.entries(cost)) state.res[k] -= v * n;
           if (owned) owned.count += n;
           else hero.army.push({ type: tp, count: n });
@@ -6474,42 +9567,62 @@ export class UI {
           return;
         }
         playUiSfx('recruit');
-        this.toast(en ? `⚔ Recruited All: ${hired.join(' · ')}` : `⚔ 一键满募完成：${hired.join(' · ')}`, 'good');
+        if (evictedList.length === 1 && hired.length === 1) {
+          const w = evictedList[0];
+          const [tpPlus] = hired;
+          const mH = tpPlus.match(/^(.+)\+(\d+)$/);
+          this.toast(
+            i18nT('castle.toast.evictRecruit', '⚔ 招募 {new}×{n}（残兵【{old}×{m}】已转城防驻军）')
+              .replace('{new}', mH ? mH[1] : tpPlus)
+              .replace('{n}', mH ? mH[2] : '')
+              .replace('{old}', unitName(w.type, UNITS[w.type]?.name || w.type))
+              .replace('{m}', String(w.count)),
+            'good'
+          );
+        } else if (evictedList.length > 0) {
+          const evStr = evictedList.map(w => `${unitName(w.type, UNITS[w.type]?.name || w.type)}×${w.count}`).join(' · ');
+          this.toast(
+            en
+              ? `⚔ Recruited All: ${hired.join(' · ')} (moved [${evStr}] to Garrison)`
+              : `⚔ 一键满募完成：${hired.join(' · ')}（残兵【${evStr}】已转城防驻军）`,
+            'good'
+          );
+        } else {
+          this.toast(en ? `⚔ Recruited All: ${hired.join(' · ')}` : `⚔ 一键满募完成：${hired.join(' · ')}`, 'good');
+        }
         onChange();
         render();
       };
 
-      // 一键均衡补兵（消耗最多 50% 金币按当前军团现有可招募兵种均衡扩编）
+      // 一键补兵（完全由 planSmartReinforce 驱动：队列预留/50%库存、专长加权、严格跳过淘汰基础阶）
       const autoRecEl = $('btn-auto-recruit');
       if (autoRecEl) autoRecEl.onclick = () => {
-        const allow = state.barracksUpgraded ? [...RECRUITABLE2, ...RECRUITABLE, ...(bld.grail_shrine ? ['angel'] : [])] : RECRUITABLE;
-        const targets = hero.army.filter(a => allow.includes(a.type));
-        if (!targets.length) return;
-        let budget = Math.floor(state.res.gold * 0.5);
-        let woodBudget = Math.floor(state.res.wood * 0.5);
-        let oreBudget = Math.floor(state.res.ore * 0.5);
-        const perBudget = Math.max(120, Math.floor(budget / targets.length));
-        const added = [];
-        for (const a of targets) {
-          const cost = effectiveUnitCost(a.type);
-          const goldUnit = cost.gold || 0;
-          let maxN = maxAffCost(cost);
-          if (goldUnit > 0) maxN = Math.min(maxN, Math.floor(Math.min(perBudget, budget) / goldUnit));
-          if (cost.wood > 0) maxN = Math.min(maxN, Math.floor(woodBudget / cost.wood));
-          if (cost.ore > 0) maxN = Math.min(maxN, Math.floor(oreBudget / cost.ore));
-          maxN = Math.min(maxN, 25);
-          if (maxN <= 0) continue;
-          for (const [k, v] of Object.entries(cost)) state.res[k] -= v * maxN;
-          budget -= goldUnit * maxN;
-          if (cost.wood) woodBudget -= cost.wood * maxN;
-          if (cost.ore) oreBudget -= cost.ore * maxN;
-          a.count += maxN;
-          added.push(`${unitName(a.type, UNITS[a.type].name)}+${maxN}`);
-          helpers.onRecruit?.(a.type, maxN);
+        const plan = planSmartReinforce(state);
+        if (!plan.canExecute) {
+          const hdNm = plan.reserveHeadId ? queueItemDisplayName(plan.reserveHeadId, en) : '';
+          const msg = plan.reason === 'reserved_for_queue'
+            ? i18nT('town.rec.smartDisQueue', '剩余资源已全部预留给队列【{head}】').replace('{head}', hdNm)
+            : (plan.reason === 'army_full'
+                ? i18nT('town.rec.smartDisFull', '军团 7/7 已满编，请先存入驻防或进阶现有兵种')
+                : i18nT('town.rec.smartDisRes', '当前可用预算不足以招募 1 名兵种'));
+          this.toast(msg, 'warn');
+          return;
         }
-        if (!added.length) { this.toast(en ? 'Insufficient resources for balanced reinforcement.' : '当前资源不足以均衡补编，请先积累金币或木矿', 'warn'); return; }
+        for (const k of ['gold', 'wood', 'ore']) {
+          state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - (plan.cost[k] || 0)));
+        }
+        const added = [];
+        for (const it of plan.items) {
+          const owned = hero.army.find(a => a.type === it.type);
+          if (owned) owned.count += it.count;
+          else hero.army.push({ type: it.type, count: it.count });
+          added.push(`${unitName(it.type, UNITS[it.type]?.name || it.type)}+${it.count}`);
+          helpers.onRecruit?.(it.type, it.count);
+        }
         playUiSfx('recruit');
-        this.toast(en ? `⚡ Auto-Reinforce complete: ${added.join(' · ')}` : `⚡ 一键均衡补兵完成：${added.join(' · ')}`, 'good');
+        this.toast(i18nT('town.rec.smartDone', '⚡ 智能补兵完成：{items}（+{pwr} 战力）')
+          .replace('{items}', added.join(' · '))
+          .replace('{pwr}', String(plan.strategicPower)), 'good');
         onChange();
         render();
       };
@@ -6627,6 +9740,47 @@ export class UI {
         btn.onclick = () => doBuildBuilding(btn.dataset.build);
       });
 
+      // 建造队列加入 / 移出（含前置自动拓扑展开与依赖级联移除）
+      ts.querySelectorAll('[data-queue-add]').forEach(btn => {
+        btn.onclick = () => {
+          const targetId = btn.dataset.queueAdd;
+          const resAdd = resolveBuildQueueAddition(state, targetId);
+          if (!resAdd.ok) {
+            const msg = resAdd.reason === 'full'
+              ? i18nT('town.queue.fullToast', '队列已满（需 {need} 格，剩 {free} 格），请先移出已有项目')
+                  .replace('{need}', String(resAdd.needSlots))
+                  .replace('{free}', String(resAdd.freeSlots))
+              : i18nT('town.queue.cantAddToast', '当前项目无法排入建造队列');
+            this.toast(msg, 'warn');
+            return;
+          }
+          state.buildQueue = resAdd.queue;
+          playRichSfx('ui_tab');
+          const chainTxt = resAdd.added.map(aid => queueItemDisplayName(aid, en)).join(' → ');
+          this.toast(i18nT('town.queue.addedToast', '已排入建造队列：{chain}').replace('{chain}', chainTxt), 'good');
+          onChange();
+          render();
+          restoreInvestFocus([`[data-queue-remove="${targetId}"]:not([disabled])`, '#btn-advisor-smart-build:not([disabled])', '.tab-btn.active']);
+        };
+      });
+      ts.querySelectorAll('[data-queue-remove]').forEach(btn => {
+        btn.onclick = () => {
+          const targetId = btn.dataset.queueRemove;
+          const resRm = removeFromBuildQueue(state, targetId);
+          if (!resRm.removed.length) return;
+          state.buildQueue = resRm.queue;
+          playRichSfx('ui_tab');
+          const rmTxt = resRm.removed.map(rid => queueItemDisplayName(rid, en)).join(en ? ', ' : '、');
+          const msg = resRm.removed.length > 1
+            ? i18nT('town.queue.removedCascadeToast', '已移出队列（含依赖项）：{items}').replace('{items}', rmTxt)
+            : i18nT('town.queue.removedToast', '已从队列移出：{items}').replace('{items}', rmTxt);
+          this.toast(msg, 'good');
+          onChange();
+          render();
+          restoreInvestFocus(['[data-queue-remove]:not([disabled])', `[data-queue-add="${targetId}"]:not([disabled])`, '.tab-btn.active']);
+        };
+      });
+
       // 酒馆招将 & 吟游诗人传闻
       const rmBtn = $('btn-tavern-rumor');
       if (rmBtn) rmBtn.onclick = () => { rumorIdx++; playRichSfx('ui_tab'); render(); };
@@ -6636,7 +9790,6 @@ export class UI {
           if (!th || state.res.gold < th.cost) return;
           if (helpers.onHireHero?.(th)) {
             playUiSfx('tavern_hire');
-            playRichSfx('horn');
             onChange();
             render();
           }
@@ -6656,13 +9809,15 @@ export class UI {
       const autoBalBtn = $('btn-market-autobal');
       if (autoBalBtn) autoBalBtn.onclick = () => {
         sanitizeRes();
-        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
-        const nid = buildPriority.find(bid => {
-          const b = TOWN_BUILDINGS[bid];
-          return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
-        });
-        const nb = nid ? TOWN_BUILDINGS[nid] : null;
+        const curQueue = normalizeBuildQueue(state);
+        const nid = curQueue.length > 0
+          ? curQueue[0]
+          : (classBuildPrio.find(isBuildPrioItemReady) || null);
+        const nb = nid === 'barracks'
+          ? getQueueItemMeta('barracks')
+          : (nid ? TOWN_BUILDINGS[nid] : null);
         if (!nb) return;
+        const nbName = nb.isBarracks ? queueItemDisplayName('barracks', en) : buildingName(nb.id, nb.name);
         const wp = Math.ceil(Math.max(0, (nb.cost.wood || 0) - state.res.wood) / 2);
         const op = Math.ceil(Math.max(0, (nb.cost.ore || 0) - state.res.ore) / 2);
         const costG = (wp + op) * buyR;
@@ -6672,8 +9827,8 @@ export class UI {
         state.res.ore += op * 2;
         playUiSfx('coin_trade');
         this.toast(en
-          ? `⚖ Auto-balanced materials for [${buildingName(nid, nb.name)}] (${wp ? `+${wp * 2} Wood ` : ''}${op ? `+${op * 2} Ore` : ''}, cost ${costG}g)!`
-          : `⚖ 已为【${nb.name}】一键补齐建材（${wp ? `+${wp * 2}木 ` : ''}${op ? `+${op * 2}矿` : ''}，耗 ${costG} 金）！`, 'good');
+          ? `⚖ Auto-balanced materials for [${nbName}] (${wp ? `+${wp * 2} Wood ` : ''}${op ? `+${op * 2} Ore` : ''}, cost ${costG}g)!`
+          : `⚖ 已为【${nbName}】一键补齐建材（${wp ? `+${wp * 2}木 ` : ''}${op ? `+${op * 2}矿` : ''}，耗 ${costG} 金）！`, 'good');
         onChange();
         render();
       };
@@ -6714,11 +9869,11 @@ export class UI {
         };
       });
 
-      // 皇家神器锻造炉（把中后期多余木材/矿石熔铸为未拥有高阶神器）
+      // 皇家神器锻造炉（把中后期多余木材/矿石熔铸为全王国未拥有高阶神器）
       const forgeBtn = $('btn-forge-relic');
       if (forgeBtn) forgeBtn.onclick = () => {
         if (state.res.gold < 2000 || state.res.wood < 6 || state.res.ore < 6) return;
-        const owned = new Set(hero.artifacts || []);
+        const owned = getKingdomOwnedArtifacts(state);
         const pool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && ARTIFACTS_FULL[k].rarity !== 'common');
         if (!pool.length) { this.toast(en ? 'You already own every high-tier legendary relic in the realm!' : '你已集齐大陆所有高阶传说神器！', 'good'); return; }
         state.res.gold -= 2000; state.res.wood -= 6; state.res.ore -= 6;
@@ -6732,21 +9887,13 @@ export class UI {
         render();
       };
 
-      // 商行每日刷新货品（500金，每日限一次）
+      // 商行每日刷新货品（500金，每日限一次，全王国去重并保底 1 席补套）
       const restockBtn = $('btn-market-restock');
       if (restockBtn) restockBtn.onclick = () => {
         if (state.res.gold < 500 || state._marketRerollDay === state.day) return;
         state.res.gold -= 500;
         state._marketRerollDay = state.day;
-        const owned = new Set(hero.artifacts || []);
-        const pool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k));
-        const src = pool.length >= 3 ? pool : Object.keys(ARTIFACTS_FULL);
-        const picks = [];
-        const copy = [...src];
-        while (picks.length < 3 && copy.length) {
-          picks.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);
-        }
-        state.marketArtifacts = picks;
+        state.marketArtifacts = rollRestockArtifacts(state);
         state.marketSold = {};
         playUiSfx('coin_trade');
         this.toast(en ? '🔄 Royal Caravan delivered 3 fresh legendary relics!' : '🔄 皇家商队送来 3 件全新传奇货品！', 'good');
@@ -6776,13 +9923,44 @@ export class UI {
           render();
         };
       });
+      ts.querySelectorAll('button[data-sell-stash]').forEach(btn => {
+        btn.onclick = () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
+          const si = Number(btn.dataset.sellStash);
+          const expectedKey = btn.dataset.sellKey;
+          if (!Array.isArray(state.relicStash) || state.relicStash[si] !== expectedKey) {
+            btn.disabled = false;
+            return;
+          }
+          const val = Math.round((ART_PRICE_BIND[ARTIFACTS_FULL[expectedKey]?.rarity] || 900) * 0.5);
+          if (helpers.onSellStashArtifact) {
+            if (helpers.onSellStashArtifact(si, expectedKey, val) === false) {
+              btn.disabled = false;
+              return;
+            }
+          } else {
+            state.relicStash.splice(si, 1);
+            state.res.gold = (state.res.gold || 0) + val;
+          }
+          playUiSfx('coin_trade');
+          this.toast(en ? `Sold [${artifactName(expectedKey, ARTIFACTS_FULL[expectedKey]?.name || expectedKey)}] from Stash for +${val} Gold` : `出售行囊【${ARTIFACTS_FULL[expectedKey]?.name || expectedKey}】换得金币 +${val}`, 'good');
+          onChange();
+          render();
+        };
+      });
       ts.querySelectorAll('button[data-sell-art]').forEach(btn => {
         btn.onclick = () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
           const ai = Number(btn.dataset.sellArt);
           const ak = (hero.artifacts || [])[ai];
-          if (!ak) return;
+          if (!ak) { btn.disabled = false; return; }
           const val = Math.round((ART_PRICE_BIND[ARTIFACTS_FULL[ak]?.rarity] || 900) * 0.5);
-          helpers.onSellArtifact?.(ak, val);
+          if (helpers.onSellArtifact && helpers.onSellArtifact(ak, val) === false) {
+            btn.disabled = false;
+            return;
+          }
           playUiSfx('coin_trade');
           this.toast(en ? `Sold [${artifactName(ak, ARTIFACTS_FULL[ak]?.name || ak)}] for +${val} Gold` : `出售【${ARTIFACTS_FULL[ak]?.name || ak}】换得金币 +${val}`, 'good');
           onChange();
@@ -6792,6 +9970,8 @@ export class UI {
 
       this._townRerender = render;
       this._modalRerender = render;
+      this._syncTownDrawerClearance();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => this._syncTownDrawerClearance());
     };
 
     this._townState = state;
@@ -6870,21 +10050,20 @@ export class UI {
 
   // ---------- 英雄详细档案面板（属性/专长/宝物套装/编队调整/英雄换兵） ----------
   openHeroSheet(state, onChange, helpers = {}) {
-    const { onSwitchHero, onTransferArmy, onCourierArtifact, onUnequipArtifact, onEquipFromStash } = helpers || {};
+    const { onSwitchHero, onTransferArmy, onUnequipArtifact, onEquipFromStash, onEquipResonances, onPullAllyArtifact } = helpers || {};
     const render = () => {
       const h = state.hero;
       const cls = HERO_CLASSES[h.classId];
       const arts = h.artifacts || [];
+      const stash = state.relicStash || [];
+      const otherHeroes = (state.heroes || []).filter(x => x && x !== h);
       // 计算已激活的套装（按不同组件去重）
-      const setPieces = {};
-      for (const ak of arts) {
-        const s = ARTIFACTS_FULL[ak]?.set;
-        if (s) (setPieces[s] ||= new Set()).add(ak);
-      }
-      const setCounts = Object.fromEntries(Object.entries(setPieces).map(([k, v]) => [k, v.size]));
+      const setSummary = getHeroSetSummary(h);
+      const setCounts = setSummary.setCounts;
       const enHs = getLang() === 'en';
       const setEntries = Object.entries(ARTIFACT_SETS);
-      // Wave 20: 神器套装进度速览条（高亮展示已激活与已收集部件的传奇套装，清晰呈现已拥有 vs 缺件与共鸣效果）
+      const resMatches = findStashResonanceMatches(h, stash);
+      // Phase 15: 神器套装进度速览条（2 层极简布局：总加成条 + 进度条，全王国缺件定位 + 一键凑套/调来凑套）
       const setAllKeys = {};
       for (const [ak, ad] of Object.entries(ARTIFACTS_FULL)) {
         if (ad?.set) (setAllKeys[ad.set] ||= []).push(ak);
@@ -6894,17 +10073,47 @@ export class UI {
         .map(([sk, sv]) => ({ sk, sv, c: setCounts[sk] || 0, need: sv.need || 2, keys: setAllKeys[sk] || [] }))
         .filter(x => x.c > 0)
         .sort((a, b) => (b.c >= b.need ? 1 : 0) - (a.c >= a.need ? 1 : 0) || b.c - a.c);
+      const resBtnHtml = (resMatches.plan.length > 0 && onEquipResonances)
+        ? (() => {
+            let label;
+            if (resMatches.plan.length === 1) {
+              const sk = resMatches.plan[0].setKey;
+              const sNm = artifactSetName(sk, ARTIFACT_SETS[sk]?.name || sk);
+              label = i18nT('hero.set.equipOne', '✦ 一键凑齐【{set}】').replace('{set}', sNm);
+            } else {
+              label = i18nT('hero.set.equipMany', '✦ 一键激活 {n} 套').replace('{n}', String(resMatches.plan.length));
+            }
+            return `<button type="button" id="btn-equip-resonances" class="btn-gold btn-sm" data-equip-resonances="1">${label}</button>`;
+          })()
+        : '';
       const setProgressStripHtml = progressSets.length
-        ? `<div id="hero-set-progress-strip" class="hs-set-strip">` + progressSets.map(({ sk, sv, c, need, keys }) => {
+        ? `<div id="hero-set-progress-strip" class="hs-set-strip">` +
+          `<div class="hs-set-strip-head"><span class="hs-set-strip-title">${enHs ? 'Set Progress' : '套装进度'}</span>${resBtnHtml}</div>` +
+          progressSets.map(({ sk, sv, c, need, keys }) => {
             const done = c >= need;
             const sNm = artifactSetName(sk, sv.name);
             const sBrief = enHs
               ? artifactSetDesc(sk, sv.desc).replace(/^2 pcs:\s*/i, '')
               : sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
             const pieceChips = keys.map(ak => {
-              const has = ownedSet.has(ak);
               const nm = artifactName(ak, ARTIFACTS_FULL[ak]?.name || ak);
-              return `<span class="hs-piece-chip ${has ? 'is-owned' : 'is-missing'}">${has ? '✔' : '◇'} ${nm}</span>`;
+              if (ownedSet.has(ak)) {
+                return `<span class="hs-piece-chip is-owned">✔ ${nm}</span>`;
+              }
+              if (stash.includes(ak)) {
+                return `<span class="hs-piece-chip is-stash">🎒 ${nm} (${i18nT('hero.set.stashTag', '行囊')})</span>`;
+              }
+              const allyOwner = otherHeroes.find(oh => (oh.artifacts || []).includes(ak));
+              if (allyOwner) {
+                const allyNm = heroShortName(allyOwner);
+                const pullLbl = i18nT('hero.set.pull', '调来凑套');
+                const pullAria = enHs ? `Pull ${nm} from ${allyNm}` : `从${allyNm}调来${nm}凑套`;
+                const pullBtn = onPullAllyArtifact
+                  ? `<button type="button" class="btn-gold btn-sm hs-pull-btn" data-pull-ally="${escHtmlUi(allyOwner.id)}" data-pull-art="${escHtmlUi(ak)}" aria-label="${escHtmlUi(pullAria)}" title="${escHtmlUi(pullAria)}">⇄ ${pullLbl}</button>`
+                  : '';
+                return `<span class="hs-piece-chip is-ally">🧭 ${nm} (${allyNm})</span>${pullBtn}`;
+              }
+              return `<span class="hs-piece-chip is-missing">◇ ${nm}</span>`;
             }).join('');
             return `<div class="hs-set-strip-item ${done ? 'is-complete' : 'is-partial'}" data-set-progress="${sk}" data-set-complete="${done ? '1' : '0'}">
               <div class="hs-set-strip-top">
@@ -6916,23 +10125,6 @@ export class UI {
             </div>`;
           }).join('') + `</div>`
         : `<div id="hero-set-progress-strip" class="hs-set-strip-empty">${i18nT('hero.set.stripEmpty', '◇ 装备 2 件同系传奇神器即可激活套装共鸣')}</div>`;
-      const setHtml = `<div class="hero-sets-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;margin-top:6px">` +
-        setEntries.map(([sk, sv], si) => {
-          const c = setCounts[sk] || 0;
-          const active = c >= sv.need;
-          const partial = !active && c > 0;
-          const brief = enHs
-            ? artifactSetDesc(sk, sv.desc).replace(/^2 pcs:\s*/i, '')
-            : sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
-          const spanLast = (setEntries.length % 2 === 1 && si === setEntries.length - 1) ? 'grid-column:1 / -1;' : '';
-          const stateCls = active ? 'is-active' : (partial ? 'is-partial' : '');
-          const statePill = active
-            ? `<span class="hs-set-badge" data-set-pill="active">✦ ${c}/${sv.need} ${i18nT('hero.set.active', '套装共鸣已激活')}</span>`
-            : (partial ? `<span class="hs-set-badge" data-set-pill="partial">◇ ${c}/${sv.need} ${i18nT('hero.set.partial', '缺另一件激活套装')}</span>` : `<span style="opacity:.72">(${c}/${sv.need})</span>`);
-          return `<div class="hs-set-card ${stateCls}" data-hero-set="${sk}" style="${spanLast}">
-            ${active ? '★' : '◇'} <b>${artifactSetName(sk, sv.name)}</b> ${statePill}${spanLast ? ' — ' : '<br>'}<span style="opacity:.86">${brief}</span>
-          </div>`;
-        }).join('') + `</div>`;
 
       // Wave 30: 英雄档案装备宝物 + 传奇套装总属性加成速览条
       const rTot = {
@@ -7096,12 +10288,12 @@ export class UI {
         if (cnt >= need) {
           return {
             cls: 'pd-set-active',
-            html: `<div class="pd-set-pill active" data-set-status="active" title="${setTip}">✦ ${cnt}/${need} ${i18nT('hero.set.active', '套装共鸣已激活')}</div>`,
+            html: `<div class="pd-set-pill active" data-set-status="active" title="${escHtmlUi(setTip)}">✦ ${cnt}/${need} ${i18nT('hero.set.activeShort', '已激活')}</div>`,
           };
         }
         return {
           cls: 'pd-set-partial',
-          html: `<div class="pd-set-pill partial" data-set-status="partial" title="${setTip}">◇ ${cnt}/${need} ${i18nT('hero.set.partial', '缺另一件激活套装')}</div>`,
+          html: `<div class="pd-set-pill partial" data-set-status="partial" title="${escHtmlUi(setTip)}">◇ ${cnt}/${need}</div>`,
         };
       };
       const usedIdx = new Set();
@@ -7117,7 +10309,7 @@ export class UI {
           return `<div class="pd-slot filled rarity-${a.rarity} ${setUi.cls}" role="group" tabindex="0" aria-label="${sd.label}: ${aDisp}" title="${aDescDisp}">
             <div class="pd-slot-lbl" style="display:flex;justify-content:space-between;align-items:center">
               <span>${sd.label} · ${rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '')}</span>
-              ${onUnequipArtifact ? `<button type="button" class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="${enHs ? 'Move to shared Kingdom Relic Stash' : '卸下收入王国宝物行囊供任意英雄调换'}" aria-label="${enHs ? `Unequip ${aDisp}` : `卸下${aDisp}`}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
+              ${onUnequipArtifact ? `<button type="button" class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;line-height:1.2" title="${enHs ? 'Move to shared Kingdom Relic Stash' : '卸下收入王国宝物行囊供任意英雄调换'}" aria-label="${enHs ? `Unequip ${aDisp}` : `卸下${aDisp}`}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
             </div>
             <div style="font-weight:700;color:var(--gold)">${aDisp}</div>
             <div style="color:var(--text-mid);font-size:10.5px">${aDescDisp}</div>
@@ -7138,55 +10330,49 @@ export class UI {
             const aDescDisp = artifactDesc(ak, a.desc);
             return `<div class="equip-slot rarity-${a.rarity} ${setUi.cls}" role="group" tabindex="0" aria-label="${aDisp}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                <div style="font-weight:700;color:var(--gold)">${aDisp} <small style="color:var(--text-dim)">[${enHs ? 'Bag' : '副槽'}·${rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '')}]</small></div>
-                ${onUnequipArtifact ? `<button type="button" class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="${enHs ? 'Move to Kingdom Relic Stash' : '卸下收入王国宝物行囊'}" aria-label="${enHs ? `Unequip ${aDisp}` : `卸下${aDisp}`}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
+                <div style="font-weight:700;color:var(--gold)">${aDisp} <small style="color:var(--text-dim)">[${i18nT('hero.bagActive', '随身生效')}·${rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '')}]</small></div>
+                ${onUnequipArtifact ? `<button type="button" class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px" title="${enHs ? 'Move to Kingdom Relic Stash' : '卸下收入王国宝物行囊'}" aria-label="${enHs ? `Unequip ${aDisp}` : `卸下${aDisp}`}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
               </div>
               <div style="color:var(--text-mid);margin-top:2px">${aDescDisp}</div>
               ${setUi.html}
             </div>`;
           }).join('') + `</div>` : '';
-      const stash = state.relicStash || [];
+      const stashSorted = stash
+        .map((ak, si) => ({ ak, si, completes: resMatches.completableStashIndices.has(si) }))
+        .sort((a, b) => (b.completes ? 1 : 0) - (a.completes ? 1 : 0) || a.si - b.si);
+      const stashSetLbl = i18nT('hero.stashSetBadge', '凑套');
       const stashHtml = stash.length
         ? `<div id="relic-stash-box" style="margin-top:7px;padding:6px 8px;background:rgba(28,22,12,.72);border:1px solid rgba(212,168,68,.42);border-radius:6px">
             <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">🎒 ${enHs ? `Shared Kingdom Relic Stash (${stash.length}) · Equip on any hero` : `王国共享宝物行囊 (${stash.length}) · 任意英雄可随时穿戴切换套装`}</div>
             <div style="display:flex;gap:5px;flex-wrap:wrap">
-              ${stash.map((ak, si) => {
+              ${stashSorted.map(({ ak, si, completes }) => {
                 const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common', color: 0xffd76b };
                 const aDisp = artifactName(ak, a.name);
                 const aDescDisp = artifactDesc(ak, a.desc);
-                return `<button type="button" class="btn-gold btn-sm" data-equip-stash="${si}" title="${aDescDisp}" aria-label="${enHs ? `Equip ${aDisp}` : `穿戴${aDisp}`}"><span class="dot" style="background:#${(a.color || 0xffd76b).toString(16).padStart(6, '0')}"></span>${aDisp} ${enHs ? '↑Equip' : '↑穿戴'}</button>`;
+                const badge = completes ? ` <span class="hs-stash-set-badge">★${stashSetLbl}</span>` : '';
+                return `<button type="button" class="btn-gold btn-sm${completes ? ' is-completes-set' : ''}" data-equip-stash="${si}" title="${escHtmlUi(aDescDisp)}" aria-label="${escHtmlUi(enHs ? `Equip ${aDisp}` : `穿戴${aDisp}`)}"><span class="dot" style="background:#${(a.color || 0xffd76b).toString(16).padStart(6, '0')}"></span>${aDisp}${badge} ${enHs ? '↑Equip' : '↑穿戴'}</button>`;
               }).join('')}
             </div>
           </div>` : '';
-      const equipTotals = { atk: 0, def: 0, mp: 0, move: 0, goldDay: 0 };
-      for (const ak of arts) {
-        const e = ARTIFACTS_FULL[ak]?.eff || {};
-        if (e.atk) equipTotals.atk += e.atk;
-        if (e.def) equipTotals.def += e.def;
-        if (e.mp) equipTotals.mp += e.mp;
-        if (e.move) equipTotals.move += e.move;
-        if (e.goldDay) equipTotals.goldDay += e.goldDay;
-      }
-      const eqParts = [
-        equipTotals.atk && (enHs ? `ATK +${equipTotals.atk}` : `攻+${equipTotals.atk}`),
-        equipTotals.def && (enHs ? `DEF +${equipTotals.def}` : `防+${equipTotals.def}`),
-        equipTotals.mp && (enHs ? `MP +${equipTotals.mp}` : `魔+${equipTotals.mp}`),
-        equipTotals.move && (enHs ? `Move +${equipTotals.move}` : `移+${equipTotals.move}`),
-        equipTotals.goldDay && (enHs ? `Gold +${equipTotals.goldDay}/d` : `金+${equipTotals.goldDay}/天`),
-      ].filter(Boolean);
-      const eqSumHtml = eqParts.length
-        ? `<div id="hero-relic-summary" style="font-size:11px;color:#fde68a;background:rgba(92,68,20,.32);border:1px solid rgba(250,204,21,.35);border-radius:5px;padding:3px 7px;margin-top:5px">✦ ${enHs ? 'Total Relic Bonuses: ' : '神器累计加成：'}<b>${eqParts.join(' · ')}</b></div>`
-        : '';
-      const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}${stashHtml}${eqSumHtml}`;
+      const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}${stashHtml}`;
 
-      const stackPower = (a) => {
-        const t = UNITS[a.type];
-        if (!t) return 0;
-        return Math.round((t.hp * 0.45 + (t.dmg[0] + t.dmg[1]) * 3.5 + t.atk * 3 + t.def * 2 + (t.shots ? 12 : 0) + (t.fly ? 10 : 0)) * a.count);
-      };
-      const rawMight = h.army.reduce((s, a) => s + stackPower(a), 0);
-      const armyMight = Math.round(rawMight * (1 + ((h.atk || 0) + (h.def || 0)) * 0.03));
+      const armyRawSum = h.army.reduce((s, a) => s + evalStackPowerRaw(a), 0);
+      const armyPower = evalArmyPower(h.army);
       const totalUnits = h.army.reduce((s, a) => s + a.count, 0);
+      const specSet = getHeroCombatSpecialtySet(h);
+      const remnants = findRemnantStacks(h.army, { barracksUpgraded: !!state.barracksUpgraded });
+      const remByIdx = new Map(remnants.map(r => [r.idx, r]));
+      const typeCounts = new Map();
+      for (const st of h.army) {
+        if (st?.type) typeCounts.set(st.type, (typeCounts.get(st.type) || 0) + 1);
+      }
+      const hasStables = !!state.buildings?.stables_town;
+      const makeRetireKey = (idx, st) => `${h.id || 'hero'}:${idx}:${st.type}:${st.count}`;
+      if (this._retireConfirmKey && (hasStables || h.army.length <= 1 || !h.army.some((st, i) => makeRetireKey(i, st) === this._retireConfirmKey))) {
+        clearTimeout(this._retireConfirmTimer);
+        this._retireConfirmTimer = null;
+        this._retireConfirmKey = null;
+      }
       const UNIT_TIER = {
         pikeman: 1, pikeman2: 1, wolf: 1, skeleton: 1,
         archer: 2, archer2: 2, orc: 2,
@@ -7197,48 +10383,67 @@ export class UI {
       };
       const armyHtml = h.army.map((a, idx) => {
         const t = UNITS[a.type];
+        if (!t) return '';
         const traits = (UNIT_TRAITS[a.type] || []).map(tr => traitName(tr.id, tr.name)).join(' / ');
         const canSplit = a.count >= 2 && h.army.length < 7;
-        const stPow = stackPower(a);
+        const stRaw = evalStackPowerRaw(a);
+        const stPow = evalStackPower(a);
+        const pct = Math.round((stRaw / Math.max(1, armyRawSum)) * 100);
         const uTier = UNIT_TIER[a.type] || 1;
-        const tierBadge = t.upgraded
-          ? `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(250,204,21,.18);border:1px solid rgba(250,204,21,.45);color:#fde047">★T${uTier}</span>`
-          : `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.3);color:#cbd5e1">T${uTier}</span>`;
-        const statLine = enHs
-          ? `ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} SPD ${t.spd} · <span style="color:#fde68a">PWR ${stPow}</span>${traits ? ' · ' + traits : ''}`
-          : `攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 速${t.spd} · <span style="color:#fde68a">战力${stPow}</span>${traits ? ' · ' + traits : ''}`;
+        const tierBadge = a.type === 'angel'
+          ? `<span class="hs-tier-badge is-mythic">👑T${uTier}</span>`
+          : (UPGRADE_BASE[a.type]
+              ? `<span class="hs-tier-badge is-elite">★T${uTier}</span>`
+              : `<span class="hs-tier-badge is-base">T${uTier}</span>`);
+        const isSpec = specSet.has(a.type);
+        const rem = remByIdx.get(idx);
+        const hasDup = (typeCounts.get(a.type) || 0) > 1;
         const uDisp = unitName(a.type, t.name);
-        return `<div class="army-manage-row">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            ${unitBadge(a.type, 16)}
-            <b>${uDisp}</b> x${a.count} ${tierBadge}
-            <small style="color:var(--text-dim);margin-left:2px">${statLine}</small>
+        const inspectTip = enHs
+          ? `${uDisp} ×${a.count} · ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} HP ${t.hp} SPD ${t.spd}${traits ? ' · ' + traits : ''} · Click for unit dossier`
+          : `${uDisp} ×${a.count} · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''} · 点击查看兵种档案`;
+        const retireKey = makeRetireKey(idx, a);
+        const isRetireConfirm = !hasStables && this._retireConfirmKey === retireKey;
+        const retireBtnHtml = h.army.length > 1
+          ? (hasStables
+              ? `<button type="button" class="btn-gold btn-sm" data-retire-stack="${idx}" title="${escHtmlUi(i18nT('army.btn.garrisonTip', '0 金币无损寄驻至城堡驻军（皇家马厩）'))}" aria-label="${escHtmlUi(i18nT('army.btn.garrisonTip', '0 金币无损寄驻至城堡驻军（皇家马厩）'))}">${i18nT('army.btn.garrison', '🐎寄驻')}</button>`
+              : `<button type="button" class="btn-gold btn-sm${isRetireConfirm ? ' is-confirm-danger' : ''}" data-retire-stack="${idx}" title="${escHtmlUi(i18nT('army.btn.dismissTip', '再次点击确认永久遣散该编队'))}" aria-label="${escHtmlUi(isRetireConfirm ? i18nT('army.btn.confirmDismiss', '确认?') : `${i18nT('army.btn.dismiss', '遣散')} ${uDisp}`)}">${isRetireConfirm ? i18nT('army.btn.confirmDismiss', '确认?') : i18nT('army.btn.dismiss', '遣散')}</button>`)
+          : '';
+        return `<div class="army-manage-row${rem ? ' is-remnant' : ''}">
+          <div class="army-manage-info">
+            <button type="button" class="hs-unit-badge-btn" data-unit-inspect="${a.type}" data-unit-count="${a.count}" title="${escHtmlUi(inspectTip)}" aria-label="${escHtmlUi(inspectTip)}">${unitBadge(a.type, 16)}</button>
+            <b>${uDisp}</b> ×${a.count} ${tierBadge}${isSpec ? ` <span class="hs-spec-badge">${i18nT('army.specBadge', '★专长')}</span>` : ''}${rem ? ` <span class="army-remnant-badge">${i18nT('army.remnantBadge', '残兵 {pct}%').replace('{pct}', String(rem.pct))}</span>` : ''}
+            <span class="hs-stack-pwr">⚔ ${stPow} (${pct}%)</span>
           </div>
-          <div style="display:flex;gap:4px">
+          <div class="army-manage-actions">
+            ${hasDup ? `<button type="button" class="btn-gold btn-sm" data-merge-type="${a.type}" title="${escHtmlUi(i18nT('army.btn.mergeTip', '合并所有同名兵种至首个槽位'))}" aria-label="${escHtmlUi(`${i18nT('army.btn.merge', '合并')} ${uDisp}`)}">${i18nT('army.btn.merge', '合并')}</button>` : ''}
             <button type="button" class="btn-gold btn-sm" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} title="${enHs ? 'Move stack up' : '上移队列顺位'}" aria-label="${enHs ? `Move ${uDisp} up` : `上移${uDisp}`}">↑</button>
             <button type="button" class="btn-gold btn-sm" data-split="${idx}" ${canSplit ? '' : 'disabled'} title="${enHs ? 'Split into two stacks' : '拆分为两队'}" aria-label="${enHs ? `Split ${uDisp} stack` : `拆分${uDisp}编队`}">${enHs ? 'Split' : '分兵'}</button>
+            ${retireBtnHtml}
           </div>
         </div>`;
       }).join('');
 
-      const otherHeroes = (state.heroes || []).filter(x => x !== h);
-      const canCourierArt = !!(state.buildings?.stables_town && otherHeroes.length && arts.length > 0 && onCourierArtifact);
-      const lastArtKey = arts[arts.length - 1];
-      const lastArtDisp = lastArtKey ? artifactName(lastArtKey, ARTIFACTS_FULL[lastArtKey]?.name || lastArtKey) : '';
-      const courierArtHtml = canCourierArt ? `
-        <div style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(118,92,41,.35)">
-          <div style="font-size:11.5px;color:#fde68a;margin-bottom:5px">📦 ${enHs ? `Royal Stables Relic Courier (100g · send [${lastArtDisp}] to an ally):` : `皇家马厩神器驿递（100金 · 跨图运送随身末件宝物【${ARTIFACTS_FULL[lastArtKey]?.name || lastArtKey}】给同伴）：`}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${otherHeroes.map(oh => `<button type="button" class="btn-gold btn-sm" data-courier-art="${oh.id}" ${(state.res?.gold || 0) >= 100 ? '' : 'disabled'}>${enHs ? `Send to ${heroShortName(oh)} (100g)` : `寄给 ${(oh.name || '英雄').split(' · ')[0]} (100金)`}</button>`).join('')}
-          </div>
-        </div>` : '';
       const transferHtml = otherHeroes.length ? `
         <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(118,92,41,.35)">
           <div style="font-size:12px;color:var(--gold);margin-bottom:6px">${enHs ? 'Transfer Troops (dispatch a spare stack to another hero):' : '英雄间调兵（将当前英雄多余兵力调拨给其他英雄）：'}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${otherHeroes.map(oh => `<button type="button" class="btn-gold btn-sm" data-give-to="${oh.id}">${enHs ? `Send 1 Stack to ${heroShortName(oh)}` : `调遣 1 队给 ${(oh.name || '英雄').split(' · ')[0]}`}</button>`).join('')}
+            ${otherHeroes.map(oh => {
+              const allyShort = enHs ? heroShortName(oh) : (oh.name || '英雄').split(' · ')[0];
+              const candIdx = pickTransferCandidateIndex(h.army, oh.army, { barracksUpgraded: !!state.barracksUpgraded });
+              if (candIdx >= 0 && h.army[candIdx]) {
+                const cst = h.army[candIdx];
+                const cDisp = unitName(cst.type, UNITS[cst.type]?.name || cst.type);
+                const lbl = i18nT('army.btn.transferPick', '调【{unit}×{n}】给{ally}')
+                  .replace('{unit}', cDisp).replace('{n}', String(cst.count)).replace('{ally}', allyShort);
+                return `<button type="button" class="btn-gold btn-sm" data-give-to="${oh.id}" data-give-idx="${candIdx}">${lbl}</button>`;
+              }
+              const disLbl = h.army.length <= 1
+                ? i18nT('army.btn.transferOnlyOne', '仅剩1队不可调往{ally}').replace('{ally}', allyShort)
+                : i18nT('army.btn.transferFull', '{ally}栏位已满').replace('{ally}', allyShort);
+              return `<button type="button" class="btn-gold btn-sm" data-give-to="${oh.id}" disabled>${disLbl}</button>`;
+            }).join('')}
           </div>
-          ${courierArtHtml}
         </div>` : '';
 
       const canCaravan = !!(state.buildings?.stables_town && state.garrison && state.garrison.length > 0);
@@ -7280,15 +10485,17 @@ export class UI {
              ${relicTotalStripHtml}
              ${setProgressStripHtml}
              ${equipHtml}
-             ${setHtml}
            </div>
            <div class="panel-box">
              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:5px;flex-wrap:wrap">
                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                  <h3 style="margin:0;border:0;padding:0;white-space:nowrap">${i18nT('hero.sec.army', '麾下军团')}</h3>
-                 <span id="hero-army-might" class="army-power-pill">⚔ ${i18nT('army.power', '总战力')} <b>${armyMight}</b> <small>· ${totalUnits}${enHs ? '' : '兵'} (${h.army.length}/7)</small></span>
+                 <span id="hero-army-might" class="army-power-pill">⚔ ${i18nT('army.power', '总战力')} <b>${armyPower}</b> <small>· ${totalUnits}${enHs ? '' : '兵'} (${h.army.length}/7)</small></span>
                </div>
-               <button type="button" id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="${enHs ? 'Merge duplicate unit stacks and sort by tier & power' : '合并重复兵种并按战力阶位智能排序'}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
+               <div class="hs-army-head-actions">
+                 ${(hasStables && remnants.length > 0) ? `<button type="button" id="btn-clear-remnants" class="btn-gold btn-sm" title="${escHtmlUi(i18nT('army.btn.clearRemnantsTip', '借助皇家马厩将所有残兵无损寄驻至城堡（保留至少 1 队护卫）'))}" aria-label="${escHtmlUi(i18nT('army.btn.clearRemnantsTip', '借助皇家马厩将所有残兵无损寄驻至城堡（保留至少 1 队护卫）'))}">${i18nT('army.btn.clearRemnants', '🐎驿寄残兵({k})').replace('{k}', String(remnants.length))}</button>` : ''}
+                 <button type="button" id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="${escHtmlUi(i18nT('hero.btn.tidyTip', '合并同系兵种、按战力阶位智能排槽并匹配推荐阵型'))}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
+               </div>
              </div>
              ${armyHtml || `<div style="font-size:12px;color:var(--text-dim)">${enHs ? 'No troops assigned' : '暂无部队'}</div>`}
              ${caravanHtml}
@@ -7323,21 +10530,136 @@ export class UI {
         onChange();
         render();
       };
+      const rerenderKeepFocus = () => {
+        const prev = this._isRerenderingModal;
+        this._isRerenderingModal = true;
+        try { render(); } finally { this._isRerenderingModal = prev; }
+      };
       const tidyBtn = $('btn-army-tidy');
       if (tidyBtn) tidyBtn.onclick = () => {
-        h.army = this._consolidateAndSortArmy(h.army);
+        this.clearInlineConfirmTimers();
+        const res = planSmartArmyOrder(h.army, h);
+        h.army = res.army;
+        h.formation = res.formation;
+        const formDisp = formationName(res.formation, FORMATIONS[res.formation]?.name || res.formation);
         playRichSfx('formation');
-        this.toast(i18nT('army.sortedToast', '军团已合并同系兵种并按阶位战力整编完成'), 'good');
+        this.toast(
+          i18nT('army.smartTidyToast', '✦ 一键整编：已合并同系并匹配【{form}】（战力 {pwr}）')
+            .replace('{form}', formDisp)
+            .replace('{pwr}', String(res.power)),
+          'good'
+        );
         onChange();
-        render();
+        rerenderKeepFocus();
+      };
+      const clearRemBtn = $('btn-clear-remnants');
+      if (clearRemBtn) clearRemBtn.onclick = () => {
+        if (!state.buildings?.stables_town) return;
+        this.clearInlineConfirmTimers();
+        const curRems = findRemnantStacks(h.army, { barracksUpgraded: !!state.barracksUpgraded });
+        if (!curRems.length) return;
+        const indices = curRems.map(r => r.idx).sort((a, b) => b - a);
+        let moved = 0;
+        for (const ri of indices) {
+          if (h.army.length <= 1) break;
+          const st = h.army.splice(ri, 1)[0];
+          if (st) { addStackToGarrison(state, st); moved++; }
+        }
+        if (moved <= 0) return;
+        playRichSfx('ui_tab');
+        this.toast(i18nT('army.toast.sentRemnants', '🐎 已驿寄 {k} 队残兵至城堡驻军').replace('{k}', String(moved)), 'good');
+        onChange();
+        rerenderKeepFocus();
       };
       const nh = $('btn-next-hero-modal');
       if (nh) nh.onclick = () => { onSwitchHero?.(); render(); };
 
+      this.els.modalBox.querySelectorAll('[data-unit-inspect]').forEach(btn => {
+        btn.onclick = () => {
+          this.hideTooltip();
+          this.openUnitInspect(btn.dataset.unitInspect, Number(btn.dataset.unitCount) || 0);
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-merge-type]').forEach(btn => {
+        btn.onclick = () => {
+          this.clearInlineConfirmTimers();
+          const tp = btn.dataset.mergeType;
+          const firstIdx = h.army.findIndex(st => st?.type === tp);
+          if (firstIdx < 0) return;
+          let dupCount = 0;
+          for (let i = h.army.length - 1; i > firstIdx; i--) {
+            if (h.army[i]?.type === tp) {
+              h.army[firstIdx].count += Number(h.army[i].count) || 0;
+              h.army.splice(i, 1);
+              dupCount++;
+            }
+          }
+          if (dupCount <= 0) return;
+          playRichSfx('ui_tab');
+          const uDisp = unitName(tp, UNITS[tp]?.name || tp);
+          this.toast(
+            i18nT('army.toast.merged', '已合并同名兵种【{unit}】（共 {n} 名）')
+              .replace('{unit}', uDisp)
+              .replace('{n}', String(h.army[firstIdx].count)),
+            'good'
+          );
+          onChange();
+          rerenderKeepFocus();
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-retire-stack]').forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.retireStack);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= h.army.length || h.army.length <= 1) return;
+          const st = h.army[idx];
+          if (!st) return;
+          const uDisp = unitName(st.type, UNITS[st.type]?.name || st.type);
+          if (state.buildings?.stables_town) {
+            this.clearInlineConfirmTimers();
+            const [removed] = h.army.splice(idx, 1);
+            addStackToGarrison(state, removed);
+            playRichSfx('ui_tab');
+            this.toast(
+              i18nT('army.toast.garrisonedStack', '🐎 已将【{unit}×{n}】无损寄驻至城堡驻军')
+                .replace('{unit}', uDisp)
+                .replace('{n}', String(removed.count)),
+              'good'
+            );
+            onChange();
+            rerenderKeepFocus();
+            return;
+          }
+          const key = makeRetireKey(idx, st);
+          if (this._retireConfirmKey !== key) {
+            clearTimeout(this._retireConfirmTimer);
+            this._retireConfirmKey = key;
+            this._retireConfirmTimer = setTimeout(() => {
+              if (this._retireConfirmKey !== key) return;
+              this._retireConfirmKey = null;
+              this._retireConfirmTimer = null;
+              if (this.isModalOpen() && this._modalRerender === render) this.rerenderOpenModal();
+            }, 3000);
+            rerenderKeepFocus();
+            return;
+          }
+          this.clearInlineConfirmTimers();
+          if (h.army.length <= 1) return;
+          const [removed] = h.army.splice(idx, 1);
+          playRichSfx('ui_tab');
+          this.toast(
+            i18nT('army.toast.dismissedStack', '已遣散【{unit}×{n}】')
+              .replace('{unit}', uDisp)
+              .replace('{n}', String(removed.count)),
+            'info'
+          );
+          onChange();
+          rerenderKeepFocus();
+        };
+      });
       this.els.modalBox.querySelectorAll('[data-move-up]').forEach(btn => {
         btn.onclick = () => {
           const i = Number(btn.dataset.moveUp);
-          if (i > 0) { [h.army[i - 1], h.army[i]] = [h.army[i], h.army[i - 1]]; onChange(); render(); }
+          if (i > 0) { this.clearInlineConfirmTimers(); [h.army[i - 1], h.army[i]] = [h.army[i], h.army[i - 1]]; onChange(); rerenderKeepFocus(); }
         };
       });
       this.els.modalBox.querySelectorAll('[data-split]').forEach(btn => {
@@ -7345,21 +10667,36 @@ export class UI {
           const i = Number(btn.dataset.split);
           const st = h.army[i];
           if (!st || st.count < 2 || h.army.length >= 7) return;
+          this.clearInlineConfirmTimers();
           const half = Math.floor(st.count / 2);
           st.count -= half;
           h.army.splice(i + 1, 0, { type: st.type, count: half });
           onChange();
-          render();
+          rerenderKeepFocus();
         };
       });
       this.els.modalBox.querySelectorAll('[data-give-to]').forEach(btn => {
         btn.onclick = () => {
-          if (onTransferArmy?.(btn.dataset.giveTo)) { onChange(); render(); }
+          if (btn.disabled) return;
+          const ci = Number(btn.dataset.giveIdx);
+          if (!Number.isInteger(ci) || ci < 0) return;
+          if (onTransferArmy?.(btn.dataset.giveTo, ci)) { this.clearInlineConfirmTimers(); onChange(); rerenderKeepFocus(); }
         };
       });
-      this.els.modalBox.querySelectorAll('[data-courier-art]').forEach(btn => {
+      this.els.modalBox.querySelectorAll('[data-equip-resonances]').forEach(btn => {
         btn.onclick = () => {
-          if (onCourierArtifact?.(btn.dataset.courierArt)) { onChange(); render(); }
+          if (btn.disabled) return;
+          btn.disabled = true;
+          if (onEquipResonances?.()) { onChange(); render(); }
+          else { btn.disabled = false; }
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-pull-ally]').forEach(btn => {
+        btn.onclick = () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
+          if (onPullAllyArtifact?.(btn.dataset.pullAlly, btn.dataset.pullArt)) { onChange(); render(); }
+          else { btn.disabled = false; }
         };
       });
       this.els.modalBox.querySelectorAll('[data-unequip-art]').forEach(btn => {
@@ -7594,7 +10931,7 @@ export class UI {
            ${rowsHtml}
          </div>
          <div class="modal-btns">
-           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="${en ? 'Copy battle report summary to clipboard' : '复制本场战役详析战报到剪贴板'}" aria-label="${en ? 'Copy battle report summary to clipboard' : '复制战役战报到剪贴板'}">📋 ${en ? 'Copy Report' : '复制战报'}</button>
+           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="${en ? 'Copy battle report summary to clipboard' : '复制本场战役详析战报到剪贴板'}" aria-label="${en ? 'Copy battle report summary to clipboard' : '复制战役战报到剪贴板'}">${i18nT('br.copyBtn', en ? '📋 Copy Report & Map Link' : '📋 复制战报与同图链接')}</button>
            <button type="button" id="btn-close-modal" class="btn-gold">${en ? 'Close' : '关闭战报'}</button>
          </div>
          <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>`
@@ -7610,18 +10947,30 @@ export class UI {
         const challengeLine = (lr.mapSeed === 'ISLE-673' && lr.day === 1 && lr.win !== false && !lr.mutators?.length && !lr.campaignChapter)
           ? i18nT('br.challengeIsle673', '挑战同款种子：你能不靠疾风行军双收金矿与宝箱吗？')
           : '';
+        const shareUrl = buildSeedShareUrl({
+          seed: lr.mapSeed,
+          scenario: lr.scenario,
+          diff: lr.diff,
+          heroClass: lr.heroClass,
+          mutators: lr.mutators,
+        });
+        const shareLine = shareUrl
+          ? i18nT('br.shareLink', en ? '👉 Play same map: {url}' : '👉 同图开战：{url}').replaceAll('{url}', shareUrl)
+          : '';
         const lines = en ? [
           `⚔ [HoMM 3D · Battle Report] Day ${lr.day || 1} · ${titleDisp}`,
           ...(shareMetaLine ? [shareMetaLine] : []),
           `${lr.rounds || 1} Rounds | Kills ${lr.kills || 0} | Total DMG ${totalDmg} | ${totalLost === 0 ? 'Flawless Victory' : `Lost ${totalLost}`}${lr.healed ? ` | Heal ${lr.healed}` : ''}`,
           ...squads.map((sq, i) => `- ${i === 0 && sq.dmg > 0 ? '[MVP] ' : ''}${unitName(sq.type, sq.name)}: ${sq.dmg || 0} DMG (${Math.round(((sq.dmg || 0) / totalDmg) * 100)}%) · ${sq.start}→${sq.end}`),
           ...(challengeLine ? [challengeLine] : []),
+          ...(shareLine ? [shareLine] : []),
         ].join('\n') : [
           `⚔【英雄无敌 3D · 战役战报】第 ${lr.day || 1} 天 · ${lr.title || '遭遇战'}`,
           ...(shareMetaLine ? [shareMetaLine] : []),
           `历时 ${lr.rounds || 1} 回合 | 歼敌 ${lr.kills || 0} | 总输出 ${totalDmg} | ${totalLost === 0 ? '零伤亡完美大捷' : `阵亡 ${totalLost} 名`}${lr.healed ? ` | 治疗 ${lr.healed}` : ''}`,
           ...squads.map((sq, i) => `- ${i === 0 && sq.dmg > 0 ? '[MVP] ' : ''}${sq.name}: 输出 ${sq.dmg || 0} (${Math.round(((sq.dmg || 0) / totalDmg) * 100)}%) · ${sq.start}→${sq.end}`),
           ...(challengeLine ? [challengeLine] : []),
+          ...(shareLine ? [shareLine] : []),
         ].join('\n');
         this.copyTextSafe(lines, {
           btn: crBtn,
@@ -7666,11 +11015,10 @@ export class UI {
       ? `<button id="btn-copy-seed" type="button" class="btn-gold btn-sm" style="margin-left:10px;vertical-align:middle;font-size:11px;padding:2px 8px" title="${en ? 'Copy map seed to share or replay this archipelago!' : '点击复制本地图种子分享给好友复现同图！'}" aria-label="${en ? `Copy map seed ${seedStr}` : `复制地图种子 ${seedStr}`}">📋 ${en ? 'Seed' : '种子'}: ${seedStr}</button>`
       : '';
     const heroesList = state.heroes && state.heroes.length ? state.heroes : [state.hero];
-    const totalMight = heroesList.reduce((sum, hr) =>
-      sum + (hr.army || []).reduce((s, a) => {
-        const u = UNITS[a.type];
-        return s + (u ? Math.round((u.hp * 0.4 + (u.dmg[0] + u.dmg[1]) * 1.4 + u.atk + u.def) * a.count) : 0);
-      }, 0), 0);
+    const totalMight = evalArmyPower([
+      ...heroesList.flatMap(hr => hr.army || []),
+      ...(state.garrison || []),
+    ]);
     const garrisonCnt = (state.garrison || []).reduce((s, g) => s + g.count, 0);
     const totalMines = (state.mines?.sawmill || 0) + (state.mines?.ore || 0) + (state.mines?.gold || 0);
     const fortsHeld = 1 + (state.capturedCastles || 0);
@@ -7978,7 +11326,30 @@ export class UI {
         this.h.onQuestClick?.('worldmap');
       };
       if (csBtn && seedStr) csBtn.onclick = () => {
-        this.copyTextSafe(seedStr, {
+        const diffKey = opts?.diff || getDifficultyKey?.() || 'normal';
+        const heroCls = state.hero?.classId || state.heroClass || 'paladin';
+        const shareUrl = buildSeedShareUrl({
+          seed: seedStr,
+          scenario: scKey,
+          diff: diffKey,
+          heroClass: heroCls,
+          mutators: state.mutators,
+        });
+        const normSeed = seedStr.trim().toUpperCase();
+        const diffLabel = i18nT({ easy: 'start.easy', normal: 'start.norm', hard: 'start.hard' }[diffKey] || 'start.norm', diffKey);
+        const copyVal = shareUrl
+          ? i18nT(
+              'share.kingdomSeed',
+              en
+                ? '🎲 [HoMM 3D] Map Seed {seed} ({scen} · {diff}): {url}'
+                : '🎲《王座纪元》同图种子 {seed}（{scen}·{diff}）：{url}'
+            )
+              .replaceAll('{seed}', normSeed)
+              .replaceAll('{scen}', scName)
+              .replaceAll('{diff}', diffLabel)
+              .replaceAll('{url}', shareUrl)
+          : seedStr;
+        this.copyTextSafe(copyVal, {
           btn: csBtn,
           onSuccess: () => {
             playRichSfx('ui_tab');
@@ -8377,6 +11748,204 @@ export class UI {
     if (!obj) return;
     if (!this._isRerenderingModal) playRichSfx('ui_tab');
     const en = getLang() === 'en';
+    const buildCastleScheduleHtml = (cSched) => {
+      if (!cSched) return '';
+      let cCls = '';
+      let cTxt = '';
+      if (cSched.visibleAtCap) {
+        cCls = 'is-cap';
+        cTxt = i18nT('enemy.castle.atCap', '🛡 在场敌将已满 ({vis}/{max}) · 暂缓派援')
+          .replace('{vis}', String(cSched.visibleEnemyCount ?? cSched.maxHeroes ?? 1))
+          .replace('{max}', String(cSched.maxHeroes ?? 1));
+      } else {
+        const dUntil = Math.max(1, Number(cSched.daysUntilSpawn) || 1);
+        cCls = dUntil === 1 ? 'is-urgent' : 'is-upcoming';
+        const baseTxt = dUntil === 1
+          ? i18nT('enemy.castle.tomorrow', '⏳ 明日破晓派援（第 {day} 天 · 预计战力 {pow}）')
+          : i18nT('enemy.castle.inDays', '⏳ {days} 天后派援（第 {day} 天 · 预计战力 {pow}）').replace('{days}', String(dUntil));
+        const unlockTxt = cSched.tierUnlock === 'dragon'
+          ? i18nT('enemy.castle.unlockDragon', ' · 解锁黑龙')
+          : (cSched.tierUnlock === 'ghost' ? i18nT('enemy.castle.unlockGhost', ' · 解锁幽灵') : '');
+        cTxt = baseTxt
+          .replace('{day}', String(cSched.nextSpawnDay ?? ''))
+          .replace('{pow}', String(cSched.nextPower ?? 0)) + unlockTxt;
+      }
+      return cTxt ? `<div class="scout-growth-line ${cCls}">${escHtmlUi(cTxt)}</div>` : '';
+    };
+    if (obj.kind === 'enemyCastle' && opts?.siegePreview) {
+      const session = opts?._siegeSession || { settled: false, detailsOpen: false };
+      const spv = opts.siegePreview;
+      const assessment = spv.assessment || {};
+      const today = spv.today || {};
+      const tomorrow = spv.tomorrow || {};
+      const stacks = Array.isArray(obj.data?.stacks) ? obj.data.stacks : [];
+      const lead = stacks[0] || null;
+      const totalFoes = stacks.reduce((s, x) => s + (Number(x?.count) || 0), 0);
+      const rawName = obj.data?.name || '暗影要塞';
+      const castleTitle = en ? `🏰 ${enemyNameLabel(rawName, 'Enemy Fortress')}` : `🏰 ${rawName}`;
+      const subHead = en ? `Tile (${obj.x}, ${obj.y}) · ${totalFoes} Enemy Troops` : `坐标 (${obj.x}, ${obj.y}) · 共 ${totalFoes} 名敌军`;
+      const medalHtml = lead
+        ? `<span class="scout-medallion is-boss">${unitBadge(lead.type, 36)}</span>`
+        : `<span class="scout-medallion is-boss">${icon('skull', 22)}</span>`;
+      const isValid = !!assessment.valid;
+      const isReady = isValid && !!assessment.ready;
+      const tier = ['easy', 'even', 'hard', 'deadly'].includes(assessment.tier) ? assessment.tier : 'deadly';
+      const vCls = !isValid ? 'is-danger' : (isReady ? 'is-ready' : (tier === 'deadly' ? 'is-danger' : 'is-short'));
+      const vSym = isReady ? '✔' : (vCls === 'is-danger' ? '⚠' : '▲');
+      const vFallback = tier === 'easy' ? '兵力压倒' : (tier === 'even' ? '兵力占优' : (tier === 'hard' ? '有战损风险' : '建议先整军'));
+      const vTxt = i18nT(`siege.verdict.${isValid ? tier : 'deadly'}`, vFallback);
+      const tgtTxt = isReady
+        ? i18nT('siege.targetMet', '兵力已达参考线')
+        : (isValid
+            ? i18nT('siege.gapShort', '距参考线 {n}').replace('{n}', String(assessment.gap))
+            : '');
+      const rawMyPow = Number(assessment.myPow) || 0;
+      const rawFoePow = Number(assessment.foePow) || 0;
+      const dispMyPow = Math.max(0, Math.round(rawMyPow));
+      const dispFoePow = Math.max(0, Math.round(rawFoePow));
+      const myPct = Math.max(8, Math.min(92, Math.round((rawMyPow / Math.max(1, rawMyPow + rawFoePow)) * 100)));
+      const formatReason = (reason) => {
+        if (reason === 'reserved_for_queue') return i18nT('siege.reason.reserved', '资源已预留');
+        if (reason === 'army_full') return i18nT('siege.reason.full', '无可用编队位');
+        return i18nT('siege.reason.budget', '可用预算不足');
+      };
+      const renderPlanOutcome = (p) => {
+        if (!p?.canExecute) {
+          return `<span class="siege-compare-delta is-muted">—</span><span class="siege-compare-status">${escHtmlUi(formatReason(p?.reason))}</span>`;
+        }
+        const deltaTxt = i18nT('siege.powerDelta', '+{n} 战力').replace('{n}', String(Math.round(Number(p.strategicPower) || 0)));
+        const statusTxt = p.reachesTarget
+          ? i18nT('siege.reachesTarget', '可达参考线')
+          : i18nT('siege.stillShort', '仍差 {n}').replace('{n}', String(p.afterGap));
+        return `<span class="siege-compare-delta">${escHtmlUi(deltaTxt)}</span><span class="siege-compare-status">${escHtmlUi(statusTxt)}</span>`;
+      };
+      let compareRowsHtml = '';
+      if (isReady) {
+        compareRowsHtml = `<div class="siege-compare-row is-ready"><span class="siege-compare-status">${escHtmlUi(i18nT('siege.readyNoWait', '兵力已达参考线 · 无需为补兵等待'))}</span></div>`;
+      } else if (tomorrow.uncertain) {
+        compareRowsHtml = `<div class="siege-compare-row${today.reachesTarget ? ' is-recommended' : ''}"><span class="siege-compare-label">${escHtmlUi(i18nT('siege.today', '今日补兵'))}</span>${renderPlanOutcome(today)}</div>`
+          + `<div class="siege-compare-row is-uncertain"><span class="siege-compare-status">${escHtmlUi(i18nT('siege.newWeek', '明早新周 · 收入与援军待定'))}</span></div>`;
+      } else {
+        const samePlan = Boolean(today.canExecute) === Boolean(tomorrow.canExecute)
+          && Math.round(Number(today.strategicPower) || 0) === Math.round(Number(tomorrow.strategicPower) || 0)
+          && Number(today.afterGap) === Number(tomorrow.afterGap)
+          && Boolean(today.reachesTarget) === Boolean(tomorrow.reachesTarget)
+          && (today.reason || '') === (tomorrow.reason || '');
+        if (samePlan) {
+          compareRowsHtml = `<div class="siege-compare-row${today.reachesTarget ? ' is-recommended' : ''}"><span class="siege-compare-label">${escHtmlUi(i18nT('siege.sameAsToday', '等一天不会增加可补兵力'))}</span>${renderPlanOutcome(today)}</div>`;
+        } else {
+          compareRowsHtml = `<div class="siege-compare-row${today.reachesTarget ? ' is-recommended' : ''}"><span class="siege-compare-label">${escHtmlUi(i18nT('siege.today', '今日补兵'))}</span>${renderPlanOutcome(today)}</div>`
+            + `<div class="siege-compare-row${(!today.reachesTarget && tomorrow.reachesTarget) ? ' is-recommended' : ''}"><span class="siege-compare-label">${escHtmlUi(i18nT('siege.tomorrow', '明早补兵'))}</span>${renderPlanOutcome(tomorrow)}</div>`;
+        }
+      }
+      let spellHtml = '';
+      const sp = spv.spell;
+      if (sp && sp.key) {
+        const spLbl = spellName(sp.key, SPELLS[sp.key]?.name || sp.key);
+        let spTxt = '';
+        if (sp.newlyUnlocked) {
+          spTxt = i18nT('siege.spell.unlocksTomorrow', '明早解锁{spell}').replace('{spell}', spLbl);
+        } else if (Number(sp.dawnMp) > Number(sp.currentMp)) {
+          spTxt = `${i18nT('siege.spell.manaTomorrow', '明早魔力 {now} → {next}').replace('{now}', String(sp.currentMp)).replace('{next}', String(sp.dawnMp))} · ${i18nT('siege.spell.availableTomorrow', '明早可施放{spell}').replace('{spell}', spLbl)}`;
+        } else {
+          spTxt = i18nT('siege.spell.availableTomorrow', '明早可施放{spell}').replace('{spell}', spLbl);
+        }
+        spellHtml = `<div class="siege-forecast">${escHtmlUi(spTxt)}</div>`;
+      }
+      const scheduleHtml = buildCastleScheduleHtml(opts?.castleSchedule);
+      const rows = stacks.map(s => {
+        const u = UNITS[s.type] || { name: s.type, atk: 0, def: 0, hp: 0, dmg: [0, 0] };
+        const stTxt = en ? `ATK ${u.atk} DEF ${u.def} HP ${u.hp} DMG ${u.dmg[0]}-${u.dmg[1]}` : `攻${u.atk} 防${u.def} 血${u.hp} 伤${u.dmg[0]}-${u.dmg[1]}`;
+        return `<div class="army-manage-row"><span>${unitBadge(s.type, 20)} <b>${unitName(s.type, u.name)} ×${s.count}</b></span><span style="color:var(--text-dim);font-size:11.5px">${stTxt}</span></div>`;
+      }).join('');
+      const moatKey = spv.hasFlyingTroops ? 'siege.rules.moatFly' : 'siege.rules.moatGround';
+      const detailsHtml = `<details class="siege-details" id="siege-details"${session.detailsOpen ? ' open' : ''}>
+        <summary id="siege-details-summary">${escHtmlUi(i18nT('siege.detailsTitle', '守军编成与战场规则'))}</summary>
+        <div class="siege-details-body">
+          ${rows}
+          <div class="siege-rule-line">${escHtmlUi(i18nT('siege.defenderLine', '守将 攻3 防3 · 魔14（会施法）'))}</div>
+          <div class="siege-rule-line">${escHtmlUi(i18nT('siege.rules.round2', '第 2 回合起，箭塔与投石车开始运作'))}</div>
+          <div class="siege-rule-line">${escHtmlUi(i18nT(moatKey, spv.hasFlyingTroops ? '飞行部队可避开护城河伤害' : '地面部队涉入护城河会受伤'))}</div>
+          <div class="siege-rule-line is-note">${escHtmlUi(i18nT('siege.rules.targetNote', '参考线按现有攻城兵力条件计算，未计入英雄、法术、城防与实际战损'))}</div>
+        </div>
+      </details>`;
+      const rewardGold = Math.max(0, Math.round(Number(spv.rewardGold ?? obj.data?.reward) || 0));
+      const rewardHtml = `<div class="siege-reward">${escHtmlUi(i18nT('siege.reward', '攻占 +{gold} 金 · 每日 +500 金').replace('{gold}', String(rewardGold)))}</div>`;
+      const canAct = !!(opts?.isAdjacent && opts?.onEngage);
+      const primaryBtn = isReady
+        ? 'engage'
+        : (today.canExecute && today.reachesTarget && opts?.onRecruit)
+          ? 'recruit'
+          : (!today.reachesTarget && !tomorrow.uncertain && tomorrow.canExecute && tomorrow.reachesTarget)
+            ? 'hold'
+            : (today.canExecute && opts?.onRecruit)
+              ? 'recruit'
+              : 'hold';
+      const actionsHtml = canAct
+        ? `<div class="modal-btns siege-actions">
+             <button type="button" id="btn-close-modal" class="btn-gold${primaryBtn === 'hold' ? ' btn-primary' : ''}">${escHtmlUi(i18nT('siege.holdOff', '暂缓'))}</button>
+             ${opts?.onRecruit ? `<button type="button" id="btn-siege-recruit" class="btn-gold${primaryBtn === 'recruit' ? ' btn-primary' : ''}">${escHtmlUi(i18nT('siege.recruit', '去补兵'))}</button>` : ''}
+             <button type="button" id="btn-inspect-engage" class="btn-gold${primaryBtn === 'engage' ? ' btn-primary' : ''}">${escHtmlUi(i18nT('siege.attack', '攻城'))}</button>
+           </div>`
+        : `<div class="modal-btns siege-actions">
+             <button type="button" id="btn-close-modal" class="btn-gold">${escHtmlUi(i18nT('scout.close', '关闭侦察'))}</button>
+           </div>`;
+      this.openModal(
+        `<div class="siege-brief">
+           <div class="scout-head">
+             ${medalHtml}
+             <div class="scout-head-meta">
+               <div class="modal-title" style="margin:0;text-align:left;justify-content:flex-start">${escHtmlUi(castleTitle)} <span class="siege-title-badge">${escHtmlUi(i18nT('siege.title', '攻城军议'))}</span></div>
+               <div class="scout-sub">${escHtmlUi(subHead)}</div>
+             </div>
+           </div>
+           <div class="siege-verdict ${vCls}">
+             <div class="siege-verdict-top">
+               <span class="siege-verdict-main"><span aria-hidden="true">${vSym}</span> ${escHtmlUi(vTxt)}</span>
+               ${tgtTxt ? `<span class="siege-verdict-gap">${escHtmlUi(tgtTxt)}</span>` : ''}
+             </div>
+             <div class="siege-verdict-pows">
+               <span>${en ? 'You' : '我军'} <b class="siege-pow-ally">${dispMyPow}</b></span>
+               <span>${en ? 'Garrison' : '守军'} <b class="siege-pow-foe">${dispFoePow}</b></span>
+             </div>
+             <div id="inspect-pow-bar" style="height:7px;background:rgba(239,68,68,.55);border-radius:4px;overflow:hidden;border:1px solid rgba(255,215,107,.35)">
+               <div style="height:100%;width:${myPct}%;background:linear-gradient(90deg,#2563eb,#60a5fa)"></div>
+             </div>
+             <div class="siege-power-note">${escHtmlUi(i18nT('siege.powerNote', '仅比较兵力 · 守将攻3 防3 · 有箭塔'))}</div>
+           </div>
+           <div class="siege-compare">${compareRowsHtml}</div>
+           ${spellHtml}
+           ${scheduleHtml}
+           ${detailsHtml}
+           ${rewardHtml}
+           ${actionsHtml}
+         </div>`
+      );
+      const detEl = $('siege-details');
+      if (detEl?.addEventListener) {
+        detEl.addEventListener('toggle', () => { session.detailsOpen = !!detEl.open; });
+      }
+      const engBtn = $('btn-inspect-engage');
+      const recBtn = $('btn-siege-recruit');
+      const lockAndRun = (cb) => {
+        if (session.settled) return;
+        session.settled = true;
+        if (engBtn) engBtn.disabled = true;
+        if (recBtn) recBtn.disabled = true;
+        this.closeModal();
+        cb();
+      };
+      if (engBtn && opts?.onEngage) engBtn.onclick = () => lockAndRun(opts.onEngage);
+      if (recBtn && opts?.onRecruit) recBtn.onclick = () => lockAndRun(opts.onRecruit);
+      const closeBtn = $('btn-close-modal');
+      if (closeBtn) closeBtn.onclick = () => this.closeModal();
+      this._modalRerender = () => {
+        const curDet = $('siege-details');
+        if (curDet) session.detailsOpen = !!curDet.open;
+        this.openMapObjectInspect(obj, state, myPow, foePow, { ...opts, _siegeSession: session });
+      };
+      return;
+    }
     let title = i18nT('scout.title', '地图目标侦察'), subHead = '', medalHtml = `<span class="scout-medallion is-gold">${icon('eye', 22)}</span>`, body = '';
     if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
       const stacks = obj.data.stacks || [];
@@ -8450,6 +12019,26 @@ export class UI {
         if (gTxt && en && Number(gp.deltaTroops) === 1) gTxt = gTxt.replace('+1 troops', '+1 troop');
         if (gTxt) growthHtml = `<div class="scout-growth-line ${gCls}">${escHtmlUi(gTxt)}</div>`;
       }
+      const cSched = obj.kind === 'enemyCastle' ? opts?.castleSchedule : null;
+      if (cSched) growthHtml = buildCastleScheduleHtml(cSched);
+      const eFc = obj.kind === 'enemyHero' && opts?.enemyForecast?.state ? opts.enemyForecast : null;
+      const eiState = obj.kind === 'enemyHero' && !eFc && (opts?.enemyIntent?.state === 'engage' || opts?.enemyIntent?.state === 'hold')
+        ? opts.enemyIntent.state
+        : null;
+      const enemyIntentHtml = eFc
+        ? `<div class="scout-enemy-intent is-${resolveEnemyCssCls(eFc)}">${escHtmlUi(formatEnemyForecastText(eFc))}</div>`
+        : (eiState
+            ? `<div class="scout-enemy-intent is-${eiState}">${escHtmlUi(i18nT(eiState === 'engage' ? 'enemy.intent.engage' : 'enemy.intent.hold', eiState === 'engage' ? (en ? '⚔ Can Engage Next Turn' : '⚔ 下回合可接战') : (en ? '🛡 Holding Attack' : '🛡 暂缓进攻')))}</div>`
+            : '');
+      const cmdStats = obj.kind === 'enemyHero' && opts?.commanderStats && Number.isFinite(Number(opts.commanderStats.atk))
+        ? opts.commanderStats
+        : null;
+      const enemyCmdHtml = cmdStats
+        ? `<div class="scout-enemy-cmd">${escHtmlUi(i18nT('enemy.cmd.line', '统帅 攻{atk} 防{def} · 魔{mp}（会施法）').replace('{atk}', String(cmdStats.atk)).replace('{def}', String(cmdStats.def)).replace('{mp}', String(cmdStats.mp)))}</div>`
+        : '';
+      const bossNoticeHtml = (obj.kind === 'monster' && obj.data?.boss)
+        ? `<div class="scout-boss-notice">${escHtmlUi(i18nT('scout.bossFinalNotice', en ? '⚔ Final Battle: Defeating the Black Dragon clears the campaign; you can continue roaming afterward.' : '⚔ 终局决战预告：击败即通关，之后可继续漫游'))}</div>`
+        : '';
       body = `
         <div class="barracks" style="margin-bottom:6px">
           <span>${en ? 'Threat Rating: ' : '战力评估：'}${verdict}</span>
@@ -8458,7 +12047,10 @@ export class UI {
         <div id="inspect-pow-bar" style="height:7px;background:rgba(239,68,68,.55);border-radius:4px;overflow:hidden;margin-bottom:10px;border:1px solid rgba(255,215,107,.35)">
           <div style="height:100%;width:${myPct}%;background:linear-gradient(90deg,#2563eb,#60a5fa)"></div>
         </div>
+        ${bossNoticeHtml}
         ${growthHtml}
+        ${enemyIntentHtml}
+        ${enemyCmdHtml}
         ${dipHintHtml}
         <div class="panel-box" style="margin-bottom:10px">
           <h3>${en ? 'Scouted Enemy Roster' : '侦测敌军编成'}</h3>
@@ -8471,9 +12063,19 @@ export class UI {
     } else if (obj.kind === 'landmark') {
       const def = LANDMARKS[obj.data.landmark] || { name: '大陆奇观', desc: '', icon: 'star' };
       const lm = obj.data.landmark;
-      const done = !!(obj.data.visited || obj.data.cleared || obj.data.claimed);
+      const curWeek = Math.floor((Math.max(1, Number(state?.day) || 1) - 1) / 7) + 1;
+      const weeklyUsed = !!(def.weekly && obj.data.lastWeek === curWeek);
+      const done = !!(obj.data.visited || obj.data.cleared || obj.data.claimed || weeklyUsed);
       let extraStatus = '';
-      if (lm === 'library') {
+      if (lm === 'windmill') {
+        extraStatus = weeklyUsed
+          ? (en ? 'Used this week' : '本周已用')
+          : (en ? 'Available this week: +250 Gold, +1 Wood, +1 Ore' : '本周可领：+250 金币、+1 木材、+1 矿石');
+      } else if (lm === 'stables') {
+        extraStatus = weeklyUsed
+          ? (en ? 'Used this week' : '本周已用')
+          : (en ? 'Available this week: +4 Move Points today' : '本周可用：今日移动力 +4');
+      } else if (lm === 'library') {
         const lv = state?.hero?.level || 1;
         extraStatus = done ? (en ? 'Enlightenment already received' : '本局已接受启蒙赐福')
           : (lv >= 4 ? (en ? '✔ Hero is Lv.4+ — enter for permanent +2 all stats!' : '✔ 英雄已达 Lv.4，踏入即可永久全属性 +2！') : (en ? `Requires Hero Lv.4 (currently Lv.${lv})` : `需英雄达到 Lv.4 才可进入（当前 Lv.${lv}）`));
@@ -8502,12 +12104,19 @@ export class UI {
       } else if (lm === 'dragon_utopia') {
         extraStatus = done ? (en ? '✔ Ancient Dragon Utopia cleared' : '✔ 上古龙之圣殿已攻克') : (en ? '⚠ Mythic Risk: Defeat Ancient Dragons for 2 Legendary Relics & 5,000 Gold' : '⚠ 高危秘境：需击败远古黑龙与皇家狮鹫守军，奖励 2 件传奇神器与重金');
       }
+      const statusLabel = weeklyUsed
+        ? (en ? '✔ Used this week' : '✔ 本周已用')
+        : (done
+          ? (en ? '✔ Visited / Cleared' : '✔ 已参悟 / 已通关')
+          : (def.weekly && obj.data.lastWeek
+            ? (en ? '✦ Available again this week' : '✦ 本周已刷新（可前往互动）')
+            : (en ? '✦ Unexplored (Ready)' : '✦ 尚未探索（可前往互动）')));
       title = landmarkName(lm, def.name);
       subHead = en ? `World Landmark · Tile (${obj.x}, ${obj.y})` : `大陆奇观 · 坐标 (${obj.x}, ${obj.y})`;
       medalHtml = `<span class="scout-medallion is-gold">${icon(def.icon || 'star', 22)}</span>`;
       body = `
         <div class="barracks ${done ? 'done' : ''}" style="margin-bottom:10px">
-          <span>${en ? 'Status: ' : '状态：'}<b>${done ? (en ? '✔ Visited / Cleared' : '✔ 已参悟 / 已通关') : (en ? '✦ Unexplored (Ready)' : '✦ 尚未探索（可前往互动）')}</b></span>
+          <span>${en ? 'Status: ' : '状态：'}<b>${statusLabel}</b></span>
           <span>${en ? 'Tile: ' : '坐标：'}<b>(${obj.x}, ${obj.y})</b></span>
         </div>
         ${extraStatus ? `<div class="barracks" style="margin-bottom:10px;font-size:12px;border-color:rgba(192,132,252,.45)"><span>✦ ${extraStatus}</span></div>` : ''}
@@ -8515,18 +12124,61 @@ export class UI {
     } else if (obj.kind === 'artifact') {
       const a = ARTIFACTS_FULL[obj.data.art] || { name: '上古宝物', desc: '', rarity: 'rare', color: 0xfbbf24 };
       const hex = `#${(a.color ?? 0xfbbf24).toString(16).padStart(6, '0')}`;
-      const setDef = a.set && ARTIFACT_SETS[a.set];
-      const setTitle = setDef ? artifactSetName(a.set, setDef.name) : '';
-      const setDescTxt = setDef ? artifactSetDesc(a.set, setDef.desc) : '';
-      const ownedArts = new Set([...(state?.hero?.artifacts || []), ...(state?.relicStash || [])]);
-      const completesSet = !!(setDef && !ownedArts.has(obj.data.art) && [...ownedArts].some(ok => ARTIFACTS_FULL[ok]?.set === a.set));
+      const setSt = getArtifactSetStatus(obj.data.art, state);
+      const setDef = setSt.setDef;
+      const setTitle = setDef ? artifactSetName(setSt.setKey, setDef.name) : '';
+      const setDescRaw = setDef ? artifactSetDesc(setSt.setKey, setDef.desc) : '';
+      const setBrief = setDescRaw.replace(/^集齐\s*\d+\s*件[：:]\s*/, '').replace(/^2\s*pcs:\s*/i, '');
+      const eqSet = new Set(state?.hero?.artifacts || []);
+      const stashList = Array.isArray(state?.relicStash) ? state.relicStash : [];
+      const allyList = Array.isArray(state?.heroes) ? state.heroes.filter(oh => oh && oh !== state?.hero) : [];
+      let setBannerHtml = '';
+      if (setDef) {
+        if (setSt.mode === 'completes') {
+          const msg = en
+            ? `✦ Completes [${setTitle}] (${setSt.eqCnt + 1}/${setSt.need}): ${setBrief}`
+            : `✦ 拾取即激活【${setTitle}】(${setSt.eqCnt + 1}/${setSt.need})：${setBrief}`;
+          setBannerHtml = `<div class="barracks done scout-set-warn" style="margin-bottom:10px;font-size:12px"><span>${msg}</span></div>`;
+        } else if (setSt.mode === 'in_kingdom') {
+          const msg = en
+            ? `★ [${setTitle}] (1/${setSt.need} ${i18nT('hero.set.inKingdom', 'in Stash/Ally · Press H')})`
+            : `★ 【${setTitle}】(1/${setSt.need} ${i18nT('hero.set.inKingdom', '在行囊/副将 · 按 H 凑齐')})`;
+          setBannerHtml = `<div class="barracks" style="margin-bottom:10px;font-size:12px;border-color:rgba(192,132,252,.45)"><span>${msg}</span></div>`;
+        } else if (setSt.mode === 'active') {
+          const msg = en
+            ? `✦ [${setTitle}] (${setSt.eqCnt}/${setSt.need} ${i18nT('hero.set.activeShort', 'Active')})`
+            : `✦ 【${setTitle}】(${setSt.eqCnt}/${setSt.need} ${i18nT('hero.set.activeShort', '已激活')})`;
+          setBannerHtml = `<div class="barracks done" style="margin-bottom:10px;font-size:12px"><span>${msg}</span></div>`;
+        } else {
+          const msg = en
+            ? `★ [${setTitle}] (${setSt.eqCnt}/${setSt.need})`
+            : `★ 【${setTitle}】(${setSt.eqCnt}/${setSt.need})`;
+          setBannerHtml = `<div class="barracks" style="margin-bottom:10px;font-size:12px"><span>${msg}</span></div>`;
+        }
+      }
       const setPiecesHtml = setDef ? (() => {
-        const mates = Object.entries(ARTIFACTS_FULL).filter(([, v]) => v.set === a.set);
+        const mates = Object.entries(ARTIFACTS_FULL).filter(([, v]) => v.set === setSt.setKey);
         return `<div class="scout-set-pieces">` + mates.map(([mk, mv]) => {
-          const isHere = mk === obj.data.art;
-          const isOwned = ownedArts.has(mk);
-          const tag = isHere ? (en ? '✦ This Piece' : '✦ 本件') : (isOwned ? (en ? '✔ Owned' : '✔ 已拥有') : (en ? '◇ Missing' : '◇ 待寻'));
-          return `<span class="scout-set-pill ${isHere ? 'is-incoming' : (isOwned ? 'is-owned' : 'is-missing')}">${tag} · ${artifactName(mk, mv.name)}</span>`;
+          let cls = 'is-missing';
+          let tag = en ? '◇ Missing' : '◇ 待寻';
+          if (mk === obj.data.art) {
+            cls = 'is-incoming';
+            tag = en ? '✦ This Piece' : '✦ 本件';
+          } else if (eqSet.has(mk)) {
+            cls = 'is-owned';
+            tag = en ? '✔ Equipped' : '✔ 已穿戴';
+          } else if (stashList.includes(mk)) {
+            cls = 'is-stash';
+            tag = en ? `🎒 In ${i18nT('hero.set.stashTag', 'Stash')}` : `🎒 ${i18nT('hero.set.stashTag', '行囊')}`;
+          } else {
+            const allyOwner = allyList.find(oh => (oh.artifacts || []).includes(mk));
+            if (allyOwner) {
+              cls = 'is-ally';
+              const aNm = heroShortName(allyOwner);
+              tag = en ? `🧭 Ally (${aNm})` : `🧭 副将 (${aNm})`;
+            }
+          }
+          return `<span class="scout-set-pill ${cls}">${tag} · ${artifactName(mk, mv.name)}</span>`;
         }).join('') + `</div>`;
       })() : '';
       const rarTxt = rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '稀有');
@@ -8538,7 +12190,7 @@ export class UI {
           <span>${en ? 'Rarity: ' : '品质：'}<b>${rarTxt}</b></span>
           <span>${setDef ? `${en ? 'Set: ' : '套装：'}${setTitle}` : (en ? 'Standalone Relic' : '独立传奇宝物')}</span>
         </div>
-        ${completesSet ? `<div class="barracks done scout-set-warn" style="margin-bottom:10px;font-size:12px"><span>✦ <b style="color:#fde047">${en ? 'Set Resonance Ready' : '套装共鸣预警'}</b>${en ? ': Picking up completes [' : '：拾取即可凑齐【'}${setTitle}${en ? '] — ' : '】— '}${setDescTxt}</span></div>` : ''}
+        ${setBannerHtml}
         ${setPiecesHtml}
         <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${artifactDesc(obj.data.art, a.desc)}</div></div>`;
     } else if (obj.kind === 'mine') {
@@ -8568,6 +12220,9 @@ export class UI {
     } else {
       return;
     }
+    const isBossConfirmAdj = !!(obj.kind === 'monster' && obj.data?.boss && opts?.isAdjacent && opts?.onEngage);
+    const engageBtnLbl = isBossConfirmAdj ? i18nT('scout.bossStart', '⚔ 开始决战') : i18nT('scout.engage', '⚔ 立即强袭迎战');
+    const closeBtnLbl = isBossConfirmAdj ? i18nT('scout.bossPrepare', '先整军') : i18nT('scout.close', '关闭侦察');
     this.openModal(
       `<div class="scout-head">
          ${medalHtml}
@@ -8578,9 +12233,9 @@ export class UI {
        </div>
        ${body}
        <div class="modal-btns">
-         ${opts?.isAdjacent && opts?.onEngage ? `<button type="button" id="btn-inspect-engage" class="btn-gold btn-primary">${i18nT('scout.engage', '⚔ 立即强袭迎战')}</button>` : ''}
+         ${opts?.isAdjacent && opts?.onEngage ? `<button type="button" id="btn-inspect-engage" class="btn-gold btn-primary">${engageBtnLbl}</button>` : ''}
          ${opts?.onEnterCastle ? `<button type="button" id="btn-inspect-castle" class="btn-gold btn-primary">${i18nT('scout.enterCastle', '🏰 进入城堡')}</button>` : ''}
-         <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('scout.close', '关闭侦察')}</button>
+         <button type="button" id="btn-close-modal" class="btn-gold">${closeBtnLbl}</button>
        </div>`
     );
     const engBtn = $('btn-inspect-engage');
@@ -8951,7 +12606,7 @@ export class UI {
         }).join('') + `</div>`;
       } else {
         const list = Object.entries(LANDMARKS).filter(([lk, lm]) =>
-          match(lk, lm.name, landmarkName(lk, lm.name), lm.desc, landmarkDesc(lk, lm.desc))
+          match(lk, lm.name, landmarkName(lk, lm.name), landmarkDesc(lk, lm.desc))
         );
         body = `<div class="cards-wide">` + list.map(([lk, lm]) => `
           <div class="card cdx-landmark-card">
@@ -9252,22 +12907,61 @@ export class UI {
     render();
   }
 
+  _bindMandatoryChoiceEsc(firstCardSelector, maxChoices = 3) {
+    this._lastMandatoryEscToastAt = -Infinity;
+    const n = Math.max(1, Number(maxChoices) || 3);
+    const onEsc = () => {
+      this._modalOnEsc = onEsc; // defensive re-arm so 2nd ESC never falls through
+      const first = this.els?.modalBox?.querySelector?.(firstCardSelector);
+      try { first?.focus?.({ preventScroll: true }); } catch (e) {}
+      try { playRichSfx('ui_tab'); } catch (e) {}
+      const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+      if (now - this._lastMandatoryEscToastAt > 650) {
+        this._lastMandatoryEscToastAt = now;
+        const msg = n === 1
+          ? (getLang() === 'en' ? 'Choose an option first (press 1)' : '请先择定一项（按 1）')
+          : n !== 3
+            ? i18nT('choice.mustPickRange', '请先择定一项（按 1–{n}）').replace('{n}', String(n))
+            : i18nT('modal.mustPickChoice', '请择定一项奖励（按 1/2/3）');
+        this.toast?.(msg, 'warn');
+      }
+      return false;
+    };
+    this._modalOnEsc = onEsc;
+  }
+
   // ---------- 王国破晓奇遇与抉择事件弹窗 ----------
   openKingdomEvent(ev, state, onPick) {
+    if (!hasPickableEventChoice(ev, state)) return false;
     this.hideTooltip();
-    const en = getLang() === 'en';
+    const lang = getLang();
+    const en = lang === 'en';
     const evInfo = kingdomEventInfo(ev);
     const cards = ev.choices.map((ch, idx) => {
-      const ok = ch.canPick ? ch.canPick(state) : true;
+      const p = getEventChoicePreview(ev, ch, state, lang);
+      const ok = p.canPick;
+      const lockAttr = ok ? '' : ` data-ev-lock-reason="${escHtmlUi(p.disabledReason)}"`;
+      if (p.mapped) {
+        const tail = ok ? p.cost : p.disabledReason;
+        const cardAria = `${idx + 1}. ${p.action} — ${p.gain} · ${tail}`;
+        const footHtml = ok
+          ? `<div class="ev-cost-line ${p.isFree ? 'is-free' : 'is-cost'}">${escHtmlUi(p.cost)}</div>`
+          : `<div class="ev-lock-line">${escHtmlUi(p.disabledReason)}</div>`;
+        return `<div class="skill-card choice-card ev-choice-card ${ok ? '' : 'disabled'}" role="tab" tabindex="${ok ? '0' : '-1'}" aria-disabled="${ok ? 'false' : 'true'}" aria-label="${escHtmlUi(cardAria)}" data-ev-idx="${idx}"${lockAttr}>
+          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd><span class="ev-action-txt">${escHtmlUi(p.action)}</span></div>
+          <div class="ev-gain-line">${escHtmlUi(p.gain)}</div>
+          ${footHtml}
+        </div>`;
+      }
       const ci = evInfo.choices?.[idx] || {};
       const lbl = ci.label || ch.label || '';
       const costTxt = ci.costText || ch.costText || (en ? '✦ Free Choice' : '✦ 免费抉择');
       const descTxt = ci.desc || ch.desc || ch.hint || '';
-      const cardAria = `${idx + 1}. ${lbl} — ${costTxt}`;
-      return `<div class="skill-card choice-card ${ok ? '' : 'disabled'}" role="tab" tabindex="${ok ? '0' : '-1'}" aria-disabled="${ok ? 'false' : 'true'}" aria-label="${cardAria}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
-        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${lbl}</div>
-        <div class="choice-reward-pill is-gold">${costTxt}</div>
-        <div class="skill-desc">${descTxt}</div>
+      const cardAria = `${idx + 1}. ${lbl} — ${ok ? costTxt : p.disabledReason}`;
+      return `<div class="skill-card choice-card ev-choice-card ${ok ? '' : 'disabled'}" role="tab" tabindex="${ok ? '0' : '-1'}" aria-disabled="${ok ? 'false' : 'true'}" aria-label="${escHtmlUi(cardAria)}" data-ev-idx="${idx}"${lockAttr}>
+        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${escHtmlUi(lbl)}</div>
+        <div class="choice-reward-pill is-gold">${escHtmlUi(costTxt)}</div>
+        <div class="skill-desc">${escHtmlUi(descTxt)}</div>
       </div>`;
     }).join('');
     const evHead = ev.chapter
@@ -9276,17 +12970,21 @@ export class UI {
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb">${icon(ev.icon || 'crown', 24)}</div>
-         <div class="modal-title" style="margin-bottom:3px">${evHead}</div>
-         <div class="modal-res" style="margin:0">${evInfo.desc}</div>
+         <div class="modal-title ev-modal-title">${escHtmlUi(evHead)}</div>
+         <div class="modal-res ev-story-line">${escHtmlUi(evInfo.desc)}</div>
        </div>
-       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.eventChoiceAria', '王国事件抉择')}">${cards}</div>
-       <div class="modal-key-hint">${i18nT('modal.eventHint', '按 1–3 或 ← / → + 回车抉择 · ESC 关闭')}</div>`
+       <div class="skill-cards ev-choice-grid" role="tablist" data-kbd-mode="focus" aria-label="${escHtmlUi(i18nT('tab.eventChoiceAria', '王国事件抉择'))}">${cards}</div>
+       <div class="modal-key-hint">${escHtmlUi(formatChoiceKeyHint(ev.choices.length, lang))}</div>`
     );
-    this.els.modalBox.querySelectorAll('[data-ev-idx]').forEach(el => {
+    let picked = false;
+    this._bindMandatoryChoiceEsc('.skill-card:not(.disabled)', ev.choices.length);
+    this.els.modalBox?.querySelectorAll?.('[data-ev-idx]')?.forEach(el => {
       el.onclick = () => {
+        if (picked) return;
         const idx = Number(el.dataset.evIdx);
         const ch = ev.choices[idx];
         if (ch && (!ch.canPick || ch.canPick(state))) {
+          picked = true;
           playRichSfx('ui_tab');
           this.closeModal();
           onPick(ch, idx);
@@ -9294,11 +12992,14 @@ export class UI {
       };
     });
     this._modalRerender = () => this.openKingdomEvent(ev, state, onPick);
+    return true;
   }
 
   // ---------- 宝箱二选一（经典 H3 金币 vs 经验，支持升级预览） ----------
   openChestChoice(goldAmt, xpAmt, onPick, xpPreview = null) {
     const en = getLang() === 'en';
+    const recPick = (xpPreview?.recPick === 'xp' || xpPreview?.recPick === 'gold') ? xpPreview.recPick : null;
+    const recBadgeHtml = `<span class="choice-rec-badge">${escHtmlUi(i18nT('choice.recBadge', '★ 推荐'))}</span>`;
     let lvPill = '';
     let lvText = '';
     if (xpPreview && Number(xpPreview.toLv) > Number(xpPreview.fromLv)) {
@@ -9321,13 +13022,15 @@ export class UI {
          <div class="modal-res" style="margin:0">${en ? 'Inside lie royal gold and lost tactical scrolls — choose one reward:' : '箱内藏有丰厚财宝与失传兵法残卷，请选择一项：'}</div>
        </div>
        <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.chestAria', '古代宝箱奖励选择')}">
-         <div class="skill-card choice-card is-gold" id="chest-gold" role="tab" tabindex="0" data-choice-num="1" aria-label="${en ? `Fill Treasury: +${goldAmt} Gold` : `充盈国库：+${goldAmt} 金币`}">
+         <div class="skill-card choice-card is-gold${recPick === 'gold' ? ' is-rec-choice' : ''}" id="chest-gold" role="tab" tabindex="0" data-choice-num="1" aria-label="${en ? `Fill Treasury: +${goldAmt} Gold` : `充盈国库：+${goldAmt} 金币`}">
+           ${recPick === 'gold' ? recBadgeHtml : ''}
            <div class="choice-card-orb is-gold">${icon('gold', 22)}</div>
            <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Fill Treasury' : '充盈国库'}</div>
            <div class="choice-reward-pill is-gold">${icon('gold', 13)} +${goldAmt} ${en ? 'Gold' : '金币'}</div>
            <div class="skill-desc">${en ? `Immediately gain <b>+${goldAmt}</b> Gold for castle construction & recruitment` : `立即获得 <b>+${goldAmt}</b> 金币用于城镇建设与招募精兵`}</div>
          </div>
-         <div class="skill-card choice-card is-xp" id="chest-xp" role="tab" tabindex="0" data-choice-num="2" aria-label="${escHtmlUi(xpAria)}">
+         <div class="skill-card choice-card is-xp${recPick === 'xp' ? ' is-rec-choice' : ''}" id="chest-xp" role="tab" tabindex="0" data-choice-num="2" aria-label="${escHtmlUi(xpAria)}">
+           ${recPick === 'xp' ? recBadgeHtml : ''}
            <div class="choice-card-orb is-xp">${icon('star', 22)}</div>
            <div class="skill-name"><kbd class="sp-key">2</kbd>${en ? 'Study Tactics' : '研读兵书'}</div>
            <div class="choice-reward-pill is-xp">${icon('star', 13)} +${xpAmt} EXP</div>
@@ -9336,6 +13039,7 @@ export class UI {
          </div>
        </div>`
     );
+    this._bindMandatoryChoiceEsc('#chest-gold, #chest-xp');
     $('chest-gold').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('gold'); };
     $('chest-xp').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('xp'); };
     this._modalRerender = () => this.openChestChoice(goldAmt, xpAmt, onPick, xpPreview);
@@ -9365,6 +13069,7 @@ export class UI {
          </div>
        </div>`
     );
+    this._bindMandatoryChoiceEsc('#arena-atk, #arena-def');
     $('arena-atk').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('atk'); };
     $('arena-def').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('def'); };
     this._modalRerender = () => this.openArenaChoice(onPick);
@@ -9541,6 +13246,8 @@ export class UI {
     const stock = obj.data.mercStock || (obj.data.mercStock = { wolf: 8, orc: 6, ghost: 4 });
     const render = () => {
       const en = getLang() === 'en';
+      const hasStables = !!state.buildings?.stables_town;
+      const validEvictKeys = new Set();
       const cards = MERCENARY_POOL.map(m => {
         const t = UNITS[m.type];
         const uDisp = unitName(m.type, t.name);
@@ -9548,6 +13255,29 @@ export class UI {
         const safeGold = Math.max(0, Number(state.res.gold) || 0);
         const afford = Math.min(avail, Math.floor(safeGold / m.gold));
         const traits = (UNIT_TRAITS[m.type] || []).map(tr => traitName(tr.id, tr.name)).join(' · ');
+        const owned = state.hero.army.find(a => a.type === m.type);
+        const isFull = !owned && state.hero.army.length >= 7;
+        const evictInfo = (isFull && afford >= 1) ? findEvictableWeakStack(state.hero.army, { type: m.type, count: afford }) : null;
+        let evictBtnHtml = '';
+        if (evictInfo) {
+          const evKey = `merc:${m.type}:${evictInfo.idx}:${evictInfo.stack.type}:${evictInfo.stack.count}`;
+          validEvictKeys.add(evKey);
+          const isConfirm = !hasStables && this._evictConfirmKey === evKey;
+          const weakDisp = unitName(evictInfo.stack.type, UNITS[evictInfo.stack.type]?.name || evictInfo.stack.type);
+          const evLbl = isConfirm
+            ? i18nT('army.btn.confirmReplace', '确认替换?')
+            : i18nT('army.btn.evictHire', '⇄ 腾退【{weak}×{m}】招募')
+                .replace('{weak}', weakDisp)
+                .replace('{m}', String(evictInfo.stack.count));
+          const evTip = hasStables
+            ? i18nT('army.btn.evictHireGarrisonTip', '皇家马厩：将【{weak}×{m}】无损寄驻城堡驻军并立即招募新兵')
+                .replace('{weak}', weakDisp)
+                .replace('{m}', String(evictInfo.stack.count))
+            : i18nT('army.btn.evictHireDismissTip', '再次点击确认遣散【{weak}×{m}】并招募新兵')
+                .replace('{weak}', weakDisp)
+                .replace('{m}', String(evictInfo.stack.count));
+          evictBtnHtml = `<button type="button" class="btn-gold btn-sm${isConfirm ? ' is-confirm-danger' : ''}" data-merc-evict="${m.type}" title="${escHtmlUi(evTip)}" aria-label="${escHtmlUi(evTip)}">${evLbl}</button>`;
+        }
         return `<div class="card">
           <div>
             <div class="card-title">${unitBadge(m.type, 18)}${uDisp} <small>${en ? `Stock ${avail}` : `余 ${avail}`}</small></div>
@@ -9557,12 +13287,18 @@ export class UI {
           <div>
             <div class="card-cost">${en ? `${m.gold} Gold / unit` : `纯金币 ${m.gold} / 名`}</div>
             <div class="card-btns">
-              <button type="button" data-merc="${m.type}" data-n="1" ${afford >= 1 ? '' : 'disabled'}>${en ? 'Hire 1' : '雇佣 1'}</button>
-              <button type="button" data-merc="${m.type}" data-n="all" ${afford >= 1 ? '' : 'disabled'}>${en ? `Hire All (${afford})` : `全部雇佣 (${afford})`}</button>
+              <button type="button" data-merc="${m.type}" data-n="1" ${afford >= 1 && !isFull ? '' : 'disabled'}>${en ? 'Hire 1' : '雇佣 1'}</button>
+              <button type="button" data-merc="${m.type}" data-n="all" ${afford >= 1 && !isFull ? '' : 'disabled'}>${en ? `Hire All (${afford})` : `全部雇佣 (${afford})`}</button>
+              ${evictBtnHtml}
             </div>
           </div>
         </div>`;
       }).join('');
+      if (this._evictConfirmKey && (hasStables || !validEvictKeys.has(this._evictConfirmKey))) {
+        clearTimeout(this._evictConfirmTimer);
+        this._evictConfirmTimer = null;
+        this._evictConfirmKey = null;
+      }
       this.openModal(
         `<div class="modal-title">${icon('skull', 20)} ${en ? 'Shadow Mercenary Camp' : '暗影佣兵营地'}</div>
          <div class="modal-res">${en ? `Treasury <b>${state.res.gold}</b> Gold · Hire fierce neutral mercenaries for pure Gold!` : `国库金币 <b>${state.res.gold}</b> · 无需木矿，以重金招募凶猛中立异族佣兵！`}</div>
@@ -9592,6 +13328,85 @@ export class UI {
           render();
         };
       });
+      this.els.modalBox.querySelectorAll('[data-merc-evict]').forEach(btn => {
+        btn.onclick = () => {
+          const type = btn.dataset.mercEvict;
+          const def = MERCENARY_POOL.find(x => x.type === type);
+          if (!def) return;
+          const avail = Math.max(0, Number(stock[type]) || 0);
+          const safeGold = Math.max(0, Number(state.res.gold) || 0);
+          const maxN = Math.min(avail, Math.floor(safeGold / def.gold));
+          if (maxN < 1 || def.gold * maxN > safeGold) return;
+          const owned = state.hero.army.find(a => a.type === type);
+          const enMc = getLang() === 'en';
+          if (owned || state.hero.army.length < 7) {
+            state.res.gold = Math.max(0, safeGold - def.gold * maxN);
+            stock[type] -= maxN;
+            if (owned) owned.count += maxN;
+            else state.hero.army.push({ type, count: maxN });
+            playUiSfx('recruit');
+            this.toast(enMc ? `Hired Mercenaries: ${unitName(type, UNITS[type].name)} ×${maxN} joined your army!` : `雇佣中立佣兵：${UNITS[type].name} x${maxN} 加入军团！`, 'good');
+            onChange();
+            render();
+            return;
+          }
+          const evict = findEvictableWeakStack(state.hero.army, { type, count: maxN });
+          if (!evict) { this.toast(enMc ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
+          const evKey = `merc:${type}:${evict.idx}:${evict.stack.type}:${evict.stack.count}`;
+          const newDisp = unitName(type, UNITS[type].name);
+          const weakDisp = unitName(evict.stack.type, UNITS[evict.stack.type]?.name || evict.stack.type);
+          if (state.buildings?.stables_town) {
+            const [weak] = state.hero.army.splice(evict.idx, 1);
+            addStackToGarrison(state, weak);
+            state.res.gold = Math.max(0, safeGold - def.gold * maxN);
+            stock[type] -= maxN;
+            state.hero.army.push({ type, count: maxN });
+            playUiSfx('recruit');
+            this.toast(
+              i18nT('castle.toast.evictRecruit', '⚔ 招募 {new}×{n}（残兵【{old}×{m}】已转城防驻军）')
+                .replace('{new}', newDisp)
+                .replace('{n}', String(maxN))
+                .replace('{old}', weakDisp)
+                .replace('{m}', String(weak.count)),
+              'good'
+            );
+            onChange();
+            render();
+            return;
+          }
+          if (this._evictConfirmKey !== evKey) {
+            clearTimeout(this._evictConfirmTimer);
+            this._evictConfirmKey = evKey;
+            this._evictConfirmTimer = setTimeout(() => {
+              if (this._evictConfirmKey !== evKey) return;
+              this._evictConfirmKey = null;
+              this._evictConfirmTimer = null;
+              if (this.isModalOpen() && this._modalRerender === render) this.rerenderOpenModal();
+            }, 3000);
+            this._isRerenderingModal = true;
+            try { render(); } finally { this._isRerenderingModal = false; }
+            return;
+          }
+          clearTimeout(this._evictConfirmTimer);
+          this._evictConfirmTimer = null;
+          this._evictConfirmKey = null;
+          const [weak] = state.hero.army.splice(evict.idx, 1);
+          state.res.gold = Math.max(0, safeGold - def.gold * maxN);
+          stock[type] -= maxN;
+          state.hero.army.push({ type, count: maxN });
+          playUiSfx('recruit');
+          this.toast(
+            i18nT('army.toast.replaceHire', '⇄ 招募 {new}×{n}（已遣散【{old}×{m}】）')
+              .replace('{new}', newDisp)
+              .replace('{n}', String(maxN))
+              .replace('{old}', weakDisp)
+              .replace('{m}', String(weak.count)),
+            'good'
+          );
+          onChange();
+          render();
+        };
+      });
       this._modalRerender = render;
     };
     render();
@@ -9604,27 +13419,60 @@ export class UI {
     const t = UNITS[type];
     const render = () => {
       const enDw = getLang() === 'en';
-      const avail = obj.data.stock || 0;
+      const hasStables = !!state.buildings?.stables_town;
+      const avail = Math.max(0, Number(obj.data.stock) || 0);
       const afford = Math.min(avail, this.maxAffordable(state, t));
+      const owned = state.hero.army.find(a => a.type === type);
+      const isFull = !owned && state.hero.army.length >= 7;
+      const evictInfo = (isFull && afford >= 1) ? findEvictableWeakStack(state.hero.army, { type, count: afford }) : null;
+      const evKey = evictInfo ? `dw:${type}:${evictInfo.idx}:${evictInfo.stack.type}:${evictInfo.stack.count}` : null;
+      if (this._evictConfirmKey && (hasStables || !evKey || this._evictConfirmKey !== evKey)) {
+        clearTimeout(this._evictConfirmTimer);
+        this._evictConfirmTimer = null;
+        this._evictConfirmKey = null;
+      }
+      const isConfirm = !!(evKey && !hasStables && this._evictConfirmKey === evKey);
       const costText = Object.entries(t.cost).map(([k, v]) => `${resName(k, RES_NAME[k])} ${v}`).join(' · ');
       const uNm = unitName(type, t.name);
       const lmNm = landmarkName(obj.data.landmark, lm.name);
       const dwCostPills = `<div class="castle-cost-pills" style="margin-top:6px">${Object.entries(t.cost).filter(([, v]) => v > 0).map(([k, v]) => `<span class="castle-cost-pill ${(state.res[k] || 0) >= v ? 'is-afford' : 'is-short'}">${icon(k, 12)} <b>${v}</b> ${resName(k, RES_NAME[k])}</span>`).join('')}</div>`;
       const dwStockPill = avail <= 0
         ? `<span class="castle-stock-pill is-short">${enDw ? 'Sold Out' : '本周已空'}</span>`
-        : afford > 0
-          ? `<span class="castle-stock-pill is-ready">${i18nT('castle.stockReady', '可募 {n}').replace('{n}', String(afford))}</span>`
-          : `<span class="castle-stock-pill is-short">${i18nT('castle.stockShort', '资源不足')}</span>`;
+        : isFull
+          ? (evictInfo
+              ? `<span class="castle-stock-pill is-evict" title="${escHtmlUi(i18nT('castle.stockEvictTip', '军团已满 7/7，但新兵强于最弱残兵：招募时自动将残兵转入城防驻军'))}">${i18nT('castle.stockEvict', '可腾退募 {n}').replace('{n}', String(afford))}</span>`
+              : `<span class="castle-stock-pill is-full" title="${escHtmlUi(i18nT('castle.stockFullTip', '英雄部队已满 7 格，请先存入城堡驻防或合并同兵种'))}">${i18nT('castle.stockFull', '军团满编 7/7')}</span>`)
+          : afford > 0
+            ? `<span class="castle-stock-pill is-ready">${i18nT('castle.stockReady', '可募 {n}').replace('{n}', String(afford))}</span>`
+            : `<span class="castle-stock-pill is-short">${i18nT('castle.stockShort', '资源不足')}</span>`;
+      let evictBtnHtml = '';
+      if (evictInfo) {
+        const weakDisp = unitName(evictInfo.stack.type, UNITS[evictInfo.stack.type]?.name || evictInfo.stack.type);
+        const evLbl = isConfirm
+          ? i18nT('army.btn.confirmReplace', '确认替换?')
+          : i18nT('army.btn.evictHire', '⇄ 腾退【{weak}×{m}】招募')
+              .replace('{weak}', weakDisp)
+              .replace('{m}', String(evictInfo.stack.count));
+        const evTip = hasStables
+          ? i18nT('army.btn.evictHireGarrisonTip', '皇家马厩：将【{weak}×{m}】无损寄驻城堡驻军并立即招募新兵')
+              .replace('{weak}', weakDisp)
+              .replace('{m}', String(evictInfo.stack.count))
+          : i18nT('army.btn.evictHireDismissTip', '再次点击确认遣散【{weak}×{m}】并招募新兵')
+              .replace('{weak}', weakDisp)
+              .replace('{m}', String(evictInfo.stack.count));
+        evictBtnHtml = `<button type="button" class="btn-gold btn-sm${isConfirm ? ' is-confirm-danger' : ''}" data-dw-evict="${type}" title="${escHtmlUi(evTip)}" aria-label="${escHtmlUi(evTip)}">${evLbl}</button>`;
+      }
       this.openModal(
         `<div class="modal-title">${icon(lm.icon, 20)} ${lmNm}</div>
          <div class="modal-res">${enDw ? `Weekly Recruit [${uNm}]: <b>${avail}</b> available · Cost ${costText}` : `本周可招募【${t.name}】：<b>${avail}</b> 名 · 单价 ${costText}`}</div>
-         <div class="card ${afford <= 0 ? 'is-unaffordable' : ''}" style="max-width:380px;margin:0 auto">
+         <div class="card ${afford <= 0 || (isFull && !evictInfo) ? 'is-unaffordable' : ''}" style="max-width:380px;margin:0 auto">
            <div class="card-title">${unitBadge(type, 18)}${uNm} ${dwStockPill}</div>
            <div class="card-stats">${enDw ? `ATK ${t.atk} DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]} · HP ${t.hp} SPD ${t.spd}` : `攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} 速${t.spd}`}</div>
            ${dwCostPills}
            <div class="card-btns" style="margin-top:10px">
-             <button type="button" id="dw-1" ${afford >= 1 ? '' : 'disabled'} aria-label="${enDw ? `Recruit 1 ${uNm}` : `招募 1 名${t.name}`}">${enDw ? 'Recruit 1' : '招募 1'}</button>
-             <button type="button" id="dw-all" class="${afford >= 1 ? 'btn-primary' : ''}" ${afford >= 1 ? '' : 'disabled'} aria-label="${enDw ? `Recruit all ${afford} ${uNm}` : `全部招募 ${afford} 名${t.name}`}">${enDw ? `Recruit All (${afford})` : `全部招募 (${afford})`}</button>
+             <button type="button" id="dw-1" ${afford >= 1 && !isFull ? '' : 'disabled'} aria-label="${enDw ? `Recruit 1 ${uNm}` : `招募 1 名${t.name}`}">${enDw ? 'Recruit 1' : '招募 1'}</button>
+             <button type="button" id="dw-all" class="${afford >= 1 && !isFull ? 'btn-primary' : ''}" ${afford >= 1 && !isFull ? '' : 'disabled'} aria-label="${enDw ? `Recruit all ${afford} ${uNm}` : `全部招募 ${afford} 名${t.name}`}">${enDw ? `Recruit All (${afford})` : `全部招募 (${afford})`}</button>
+             ${evictBtnHtml}
            </div>
          </div>
          <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${enDw ? 'Leave' : '离开'}</button></div>`
@@ -9635,11 +13483,11 @@ export class UI {
         const liveAfford = Math.min(liveAvail, this.maxAffordable(state, t));
         if (n <= 0 || n > liveAvail || n > liveAfford) return;
         if (!Object.entries(t.cost).every(([k, v]) => (Number(state.res[k]) || 0) >= v * n)) return;
-        const owned = state.hero.army.find(a => a.type === type);
-        if (!owned && state.hero.army.length >= 7) { this.toast(enDw ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
+        const liveOwned = state.hero.army.find(a => a.type === type);
+        if (!liveOwned && state.hero.army.length >= 7) { this.toast(enDw ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
         for (const [k, v] of Object.entries(t.cost)) state.res[k] = Math.max(0, (Number(state.res[k]) || 0) - v * n);
         obj.data.stock = Math.max(0, liveAvail - n);
-        if (owned) owned.count += n;
+        if (liveOwned) liveOwned.count += n;
         else state.hero.army.push({ type, count: n });
         playUiSfx('recruit');
         this.toast(enDw ? `Recruited ${uNm} ×${n} at [${lmNm}]` : `在${lm.name}招募了 ${t.name} x${n}`, 'good');
@@ -9648,6 +13496,70 @@ export class UI {
       };
       $('dw-1').onclick = () => hire(1);
       $('dw-all').onclick = () => hire(afford);
+      const dwEvBtn = this.els.modalBox.querySelector('[data-dw-evict]');
+      if (dwEvBtn) {
+        dwEvBtn.onclick = () => {
+          const liveAvail = Math.max(0, Number(obj.data.stock) || 0);
+          const liveAfford = Math.min(liveAvail, this.maxAffordable(state, t));
+          if (liveAfford < 1 || !Object.entries(t.cost).every(([k, v]) => (Number(state.res[k]) || 0) >= v * liveAfford)) return;
+          const liveOwned = state.hero.army.find(a => a.type === type);
+          if (liveOwned || state.hero.army.length < 7) { hire(liveAfford); return; }
+          const evict = findEvictableWeakStack(state.hero.army, { type, count: liveAfford });
+          if (!evict) { this.toast(enDw ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
+          const liveKey = `dw:${type}:${evict.idx}:${evict.stack.type}:${evict.stack.count}`;
+          const weakDisp = unitName(evict.stack.type, UNITS[evict.stack.type]?.name || evict.stack.type);
+          if (state.buildings?.stables_town) {
+            const [weak] = state.hero.army.splice(evict.idx, 1);
+            addStackToGarrison(state, weak);
+            for (const [k, v] of Object.entries(t.cost)) state.res[k] = Math.max(0, (Number(state.res[k]) || 0) - v * liveAfford);
+            obj.data.stock = Math.max(0, liveAvail - liveAfford);
+            state.hero.army.push({ type, count: liveAfford });
+            playUiSfx('recruit');
+            this.toast(
+              i18nT('castle.toast.evictRecruit', '⚔ 招募 {new}×{n}（残兵【{old}×{m}】已转城防驻军）')
+                .replace('{new}', uNm)
+                .replace('{n}', String(liveAfford))
+                .replace('{old}', weakDisp)
+                .replace('{m}', String(weak.count)),
+              'good'
+            );
+            onChange();
+            render();
+            return;
+          }
+          if (this._evictConfirmKey !== liveKey) {
+            clearTimeout(this._evictConfirmTimer);
+            this._evictConfirmKey = liveKey;
+            this._evictConfirmTimer = setTimeout(() => {
+              if (this._evictConfirmKey !== liveKey) return;
+              this._evictConfirmKey = null;
+              this._evictConfirmTimer = null;
+              if (this.isModalOpen() && this._modalRerender === render) this.rerenderOpenModal();
+            }, 3000);
+            this._isRerenderingModal = true;
+            try { render(); } finally { this._isRerenderingModal = false; }
+            return;
+          }
+          clearTimeout(this._evictConfirmTimer);
+          this._evictConfirmTimer = null;
+          this._evictConfirmKey = null;
+          const [weak] = state.hero.army.splice(evict.idx, 1);
+          for (const [k, v] of Object.entries(t.cost)) state.res[k] = Math.max(0, (Number(state.res[k]) || 0) - v * liveAfford);
+          obj.data.stock = Math.max(0, liveAvail - liveAfford);
+          state.hero.army.push({ type, count: liveAfford });
+          playUiSfx('recruit');
+          this.toast(
+            i18nT('army.toast.replaceHire', '⇄ 招募 {new}×{n}（已遣散【{old}×{m}】）')
+              .replace('{new}', uNm)
+              .replace('{n}', String(liveAfford))
+              .replace('{old}', weakDisp)
+              .replace('{m}', String(weak.count)),
+            'good'
+          );
+          onChange();
+          render();
+        };
+      }
       this._modalRerender = render;
     };
     render();
@@ -9707,90 +13619,193 @@ export class UI {
     `</div>`;
   }
 
-  openLevelUp(hero, onPick) { return this.openSkillChoice(hero, onPick); }
-  openLevelUpModal(hero, onPick) { return this.openSkillChoice(hero, onPick); }
-  openSkillChoice(hero, onPick) {
-    const available = Object.entries(SKILLS).filter(([k, s]) => (hero.skills?.[k] || 0) < s.max);
-    const pickedKeys = available.length
-      ? available.sort(() => Math.random() - 0.5).slice(0, 3).map(([k]) => k)
-      : [];
-    const render = () => {
+  openLevelUp(hero, onPick, opts = {}) { return this.openSkillChoice(hero, onPick, opts); }
+  openLevelUpModal(hero, onPick, opts = {}) { return this.openSkillChoice(hero, onPick, opts); }
+  openSkillChoice(hero, onPick, opts = {}) {
+    const continuous = !!opts?.continuous;
+    clearTimeout(this._skillPickUnlockTimer);
+    this._skillPickUnlockTimer = null;
+    const prevSkillOnClose = this._skillChoiceOnClose;
+    this._skillChoiceOnClose = null;
+    prevSkillOnClose?.();
+    this._skillChoiceOnClose = typeof opts?.onClose === 'function' ? opts.onClose : null;
+    let roundIdx = 0;
+    let pickLocked = false;
+    const curLvInit = Math.max(1, Number(hero?.level) || 2);
+    const initialGain = (hero?._lastLevelGain && hero._lastLevelGain.to === curLvInit)
+      ? { ...hero._lastLevelGain }
+      : null;
+    const drawRound = () => {
+      const { pickedKeys, recKey: baseRecKey } = pickLevelUpSkills(hero);
+      const rec = recommendLevelUpSkill(hero, pickedKeys, baseRecKey);
+      return {
+        pickedKeys,
+        recKey: rec.recKey,
+        reason: rec.reason,
+        score: rec.score,
+      };
+    };
+    let currentDraw = drawRound();
+    const render = (inPlace = false) => {
       const en = getLang() === 'en';
-      const learnedList = Object.entries(hero.skills || {}).filter(([, v]) => v > 0);
-      const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
-      const gmReady = i18nT('skill.gmReady', '✦ 本次解锁宗师质变');
-      const curLv = Math.max(1, Number(hero.level) || 2);
-      const gain = hero._lastLevelGain && hero._lastLevelGain.to === curLv
-        ? hero._lastLevelGain
-        : { from: Math.max(1, curLv - 1), to: curLv, atk: curLv % 2 ? 1 : 0, def: curLv % 2 ? 0 : 1, mpMax: 2 };
+      const lang = en ? 'en' : 'zh';
+      const rawCtx = typeof opts?.getContext === 'function' ? (opts.getContext() || {}) : (opts?.ctx || {});
+      const ctx = { ...rawCtx, lang };
+      const ptsLeft = Math.max(1, Number(hero?.skillPoints) || 1);
+      const recReasonKey = {
+        mastery: 'lv.rec.mastery',
+        deepen: 'lv.rec.deepen',
+        class: 'lv.rec.class',
+      };
+      const recReasonFallback = {
+        mastery: en ? 'Unlock Mastery' : '解锁宗师',
+        deepen: en ? 'Deepen Build' : '延续专精',
+        class: en ? 'Class Pick' : '职业推荐',
+      };
+      const mythicMeta = [
+        { k: '__atk', icon: 'sword', name: en ? 'Warlord Temper' : '战神淬炼' },
+        { k: '__def', icon: 'shield', name: en ? 'Aegis Bastion' : '圣盾铁壁' },
+        { k: '__mp',  icon: 'book',   name: en ? 'Astral Wellspring' : '星泉启迪' },
+      ];
+      const { pickedKeys, recKey, reason } = currentDraw;
+      const lvStepMythic = i18nT('lv.mythicDelta', en ? 'MAX → ★+1' : '满级 → ★+1');
       let cards;
       if (!pickedKeys.length) {
         // 全 8 技能登峰造极后的无限神话进阶三选一（杜绝后期技能点卡死！）
-        const mythic = [
-          { k: '__atk', icon: 'sword', name: en ? 'Warlord Temper (Mythic)' : '战神淬炼（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Attack +1.' : '全技能已臻宗师！永久提升英雄攻击力 +1，率军无坚不摧！' },
-          { k: '__def', icon: 'shield', name: en ? 'Aegis Bastion (Mythic)' : '圣盾铁壁（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Defense +1.' : '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
-          { k: '__mp',  icon: 'book',   name: en ? 'Astral Wellspring (Mythic)' : '星泉启迪（神话进阶）', desc: en ? 'All skills mastered! Permanently grants +4 Max MP & restores 4 MP.' : '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
-        ];
-        cards = mythic.map((m, idx) => `<div class="skill-card skill-card-gm" role="tab" tabindex="0" aria-label="${idx + 1}. ${m.name}" data-skill="${m.k}" data-skill-num="${idx + 1}">
-          <div class="sk-gm-ribbon">${gmTag}</div>
-          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 17)} ${m.name}</div>
-          <div class="sk-prog-preview is-gm"><span class="sk-delta-pill is-gm">${i18nT('lv.mythicDelta', '满级 → ★+1')}</span><span class="sk-card-pips" style="margin:0">${this._renderSkillPips(3, 3, 3)}</span></div>
-          <div class="skill-desc">${m.desc}</div>
-          <div class="sk-gm-perk-box">${i18nT('lv.mythicPerk', '★ 传奇统帅终极属性突破')}</div>
-        </div>`).join('');
+        cards = mythicMeta.map((m, idx) => {
+          const pv = getSkillGainPreview(hero, m.k, ctx);
+          const cardCls = ['skill-card', pv?.masteryText ? 'is-mastery-ready' : ''].filter(Boolean).join(' ');
+          const ariaLbl = `${idx + 1}. ${m.name} ${pv?.coreText || ''}`.trim();
+          return `<div class="${cardCls}" role="tab" tabindex="0" aria-label="${escHtmlUi(ariaLbl)}" data-skill="${m.k}" data-skill-num="${idx + 1}">
+            <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 16)} <span class="sk-title-text">${escHtmlUi(m.name)}</span><small class="sk-lv-step">${escHtmlUi(lvStepMythic)}</small></div>
+            <div class="skill-desc skill-gain">${escHtmlUi(pv?.coreText || '')}</div>
+            ${pv?.masteryText ? `<div class="skill-mastery">${escHtmlUi(pv.masteryText)}</div>` : ''}
+          </div>`;
+        }).join('');
       } else {
         cards = pickedKeys.map((k, idx) => {
           const s = SKILLS[k];
-          const cur = hero.skills?.[k] || 0;
           const sm = SKILL_META[k] || {};
-          const willMax = cur + 1 >= s.max;
+          const pv = getSkillGainPreview(hero, k, ctx);
+          const isRec = !!(recKey && k === recKey);
           const sNm = skillName(k, s.name);
-          const sDesc = skillDesc(k, s.desc);
-          const pTitle = skillPerkTitle(k, sm.perkTitle || '');
-          const pDesc = skillPerkDesc(k, sm.perkDesc || '');
-          const progHtml = this._renderMasteryTransition(cur, s.max);
-          return `<div class="skill-card ${willMax ? 'skill-card-gm' : ''}" role="tab" tabindex="0" aria-label="${idx + 1}. ${sNm} Lv.${cur} → Lv.${cur + 1}" data-skill="${k}" data-skill-num="${idx + 1}">
-            ${willMax ? `<div class="sk-gm-ribbon">${gmTag}${pTitle ? ` · ${pTitle}` : ''}</div>` : ''}
-            <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${sNm}<small>${en ? ` (${cur}/${s.max})` : `（${cur}/${s.max}）`}</small></div>
-            ${progHtml}
-            <div class="skill-desc">${sDesc}</div>
-            ${pDesc
-              ? (willMax
-                  ? `<div class="sk-gm-perk-box"><b>${gmReady}${en ? ': ' : '：'}</b>${pDesc}</div>`
-                  : `<div class="sk-gm-preview">◇ ${pDesc}</div>`)
-              : ''}
+          const reasonLbl = reason ? i18nT(recReasonKey[reason] || 'lv.rec.class', recReasonFallback[reason] || '') : '';
+          const lvStep = `Lv.${pv.curLv} → Lv.${pv.nextLv}`;
+          const cardCls = ['skill-card', isRec ? 'is-class-rec' : '', pv.masteryText ? 'is-mastery-ready' : ''].filter(Boolean).join(' ');
+          const ariaLbl = `${idx + 1}. ${sNm} ${lvStep} ${pv.coreText}${pv.masteryText ? ` · ${pv.masteryText}` : ''}`;
+          return `<div class="${cardCls}" role="tab" tabindex="0" aria-label="${escHtmlUi(ariaLbl)}" data-skill="${k}" data-skill-num="${idx + 1}">
+            ${isRec ? `<div class="sk-rec-badge" data-rec-reason="${escHtmlUi(reason || 'class')}">★ ${escHtmlUi(reasonLbl)}</div>` : ''}
+            <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 16)} <span class="sk-title-text">${escHtmlUi(sNm)}</span><small class="sk-lv-step">${escHtmlUi(lvStep)}</small></div>
+            <div class="skill-desc skill-gain">${escHtmlUi(pv.coreText)}</div>
+            ${pv.masteryText ? `<div class="skill-mastery">${escHtmlUi(pv.masteryText)}</div>` : ''}
           </div>`;
         }).join('');
       }
-      const statBadgesHtml = `
-        <span class="lv-stat-pill ${gain.atk > 0 ? 'has-gain' : ''}">⚔ ${i18nT('hero.atk', '攻')} <b>${hero.atk ?? 1}</b>${gain.atk > 0 ? ` <span class="lv-gain-delta">+${gain.atk}</span>` : ''}</span>
-        <span class="lv-stat-pill ${gain.def > 0 ? 'has-gain' : ''}">🛡 ${i18nT('hero.def', '防')} <b>${hero.def ?? 1}</b>${gain.def > 0 ? ` <span class="lv-gain-delta">+${gain.def}</span>` : ''}</span>
-        <span class="lv-stat-pill ${gain.mpMax > 0 ? 'has-gain' : ''}">✦ ${i18nT('hero.mp', '魔法')} <b>${hero.mpMax ?? 10}</b>${gain.mpMax > 0 ? ` <span class="lv-gain-delta">+${gain.mpMax}</span>` : ''}</span>`;
-      const learnedHtml = learnedList.length
-        ? `<div class="lv-learned-strip"><span>${i18nT('lv.learned', '当前已习得')}${en ? ':' : '：'}</span>${learnedList.map(([k, v]) => { const nk = normalizeSkillKey(k); return `<span class="lv-learned-chip">${skillName(nk, SKILLS[nk]?.name || '')} Lv.${v}</span>`; }).join('')}</div>`
-        : '';
-      this.openModal(
-        `<div class="modal-title">${icon('star', 20)} ${i18nT('lv.title', '英雄升级 · 三选一专精')}</div>
-         <div class="lv-crest-banner">
-           <div class="lv-portrait-ring">${heroPortrait(hero.classId, 44)}</div>
+      const curLv = Math.max(1, Number(hero?.level) || 1);
+      const showGain = roundIdx === 0 && !!initialGain;
+      const advanceText = showGain
+        ? `<span>Lv.${initialGain.from}</span><span class="lv-arrow">→</span><span>Lv.${initialGain.to}</span>`
+        : `<span>Lv.${curLv}</span>`;
+      const gainParts = [];
+      if (showGain) {
+        if (Number(initialGain.atk) > 0) gainParts.push(`<span class="lv-stat-pill has-gain">⚔ ${i18nT('hero.atk', '攻')} <span class="lv-gain-delta">+${initialGain.atk}</span></span>`);
+        if (Number(initialGain.def) > 0) gainParts.push(`<span class="lv-stat-pill has-gain">🛡 ${i18nT('hero.def', '防')} <span class="lv-gain-delta">+${initialGain.def}</span></span>`);
+        if (Number(initialGain.mpMax) > 0) gainParts.push(`<span class="lv-stat-pill has-gain">✦ ${i18nT('hero.mp', '魔法')} <span class="lv-gain-delta">+${initialGain.mpMax}</span></span>`);
+      }
+      const statBadgesHtml = gainParts.length ? `<div class="lv-stat-badges">${gainParts.join('')}</div>` : '';
+      const titleText = i18nT('lv.spendTitle', en ? 'Spend Points · {n} left' : '分配技能点 · 剩余{n}').replace('{n}', String(ptsLeft));
+      const ptsText = i18nT('lv.ptsLeft', en ? '{n} left' : '剩余 {n}').replace('{n}', String(ptsLeft));
+      const gridCls = pickLocked ? 'skill-cards is-lv-grid is-pick-locked' : 'skill-cards is-lv-grid';
+      const gridBusy = pickLocked ? ' aria-busy="true"' : '';
+      const html =
+        `<div class="modal-title">${icon('star', 18)} ${escHtmlUi(titleText)}</div>
+         <div class="lv-crest-banner is-lv-compact">
+           <div class="lv-portrait-ring">${heroPortrait(hero.classId, 40)}</div>
            <div class="lv-crest-main">
              <div class="lv-crest-top">
-               <span class="lv-hero-name">${heroShortName(hero)}</span>
-               <span class="lv-advance-pill"><span>Lv.${gain.from}</span><span class="lv-arrow">→</span><span>Lv.${gain.to}</span></span>
+               <span class="lv-hero-name">${escHtmlUi(heroShortName(hero))}</span>
+               <span class="lv-advance-pill">${advanceText}</span>
+               <span class="lv-pts-pill">${escHtmlUi(ptsText)}</span>
              </div>
-             <div class="lv-stat-badges">${statBadgesHtml}</div>
+             ${statBadgesHtml}
            </div>
          </div>
-         <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('lv.pickAria', '英雄升级专精选择')}">${cards}</div>
-         ${learnedHtml}
-         <div class="modal-key-hint">${i18nT('lv.keyHint', '按 1 / 2 / 3 或 ← / → + 回车快捷择定专精')}</div>`
-      );
-      this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
-        el.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick(el.dataset.skill); };
+         <div class="${gridCls}" role="tablist" data-kbd-mode="focus" aria-label="${escHtmlUi(i18nT('lv.pickAria', '英雄升级专精选择'))}"${gridBusy}>${cards}</div>
+         <div class="modal-key-hint">${escHtmlUi(i18nT('lv.keyHint', '按 1 / 2 / 3 或 ← / → + 回车快捷择定专精'))}</div>`;
+      if (inPlace && this.els?.modalBox) {
+        this.els.modalBox.innerHTML = html;
+        this._upgradeCustomTooltipsIn?.(this.els.modalBox);
+      } else {
+        this._openingSkillChoice = true;
+        try {
+          this.openModal(html);
+        } finally {
+          this._openingSkillChoice = false;
+        }
+      }
+      this._bindMandatoryChoiceEsc('.skill-card[data-skill]');
+      this.els?.modalBox?.querySelectorAll?.('.skill-card')?.forEach(el => {
+        el.onclick = () => {
+          if (!continuous) {
+            this.closeModal();
+            onPick(el.dataset.skill);
+            return;
+          }
+          if (pickLocked) return;
+          pickLocked = true;
+          const grid = this.els?.modalBox?.querySelector?.('.skill-cards');
+          grid?.classList?.add?.('is-pick-locked');
+          grid?.setAttribute?.('aria-busy', 'true');
+          const res = onPick(el.dataset.skill);
+          const rem = Math.max(0, Number(hero?.skillPoints) || 0);
+          if (res?.done || rem <= 0) {
+            clearTimeout(this._skillPickUnlockTimer);
+            this._skillPickUnlockTimer = null;
+            this._skillChoiceOnClose = null;
+            this.closeModal();
+            return;
+          }
+          roundIdx++;
+          currentDraw = drawRound();
+          render(true);
+          const targetSel = currentDraw.recKey
+            ? `.skill-card[data-skill="${currentDraw.recKey}"]`
+            : '.skill-card[data-skill]';
+          const focusEl = this.els?.modalBox?.querySelector?.(targetSel)
+            || this.els?.modalBox?.querySelector?.('.skill-card[data-skill]');
+          try { focusEl?.focus?.({ preventScroll: true }); } catch (e) {}
+          const lockMs = Number.isFinite(opts.pickLockMs)
+            ? Math.max(0, Math.min(150, opts.pickLockMs))
+            : (isReducedMotion() ? 60 : 120);
+          clearTimeout(this._skillPickUnlockTimer);
+          this._skillPickUnlockTimer = setTimeout(() => {
+            this._skillPickUnlockTimer = null;
+            pickLocked = false;
+            const curGrid = this.els?.modalBox?.querySelector?.('.skill-cards');
+            curGrid?.classList?.remove?.('is-pick-locked');
+            curGrid?.removeAttribute?.('aria-busy');
+          }, lockMs);
+        };
       });
-      this._modalRerender = render;
+      this._modalRerender = () => {
+        if (!continuous) {
+          render(false);
+          return;
+        }
+        const prevSkill = (typeof document !== 'undefined' && this.els?.modalBox?.contains?.(document.activeElement))
+          ? document.activeElement?.dataset?.skill
+          : null;
+        render(true);
+        if (prevSkill) {
+          const cards = this.els?.modalBox?.querySelectorAll?.('.skill-card[data-skill]')
+            || this.els?.modalBox?.querySelectorAll?.('.skill-card')
+            || [];
+          const match = [...cards].find(c => c?.dataset?.skill === prevSkill);
+          try { match?.focus?.({ preventScroll: true }); } catch (e) {}
+        }
+      };
     };
-    render();
+    render(false);
   }
 
   // ---------- 全屏交互式战略世界沙盘（羊皮纸图集联动 + 点击直飞镜头 + 分类过滤 + 典藏图例） ----------
@@ -9860,6 +13875,63 @@ export class UI {
     };
     let hoverTile = (opts?.focusGrail && grailCoord) ? { x: grailCoord.x, y: grailCoord.y } : null;
     let lastTelemetry = null;
+    // Phase 19: 沙盘敌将动向矢量预计算数据（零 findPath 开销）
+    const enemyForecasts = Array.isArray(opts?.enemyForecasts) ? opts.enemyForecasts : [];
+    // Phase 18: 会话级临时路线规划状态（严禁写入 state/world/hero/queuedGoal/localStorage）
+    const planner = opts?.routePlanner || null;
+    let planSession = null;
+    const fmtMove1 = (val, clampTinyPos = false) => {
+      const raw = Number(val) || 0;
+      const r = Math.round(raw * 10) / 10;
+      if (clampTinyPos && raw > 0.001 && r === 0) return '0.1';
+      return Number.isInteger(r) ? String(r) : r.toFixed(1);
+    };
+    const getPlanAvail = () => {
+      if (!planner || typeof planner.getAvailability !== 'function') {
+        return { ok: false, visible: false, reason: null };
+      }
+      try {
+        return planner.getAvailability() || { ok: false, visible: false, reason: null };
+      } catch (e) {
+        return { ok: false, visible: false, reason: null };
+      }
+    };
+    const planReasonSpec = (reason, isNext = false) => {
+      if (isNext) {
+        if (reason === 'guard') return { key: 'wm.plan.nextGuard', fallback: '下一站有守军' };
+        if (reason === 'unknown') return { key: 'wm.plan.nextUnknown', fallback: '下一站待确认' };
+        return { key: 'wm.plan.invalid', fallback: '此目标暂不支持规划' };
+      }
+      if (reason === 'guard') return { key: 'wm.plan.guard', fallback: '路线有守军' };
+      if (reason === 'unknown') return { key: 'wm.plan.unknown', fallback: '路线待确认' };
+      if (reason === 'todayOnly') return { key: 'wm.plan.todayOnly', fallback: '今日无法抵达' };
+      if (reason === 'queuedGoal') return { key: 'wm.plan.queuedLock', fallback: '已有跨日路线' };
+      if (reason === 'busy') return { key: 'wm.plan.busy', fallback: '当前无法规划路线' };
+      if (reason === 'changed' || reason === 'blocked_mid') return { key: 'wm.plan.changed', fallback: '路况已变，请重新规划' };
+      return { key: 'wm.plan.invalid', fallback: '此目标暂不支持规划' };
+    };
+    const setPlanStatus = (reason, isNext = false) => {
+      if (!planSession) return;
+      const spec = planReasonSpec(reason, isNext);
+      planSession.statusSpec = spec;
+      planSession.statusMsg = i18nT(spec.key, spec.fallback);
+    };
+    const getPlanStatusText = () => {
+      if (!planSession) return '';
+      if (planSession.statusSpec) return i18nT(planSession.statusSpec.key, planSession.statusSpec.fallback);
+      return planSession.statusMsg || '';
+    };
+    const resolvePlanPlaceName = (tx, ty) => {
+      const desc = planner?.describeTarget?.(tx, ty);
+      if (desc?.name) return desc.name;
+      return describeAtlasTile(tx, ty).title;
+    };
+    const getSelectedPlanRoute = () => {
+      if (!planSession?.planning || !planSession.plan?.ok) return null;
+      return (planSession.selected === 'detour' && planSession.plan.detour)
+        ? planSession.plan.detour
+        : planSession.plan.direct;
+    };
 
     const resolveHoverOwner = (tx, ty, obj, telemetry) => {
       if (telemetry && telemetry.x === tx && telemetry.y === ty) {
@@ -9976,6 +14048,125 @@ export class UI {
     const updateHoverBar = () => {
       const bar = $('wm-hover-bar');
       if (!bar) return;
+      if (planSession?.planning) {
+        const prevAct = (typeof document !== 'undefined' && document.activeElement && bar.contains(document.activeElement))
+          ? document.activeElement
+          : null;
+        const prevFocusId = prevAct?.id || null;
+        const prevFocusRoute = prevAct?.dataset?.wmRoute || null;
+        bar.classList.remove('is-live');
+        bar.classList.add('is-plan-mode');
+        const plan = planSession.plan;
+        const ns = planSession.nextStop;
+        const remVal = plan?.ok ? plan.movePoints : (world.hero?.movePoints ?? 0);
+        const remHtml = `<span class="wm-plan-mp">${escHtmlUi(i18nT('wm.plan.remaining', '余{n}').replace('{n}', fmtMove1(remVal)))}</span>`;
+        const statusText = getPlanStatusText();
+        let destText = i18nT('wm.plan.pick', '选择目的地');
+        let nextBtnHtml = '';
+        if (plan?.ok && plan.target) {
+          destText = resolvePlanPlaceName(plan.target.x, plan.target.y);
+          if (plan.canPreviewNext) {
+            if (ns?.ok && ns.target) {
+              const nsName = resolvePlanPlaceName(ns.target.x, ns.target.y);
+              const clrLbl = i18nT('wm.plan.nextClear', '清除下一站');
+              nextBtnHtml = `<button type="button" id="btn-wm-plan-next" class="wm-pill wm-plan-next-btn active" aria-pressed="true" aria-label="${escHtmlUi(`${clrLbl}: ${nsName}`)}">${escHtmlUi(clrLbl)} · ${escHtmlUi(nsName)}</button>`;
+            } else if (planSession.pickingNext) {
+              const pickLbl = i18nT('wm.plan.nextPick', '点选下一站');
+              nextBtnHtml = `<button type="button" id="btn-wm-plan-next" class="wm-pill wm-plan-next-btn active" aria-pressed="true">${escHtmlUi(pickLbl)}</button>`;
+            } else {
+              const nextLbl = i18nT('wm.plan.next', '试算下一站');
+              nextBtnHtml = `<button type="button" id="btn-wm-plan-next" class="wm-pill wm-plan-next-btn" aria-pressed="false">${escHtmlUi(nextLbl)}</button>`;
+            }
+          }
+        } else if (planSession.pickingNext) {
+          destText = i18nT('wm.plan.nextPick', '点选下一站');
+        }
+        const headHtml = `<div class="wm-plan-head"><span class="wm-plan-dest">${escHtmlUi(destText)}</span>${remHtml}${nextBtnHtml}</div>`;
+        let bodyHtml = '';
+        if (plan?.ok) {
+          const buildRouteBtn = (rk, routeObj, nsEntry) => {
+            const isDetour = rk === 'detour';
+            const isSel = planSession.selected === rk;
+            const routeLbl = isDetour ? i18nT('wm.plan.detour', '探索绕行') : i18nT('wm.plan.direct', '直达');
+            const costTxt = i18nT('wm.plan.cost', '耗{n}').replace('{n}', fmtMove1(routeObj.total));
+            const revealTxt = i18nT('wm.plan.reveal', '新探{n}格').replace('{n}', String(routeObj.revealCount ?? 0));
+            const extraTxt = (isDetour && routeObj.extraReveal > 0)
+              ? ` · ${i18nT('wm.plan.extra', '多探{n}格').replace('{n}', String(routeObj.extraReveal))}`
+              : '';
+            let nsHtml = '';
+            let ariaNs = '';
+            if (ns?.ok && nsEntry) {
+              const nsRemTxt = i18nT('wm.plan.remaining', '余{n}').replace('{n}', fmtMove1(nsEntry.remAfterFirst));
+              if (nsEntry.reachable) {
+                const okTxt = i18nT('wm.plan.nextOk', '下一站可达');
+                nsHtml = `<span class="wm-plan-next-badge is-reach">✓ ${escHtmlUi(`${nsRemTxt} · ${okTxt}`)}</span>`;
+                ariaNs = `, ${nsRemTxt}, ${okTxt}`;
+              } else {
+                const shortTxt = i18nT('wm.plan.nextShort', '下一站差{n}点').replace('{n}', fmtMove1(nsEntry.deficit, true));
+                nsHtml = `<span class="wm-plan-next-badge is-short">! ${escHtmlUi(`${nsRemTxt} · ${shortTxt}`)}</span>`;
+                ariaNs = `, ${nsRemTxt}, ${shortTxt}`;
+              }
+            }
+            const ariaLbl = i18nT('wm.plan.ariaRoute', '切换为{route}路线，{cost}，{reveal}')
+              .replace('{route}', routeLbl)
+              .replace('{cost}', costTxt)
+              .replace('{reveal}', revealTxt) + ariaNs;
+            const swatchCls = isDetour ? 'wm-swatch-dashed' : 'wm-swatch-solid';
+            return `<button type="button" id="btn-wm-route-${rk}" class="wm-route-opt ${isDetour ? 'is-detour' : 'is-direct'}${isSel ? ' active' : ''}" data-wm-route="${rk}" aria-pressed="${isSel ? 'true' : 'false'}" aria-label="${escHtmlUi(ariaLbl)}">`
+              + `<span class="${swatchCls}" aria-hidden="true"></span>`
+              + `<span class="wm-plan-meta"><b>${escHtmlUi(routeLbl)}</b> <span>${escHtmlUi(`${costTxt} · ${revealTxt}${extraTxt}`)}</span>${nsHtml}</span>`
+              + `</button>`;
+          };
+          const detourBtn = plan.detour
+            ? buildRouteBtn('detour', plan.detour, ns?.ok ? ns.detour : null)
+            : '';
+          const statusRow = statusText
+            ? `<div class="wm-plan-status is-warn">${escHtmlUi(statusText)}</div>`
+            : '';
+          bodyHtml = `<div class="wm-plan-routes">${buildRouteBtn('direct', plan.direct, ns?.ok ? ns.direct : null)}${detourBtn}</div>${statusRow}`;
+        } else {
+          const hint = statusText || i18nT('wm.plan.pick', '选择目的地');
+          bodyHtml = `<div class="wm-plan-routes"><span class="wm-plan-status${statusText ? ' is-warn' : ''}">${escHtmlUi(hint)}</span></div>`;
+        }
+        bar.innerHTML = `${headHtml}${bodyHtml}`;
+        const nextBtn = $('btn-wm-plan-next');
+        if (nextBtn) {
+          nextBtn.onclick = () => {
+            if (!planSession?.planning || !planSession.plan?.ok || planSession.submitted) return;
+            if (planSession.nextStop?.ok) {
+              planSession.nextStop = null;
+              planSession.pickingNext = false;
+              planSession.statusMsg = null;
+              planSession.statusSpec = null;
+            } else {
+              planSession.pickingNext = !planSession.pickingNext;
+              planSession.statusMsg = null;
+              planSession.statusSpec = null;
+            }
+            draw();
+            updateHoverBar();
+          };
+        }
+        bar.querySelectorAll('[data-wm-route]').forEach(btn => {
+          btn.onclick = () => {
+            if (!planSession?.planning || !planSession.plan?.ok || planSession.submitted) return;
+            const rk = btn.dataset.wmRoute === 'detour' && planSession.plan.detour ? 'detour' : 'direct';
+            planSession.selected = rk;
+            draw();
+            updateHoverBar();
+          };
+        });
+        if (prevFocusId || prevFocusRoute) {
+          const restoreEl = prevFocusId
+            ? $(prevFocusId)
+            : bar.querySelector(`[data-wm-route="${prevFocusRoute}"]`);
+          if (restoreEl && !restoreEl.disabled) {
+            try { restoreEl.focus({ preventScroll: true }); } catch (e) {}
+          }
+        }
+        return;
+      }
+      bar.classList.remove('is-plan-mode');
       if (!hoverTile) {
         bar.classList.remove('is-live');
         let routeHtml = '';
@@ -9999,6 +14190,17 @@ export class UI {
           : info.owner === 'neutral'
             ? `<span class="wm-own-pill is-neutral" data-wm-owner="neutral">${i18nT('wm.own.neutral', '✦ 中立')}</span>`
             : '';
+      let enemyIntentPillHtml = '';
+      if (enemyForecasts.length > 0 && isExp(hoverTile.x, hoverTile.y) && world.visible?.[hoverTile.x]?.[hoverTile.y]) {
+        const hovObj = world.objects?.get?.(`${hoverTile.x},${hoverTile.y}`);
+        if (!world.objects?.get || hovObj?.kind === 'enemyHero') {
+          const efMatch = enemyForecasts.find(e => e && e.x === hoverTile.x && e.y === hoverTile.y && e.state);
+          if (efMatch) {
+            const efCss = resolveEnemyCssCls(efMatch);
+            enemyIntentPillHtml = `<span class="wm-enemy-intent-pill is-${escHtmlUi(efCss)}">${escHtmlUi(formatEnemyShortLabel(efMatch))}</span>`;
+          }
+        }
+      }
       const travel = resolveTravelTelemetry(hoverTile.x, hoverTile.y, lastTelemetry);
       let travelHtml = '';
       if (travel && Number.isFinite(travel.estDist)) {
@@ -10011,7 +14213,7 @@ export class UI {
         travelHtml = `<span class="wm-travel-pill ${daysNum <= 0 ? 'is-same-day' : ''}" data-wm-dist="${travel.estDist}" data-wm-days="${daysNum}">🧭 ${tLabel}</span>`;
       }
       bar.classList.add('is-live');
-      bar.innerHTML = `<span class="wm-hb-info"><b>${info.title}</b>${ownHtml}${info.region ? `<span class="wm-hb-reg">${info.region}</span>` : ''}</span>` +
+      bar.innerHTML = `<span class="wm-hb-info"><b>${info.title}</b>${ownHtml}${enemyIntentPillHtml}${info.region ? `<span class="wm-hb-reg">${info.region}</span>` : ''}</span>` +
         `<span class="wm-hb-right">${travelHtml}<span class="wm-hb-coord">(${hoverTile.x}, ${hoverTile.y})</span><span class="wm-hb-hint">${i18nT('wm.hoverClick', '点击瞬移')}</span></span>`;
     };
 
@@ -10028,6 +14230,7 @@ export class UI {
         : (typeof opts?.getCamYaw === 'function'
             ? (Number.isFinite(opts.getCamYaw()) ? opts.getCamYaw() : 0)
             : (typeof opts?.camYaw === 'number' && Number.isFinite(opts.camYaw) ? opts.camYaw : 0));
+      const selectedRoute = getSelectedPlanRoute();
       const atlasRes = (typeof minimap?.renderToCanvas === 'function')
         ? minimap.renderToCanvas(cv, {
             showPath: true,
@@ -10038,6 +14241,7 @@ export class UI {
             grailRevealed: !!grailCoord,
             filter: atlasFilterKey,
             camYaw,
+            pathSteps: selectedRoute ? selectedRoute.steps : undefined,
           })
         : null;
       lastTelemetry = hoverTile ? (atlasRes?.hoveredTelemetry || null) : null;
@@ -10237,10 +14441,231 @@ export class UI {
         c.fill();
         c.restore();
       }
+
+      // Phase 18: 沙盘规划路线叠加与 Slice 4 额外揭雾方向刻度（严格裁切于已探索地块，零迷雾泄露）
+      cv.dataset.planMode = planSession?.planning ? '1' : '0';
+      cv.dataset.planRoute = selectedRoute ? planSession.selected : '';
+      let drawnTicks = 0;
+      if (planSession?.planning && planSession.plan?.ok && selectedRoute) {
+        const drawW = atlasRes?.width || SZ;
+        const drawH = atlasRes?.height || SZ;
+        const drawDpr = atlasRes?.atlasDpr || 1;
+        const sx = drawW / MW;
+        const sy = drawH / MH;
+        const cellMin = Math.min(sx, sy);
+        const orig = planSession.plan.origin || world.hero;
+        const isDetour = planSession.selected === 'detour' && !!planSession.plan.detour;
+        const isPerfLow = typeof document !== 'undefined' && !!document.body?.classList?.contains('perf-low');
+        c.save?.();
+        c.setTransform?.(drawDpr, 0, 0, drawDpr, 0, 0);
+        if (exp && typeof c.beginPath === 'function' && typeof c.rect === 'function' && typeof c.clip === 'function') {
+          c.beginPath();
+          for (let ex = 0; ex < MW; ex++) {
+            const col = exp[ex];
+            if (!col) continue;
+            for (let ey = 0; ey < MH; ey++) {
+              if (col[ey]) c.rect(ex * sx, ey * sy, sx, sy);
+            }
+          }
+          c.clip();
+        }
+        // 直达实线金 vs 绕行虚线青/CB（形状+颜色双重区分）
+        if (orig && Array.isArray(selectedRoute.steps) && selectedRoute.steps.length) {
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+          const traceSteps = (start, steps) => {
+            c.beginPath?.();
+            c.moveTo?.((start.x + 0.5) * sx, (start.y + 0.5) * sy);
+            for (const st of steps) {
+              if (exp && !(exp[st.x] && exp[st.x][st.y])) break;
+              c.lineTo?.((st.x + 0.5) * sx, (st.y + 0.5) * sy);
+            }
+          };
+          if (isDetour) {
+            c.setLineDash?.([5, 4]);
+            c.strokeStyle = 'rgba(10, 14, 22, 0.78)';
+            c.lineWidth = Math.max(3.0, cellMin * 0.38);
+            traceSteps(orig, selectedRoute.steps);
+            c.stroke?.();
+            c.strokeStyle = isCb ? '#56B4E9' : '#38bdf8';
+            c.lineWidth = Math.max(1.8, cellMin * 0.24);
+            traceSteps(orig, selectedRoute.steps);
+            c.stroke?.();
+            c.setLineDash?.([]);
+          } else {
+            c.setLineDash?.([]);
+            c.strokeStyle = 'rgba(14, 10, 6, 0.72)';
+            c.lineWidth = Math.max(2.8, cellMin * 0.34);
+            traceSteps(orig, selectedRoute.steps);
+            c.stroke?.();
+            c.strokeStyle = isCb ? '#F0E442' : '#fbbf24';
+            c.lineWidth = Math.max(1.6, cellMin * 0.22);
+            traceSteps(orig, selectedRoute.steps);
+            c.stroke?.();
+          }
+        }
+        // 下一站试算细点线预览（同样严格位于已探索裁切内）
+        const ns = planSession.nextStop;
+        if (ns?.ok && planSession.plan.target && Array.isArray(ns.steps) && ns.steps.length) {
+          const nsEntry = isDetour && ns.detour ? ns.detour : ns.direct;
+          c.setLineDash?.([2.5, 3]);
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+          c.strokeStyle = nsEntry?.reachable
+            ? (isCb ? '#F0E442' : '#fde047')
+            : (isCb ? '#E69F00' : '#f59e0b');
+          c.lineWidth = Math.max(1.4, cellMin * 0.18);
+          c.beginPath?.();
+          c.moveTo?.((planSession.plan.target.x + 0.5) * sx, (planSession.plan.target.y + 0.5) * sy);
+          for (const st of ns.steps) {
+            if (exp && !(exp[st.x] && exp[st.x][st.y])) break;
+            c.lineTo?.((st.x + 0.5) * sx, (st.y + 0.5) * sy);
+          }
+          c.stroke?.();
+          c.setLineDash?.([]);
+        }
+        // Slice 4: 额外揭雾方向短刻度（最多 32 枚，低画质自动降级跳过）
+        if (!isPerfLow && isDetour && Array.isArray(planSession.plan.extraFrontierTicks) && planSession.plan.extraFrontierTicks.length) {
+          const ticks = planSession.plan.extraFrontierTicks.slice(0, 32);
+          const tickCol = isCb ? '#56B4E9' : '#38bdf8';
+          const tickLen = Math.max(3.5, cellMin * 0.42);
+          c.setLineDash?.([]);
+          c.lineCap = 'round';
+          for (const t of ticks) {
+            if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.y)) continue;
+            if (!Number.isFinite(t.dx) || !Number.isFinite(t.dy)) continue;
+            if (t.x < 0 || t.x >= MW || t.y < 0 || t.y >= MH) continue;
+            if (exp && !(exp[t.x] && exp[t.x][t.y])) continue;
+            const len = Math.hypot(t.dx, t.dy) || 1;
+            const ux = t.dx / len, uy = t.dy / len;
+            const axisSpan = Math.abs(ux) >= Math.abs(uy) ? sx : sy;
+            const innerSpan = Math.min(tickLen * 0.85, axisSpan * 0.78);
+            const cx = (t.x + 0.5) * sx;
+            const cy = (t.y + 0.5) * sy;
+            const ex = cx + ux * (sx * 0.46);
+            const ey = cy + uy * (sy * 0.46);
+            const bx = ex - ux * innerSpan;
+            const by = ey - uy * innerSpan;
+            c.strokeStyle = 'rgba(10, 14, 22, 0.82)';
+            c.lineWidth = 3.2;
+            c.beginPath?.();
+            c.moveTo?.(bx, by);
+            c.lineTo?.(ex, ey);
+            c.stroke?.();
+            c.strokeStyle = tickCol;
+            c.lineWidth = 1.6;
+            c.beginPath?.();
+            c.moveTo?.(bx, by);
+            c.lineTo?.(ex, ey);
+            c.stroke?.();
+            drawnTicks++;
+          }
+        }
+        c.restore?.();
+      }
+      cv.dataset.planExtraTicks = String(drawnTicks);
+
+      // Phase 19: 沙盘可见敌将下回合确定性动向矢量（零 findPath，严格裁切于已探索地块）
+      let drawnEnemyVectors = 0;
+      const isPerfLowVec = typeof document !== 'undefined' && !!document.body?.classList?.contains('perf-low');
+      if (!planSession?.planning && (filter === 'all' || filter === 'enemy') && !isPerfLowVec && enemyForecasts.length > 0) {
+        const drawW = atlasRes?.width || SZ;
+        const drawH = atlasRes?.height || SZ;
+        const drawDpr = atlasRes?.atlasDpr || 1;
+        const sx = drawW / MW;
+        const sy = drawH / MH;
+        const cellMin = Math.min(sx, sy);
+        const vis = world.visible;
+        const vecStates = new Set(['engage', 'chase', 'defend', 'raid_mine']);
+        const vecCol = isCb ? '#D55E00' : '#fb7185';
+        c.save?.();
+        c.setTransform?.(drawDpr, 0, 0, drawDpr, 0, 0);
+        if (exp && typeof c.beginPath === 'function' && typeof c.rect === 'function' && typeof c.clip === 'function') {
+          c.beginPath();
+          for (let ex = 0; ex < MW; ex++) {
+            const col = exp[ex];
+            if (!col) continue;
+            for (let ey = 0; ey < MH; ey++) {
+              if (col[ey]) c.rect(ex * sx, ey * sy, sx, sy);
+            }
+          }
+          c.clip();
+        }
+        for (const ef of enemyForecasts) {
+          if (!ef || !vecStates.has(ef.state)) continue;
+          if (!Array.isArray(ef.nextTurnSteps) || ef.nextTurnSteps.length === 0) continue;
+          if (!Number.isFinite(ef.x) || !Number.isFinite(ef.y)) continue;
+          if (!isExp(ef.x, ef.y)) continue;
+          const originVis = vis ? !!vis[ef.x]?.[ef.y] : isExp(ef.x, ef.y);
+          if (!originVis) continue;
+          const clippedSteps = [];
+          for (const st of ef.nextTurnSteps) {
+            if (!st || !Number.isFinite(st.x) || !Number.isFinite(st.y)) break;
+            if (!isExp(st.x, st.y)) break;
+            clippedSteps.push(st);
+          }
+          if (clippedSteps.length === 0) continue;
+          const last = clippedSteps[clippedSteps.length - 1];
+          const prev = clippedSteps.length >= 2 ? clippedSteps[clippedSteps.length - 2] : { x: ef.x, y: ef.y };
+          const endX = (last.x + 0.5) * sx;
+          const endY = (last.y + 0.5) * sy;
+          const prevX = (prev.x + 0.5) * sx;
+          const prevY = (prev.y + 0.5) * sy;
+          c.setLineDash?.([4, 3]);
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+          c.strokeStyle = 'rgba(10, 10, 14, 0.72)';
+          c.lineWidth = Math.max(2.6, cellMin * 0.30);
+          c.beginPath?.();
+          c.moveTo?.((ef.x + 0.5) * sx, (ef.y + 0.5) * sy);
+          for (const st of clippedSteps) c.lineTo?.((st.x + 0.5) * sx, (st.y + 0.5) * sy);
+          c.stroke?.();
+          c.strokeStyle = vecCol;
+          c.lineWidth = Math.max(1.5, cellMin * 0.20);
+          c.beginPath?.();
+          c.moveTo?.((ef.x + 0.5) * sx, (ef.y + 0.5) * sy);
+          for (const st of clippedSteps) c.lineTo?.((st.x + 0.5) * sx, (st.y + 0.5) * sy);
+          c.stroke?.();
+          c.setLineDash?.([]);
+          const ang = Math.atan2(endY - prevY, endX - prevX);
+          const headLen = Math.max(4.5, cellMin * 0.55);
+          c.fillStyle = vecCol;
+          c.beginPath?.();
+          c.moveTo?.(endX, endY);
+          c.lineTo?.(endX - headLen * Math.cos(ang - 0.5), endY - headLen * Math.sin(ang - 0.5));
+          c.lineTo?.(endX - headLen * Math.cos(ang + 0.5), endY - headLen * Math.sin(ang + 0.5));
+          c.closePath?.();
+          c.fill?.();
+          drawnEnemyVectors++;
+        }
+        c.restore?.();
+      }
+      cv.dataset.enemyVectors = String(drawnEnemyVectors);
+    };
+
+    const rerenderKeepFocus = () => {
+      const prev = this._isRerenderingModal;
+      this._isRerenderingModal = true;
+      try { render(); } finally { this._isRerenderingModal = prev; }
     };
 
     const render = () => {
       const en = getLang() === 'en';
+      const avail = getPlanAvail();
+      const isPlanning = !!(planSession && planSession.planning);
+      const planBtnDisabled = !isPlanning && !avail.ok;
+      const planBtnLabel = isPlanning
+        ? i18nT('wm.plan.exit', '退出规划')
+        : i18nT('wm.plan.open', '规划路线');
+      const planBtnSpec = planReasonSpec(avail.reason, false);
+      const planBtnTitle = planBtnDisabled ? i18nT(planBtnSpec.key, planBtnSpec.fallback) : planBtnLabel;
+      const planToggleHtml = avail.visible
+        ? `<button type="button" id="btn-wm-plan" class="wm-pill wm-plan-toggle ${isPlanning ? 'active' : ''}" aria-pressed="${isPlanning ? 'true' : 'false'}" aria-label="${escHtmlUi(planBtnTitle)}" title="${escHtmlUi(planBtnTitle)}"${planBtnDisabled ? ' disabled' : ''}>🧭 ${escHtmlUi(planBtnLabel)}</button>`
+        : '';
+      const canGo = !!(isPlanning && planSession.plan?.ok);
+      const goBtnHtml = canGo
+        ? `<button type="button" id="btn-wm-plan-go" class="btn-gold btn-primary"${planSession.submitted ? ' disabled' : ''}>${escHtmlUi(i18nT('wm.plan.go', '按此路线出发'))}</button>`
+        : '';
       const waypoints = buildWaypoints(en);
       const filters = [
         ['all', i18nT('wm.f.all', '全部标注'), null],
@@ -10268,7 +14693,7 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('map', 20)} ${i18nT('wm.title', '战略世界沙盘（点击任意处瞬移镜头）')}</div>
          <div class="wm-filters" role="tablist" aria-label="${i18nT('tab.atlasAria', '战略沙盘图层筛选')}">
-           ${filters.map(([k, lbl, cnt]) => `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}" data-wmf-lbl="${lbl}" aria-label="${lbl}${cnt != null ? ` (${cnt})` : ''}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${cnt != null ? `data-wmf-cnt="${cnt}"` : ''}>${lbl}${cnt != null ? ` <span class="wm-filter-cnt">(${cnt})</span>` : ''}</button>`).join('')}
+           ${filters.map(([k, lbl, cnt]) => `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}" data-wmf-lbl="${lbl}" aria-label="${lbl}${cnt != null ? ` (${cnt})` : ''}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${cnt != null ? `data-wmf-cnt="${cnt}"` : ''}>${lbl}${cnt != null ? ` <span class="wm-filter-cnt">(${cnt})</span>` : ''}</button>`).join('')}${planToggleHtml}
          </div>
          <div class="worldmap-grid">
            <div class="wm-atlas-wrap">
@@ -10314,13 +14739,60 @@ export class UI {
              </div>
            </div>
          </div>
-         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('wm.close', '关闭沙盘')}</button></div>`
+         <div class="modal-btns">${goBtnHtml}<button type="button" id="btn-close-modal" class="btn-gold">${i18nT('wm.close', '关闭沙盘')}</button></div>`
       );
       draw();
       updateHoverBar();
       $('btn-close-modal').onclick = () => this.closeModal();
+      const planBtn = $('btn-wm-plan');
+      if (planBtn) {
+        planBtn.onclick = () => {
+          if (planSession?.planning) {
+            planSession = null;
+          } else {
+            const curAvail = getPlanAvail();
+            if (!curAvail.ok) return;
+            planSession = {
+              planning: true,
+              pickingNext: false,
+              plan: null,
+              selected: 'direct',
+              nextStop: null,
+              statusMsg: null,
+              statusSpec: null,
+              submitted: false,
+            };
+          }
+          rerenderKeepFocus();
+        };
+      }
+      const goBtn = $('btn-wm-plan-go');
+      if (goBtn) {
+        goBtn.onclick = () => {
+          if (!planSession?.planning || !planSession.plan?.ok || planSession.submitted) return;
+          planSession.submitted = true;
+          goBtn.disabled = true;
+          let res = null;
+          try {
+            res = planner?.execute?.(planSession.plan, planSession.selected);
+          } catch (e) {
+            res = { ok: false, reason: 'changed' };
+          }
+          if (res?.ok) {
+            this.closeModal();
+            return;
+          }
+          planSession.plan = null;
+          planSession.nextStop = null;
+          planSession.pickingNext = false;
+          planSession.submitted = false;
+          setPlanStatus(res?.reason || 'blocked_mid', false);
+          this.toast(getPlanStatusText(), 'warn');
+          rerenderKeepFocus();
+        };
+      }
       this.els.modalBox.querySelectorAll('[data-wmf]').forEach(b => {
-        b.onclick = () => { filter = b.dataset.wmf; render(); };
+        b.onclick = () => { filter = b.dataset.wmf; rerenderKeepFocus(); };
       });
       this.els.modalBox.querySelectorAll('[data-wm-jump]').forEach(b => {
         b.onclick = () => {
@@ -10382,18 +14854,51 @@ export class UI {
           if (hoverTile && hoverTile.x === tx && hoverTile.y === ty) return;
           hoverTile = { x: tx, y: ty };
           draw();
-          updateHoverBar();
+          if (!planSession?.planning) updateHoverBar();
         };
         cv.onmouseleave = () => {
           delete cv.dataset.hoverTile;
           if (!hoverTile) return;
           hoverTile = null;
           draw();
-          updateHoverBar();
+          if (!planSession?.planning) updateHoverBar();
         };
         cv.onclick = e => {
           const hit = clientToAtlasTile(e.clientX, e.clientY);
           if (!hit) return;
+          if (planSession?.planning) {
+            if (planSession.submitted) return;
+            if (planSession.pickingNext && planSession.plan?.ok && planSession.plan.canPreviewNext) {
+              const res = planner?.evaluateNextStop?.(planSession.plan, hit.x, hit.y);
+              planSession.pickingNext = false;
+              if (res?.ok) {
+                planSession.nextStop = res;
+                planSession.statusMsg = null;
+                planSession.statusSpec = null;
+              } else {
+                planSession.nextStop = null;
+                setPlanStatus(res?.reason, true);
+              }
+              draw();
+              updateHoverBar();
+              return;
+            }
+            const res = planner?.buildOptions?.(hit.x, hit.y);
+            planSession.pickingNext = false;
+            planSession.nextStop = null;
+            planSession.submitted = false;
+            if (res?.ok) {
+              planSession.plan = res;
+              planSession.selected = 'direct';
+              planSession.statusMsg = null;
+              planSession.statusSpec = null;
+            } else {
+              planSession.plan = null;
+              setPlanStatus(res?.reason, false);
+            }
+            rerenderKeepFocus();
+            return;
+          }
           this.closeModal();
           onJumpTile?.(hit.x, hit.y);
         };
@@ -10589,58 +15094,49 @@ export class UI {
 
   // ---------- 经典 H3 弱怪外交招安 / 逃散交涉 ----------
   openDiplomacyOffer(obj, canJoin, onChoice) {
-    const en = getLang() === 'en';
-    const lead = obj.data.stacks?.[0];
-    const u = lead ? UNITS[lead.type] : null;
-    const uLbl = lead ? unitName(lead.type, u?.name || lead.type) : (en ? 'Monsters' : '野怪');
-    const total = (obj.data.stacks || []).reduce((s, x) => s + x.count, 0);
-    const halfGold = Math.round((obj.data.reward || 0) * 0.5);
-    const traits = lead ? (UNIT_TRAITS[lead.type] || []).map(tr => traitName(tr.id, tr.name)).join(' · ') : '';
-    const statStrip = u ? `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;padding:6px 10px;margin:0 0 10px;border-radius:8px;background:rgba(16,12,8,.72);border:1px solid rgba(182,146,74,.32);font-size:11.5px;color:var(--text-dim)">
-      <span>${en ? 'ATK' : '攻'} <b style="color:var(--text-hi)">${u.atk}</b></span>
-      <span>${en ? 'DEF' : '防'} <b style="color:var(--text-hi)">${u.def}</b></span>
-      <span>${en ? 'DMG' : '伤'} <b style="color:#fde047">${u.dmg[0]}-${u.dmg[1]}</b></span>
-      <span>${en ? 'HP' : '血'} <b class="dip-stat-hp" style="color:#86efac">${u.hp}</b></span>
-      <span>${en ? 'SPD' : '速'} <b style="color:#93c5fd">${u.spd}</b></span>
-      ${u.ranged ? `<span style="color:#67e8f9">🏹 ${en ? 'Ranged' : '远程'}</span>` : ''}
-      ${traits ? `<span style="color:#e9d5ff">✦ ${traits}</span>` : ''}
-    </div>` : '';
+    const lang = getLang();
+    const en = lang === 'en';
+    const dp = calcDiplomacyPreview(obj, canJoin, lang);
+    const lead = obj?.data?.stacks?.[0];
+    const opt1Id = dp.canJoin ? 'dip-join' : 'dip-flee';
+    const opt1Cls = dp.canJoin ? 'is-gold' : 'is-sky';
+    const opt1Aria = `1. ${dp.option1.action} — ${dp.option1.gain} · ${dp.option1.tradeoff}`;
+    const opt2Aria = `2. ${dp.option2.action} — ${dp.option2.gain} · ${dp.option2.risk}`;
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb">${lead ? unitBadge(lead.type, 34) : icon('crown', 24)}</div>
-         <div class="modal-title" style="margin-bottom:3px">${en ? 'Enemies Cower in Awe!' : '敌军闻风丧胆！'}</div>
-         <div class="modal-res" style="margin:0">${en
-           ? `Awe-struck by your mighty legion, <b>${uLbl} ×${total}</b> wish to ${canJoin ? 'lay down arms and join your banner' : 'drop their gold and flee in terror'}!`
-           : `这支 <b>${u?.name || '野怪'} x${total}</b> 见你军容鼎盛，愿${canJoin ? '放下武器归顺麾下' : '丢弃部分财宝望风而逃'}！`}</div>
+         <div class="modal-title ev-modal-title">${escHtmlUi(en ? 'Enemies Cower in Awe!' : '敌军闻风丧胆！')}</div>
+         <div class="modal-res ev-story-line">${escHtmlUi(dp.subtitle)}</div>
        </div>
-       ${statStrip}
-       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.diplomacyAria', '外交交涉抉择')}">
-         ${canJoin ? `
-           <div class="skill-card choice-card is-gold" id="dip-join" role="tab" tabindex="0" data-dip-num="1" aria-label="${en ? `Recruit ${uLbl} ×${lead.count} + ${halfGold} Gold` : `招安归顺：${u?.name} ×${lead.count} + ${halfGold} 金`}">
-             <div class="choice-card-orb is-gold">${icon('hero', 20)}</div>
-             <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Recruit Army' : '招安归顺'}</div>
-             <div class="choice-reward-pill is-gold">✦ ${en ? `Join ${uLbl} ×${lead.count} + ${halfGold} Gold` : `收编 ${u?.name} ×${lead.count} + ${halfGold} 金`}</div>
-             <div class="skill-desc">${en ? `Recruit <b>${uLbl} ×${lead.count}</b> without bloodshed and claim ${halfGold} Gold!` : `不费一兵一卒收编 <b>${u?.name} x${lead.count}</b> 加入军团，并获得 ${halfGold} 金币！`}</div>
-           </div>` : `
-           <div class="skill-card choice-card is-sky" id="dip-flee" role="tab" tabindex="0" data-dip-num="1" aria-label="${en ? `Let Them Flee: +${halfGold} Gold` : `放任逃散：+${halfGold} 金币`}">
-             <div class="choice-card-orb is-sky">${icon('move', 20)}</div>
-             <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Let Them Flee' : '放任逃散'}</div>
-             <div class="choice-reward-pill is-sky">💰 ${en ? `Bloodless Loot +${halfGold} Gold` : `免战拾取 +${halfGold} 金币`}</div>
-             <div class="skill-desc">${en ? `Clear the tile without combat and collect <b>+${halfGold} Gold</b> left behind` : `免战清空该地敌军，捡取其遗落的 <b>+${halfGold} 金币</b>`}</div>
-           </div>`}
-         <div class="skill-card choice-card is-crimson" id="dip-fight" role="tab" tabindex="0" data-dip-num="2" aria-label="${en ? `Show No Mercy · Fight for full EXP and ${obj.data.reward || 0} Gold` : `决不姑息·开战：全额经验 + ${obj.data.reward || 0} 金币`}">
-           <div class="choice-card-orb is-crimson">${icon('sword', 20)}</div>
-           <div class="skill-name"><kbd class="sp-key">2</kbd>${en ? 'Show No Mercy · Fight' : '决不姑息·开战'}</div>
-           <div class="choice-reward-pill is-crimson">⚔ ${en ? `Full EXP + ${obj.data.reward || 0} Gold` : `全额经验 + ${obj.data.reward || 0} 金币`}</div>
-           <div class="skill-desc">${en ? `Engage immediately for full Hero EXP and <b>${obj.data.reward || 0} Gold</b> loot` : `立即展开战斗，赢取全部经验值与 <b>${obj.data.reward || 0} 金币</b> 战利品`}</div>
+       <div class="skill-cards dip-choice-grid" role="tablist" data-kbd-mode="focus" aria-label="${escHtmlUi(i18nT('tab.diplomacyAria', '外交交涉抉择'))}">
+         <div class="skill-card choice-card dip-choice-card ${opt1Cls}" id="${opt1Id}" role="tab" tabindex="0" data-dip-num="1" aria-label="${escHtmlUi(opt1Aria)}">
+           <div class="skill-name"><kbd class="sp-key">1</kbd><span class="ev-action-txt">${escHtmlUi(dp.option1.action)}</span></div>
+           <div class="ev-gain-line">${escHtmlUi(dp.option1.gain)}</div>
+           <div class="ev-cost-line is-cost">${escHtmlUi(dp.option1.tradeoff)}</div>
          </div>
-       </div>`
+         <div class="skill-card choice-card dip-choice-card is-crimson" id="dip-fight" role="tab" tabindex="0" data-dip-num="2" aria-label="${escHtmlUi(opt2Aria)}">
+           <div class="skill-name"><kbd class="sp-key">2</kbd><span class="ev-action-txt">${escHtmlUi(dp.option2.action)}</span></div>
+           <div class="ev-gain-line">${escHtmlUi(dp.option2.gain)}</div>
+           <div class="ev-risk-line">${escHtmlUi(dp.option2.risk)}</div>
+         </div>
+       </div>
+       <div class="modal-key-hint">${escHtmlUi(formatChoiceKeyHint(2, lang))}</div>`
     );
+    let picked = false;
+    const fire = (choice) => {
+      if (picked) return;
+      picked = true;
+      playRichSfx('ui_tab');
+      this.closeModal();
+      onChoice(choice);
+    };
     const bj = $('dip-join');
-    if (bj) bj.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('join'); };
+    if (bj) bj.onclick = () => fire('join');
     const bf = $('dip-flee');
-    if (bf) bf.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('flee'); };
-    $('dip-fight').onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('fight'); };
+    if (bf) bf.onclick = () => fire('flee');
+    const bk = $('dip-fight');
+    if (bk) bk.onclick = () => fire('fight');
+    this._bindMandatoryChoiceEsc('.skill-card:not(.disabled)', 2);
     this._modalRerender = () => this.openDiplomacyOffer(obj, canJoin, onChoice);
   }
 
@@ -10677,18 +15173,55 @@ export class UI {
         return `<div class="panel-box">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
             ${heroPortrait(h.classId, 34)}
-            <div><b style="color:var(--gold)">${hDisp} Lv.${h.level}</b><div style="font-size:11px;color:var(--text-dim)">${en ? `ATK ${h.atk} DEF ${h.def} MP ${h.mp}/${h.mpMax} · ` : `攻${h.atk} 防${h.def} 魔${h.mp}/${h.mpMax} · `}<b style="color:#fde68a">⚔ ${en ? 'Power ' : '战力 '}${calcArmyPower(h.army)}</b></div></div>
+            <div><b style="color:var(--gold)">${hDisp} Lv.${h.level}</b><div style="font-size:11px;color:var(--text-dim)">${en ? `ATK ${h.atk} DEF ${h.def} MP ${h.mp}/${h.mpMax} · ` : `攻${h.atk} 防${h.def} 魔${h.mp}/${h.mpMax} · `}<b style="color:#fde68a">⚔ ${en ? 'Power ' : '战力 '}${evalArmyPower(h.army)}</b></div></div>
           </div>
           <h3>${en ? 'Army Stacks' : '部队编组'}</h3>${armyRows}
           <h3 style="margin-top:10px">${en ? 'Equipped Relics' : '随身宝物'}</h3>${artRows}
         </div>`;
       };
+      const hADisp = en ? heroShortName(hA) : (hA.name || '英雄').split(' · ')[0];
+      const hBDisp = en ? heroShortName(hB) : (hB.name || '英雄').split(' · ')[0];
+      const planA = planHeroRally(hA, hB);
+      const planB = planHeroRally(hB, hA);
+      const rallyTip = escHtmlUi(i18nT('army.btn.rallyTip', '跨双英雄合并去重，前 7 强栈归主将并智能匹配阵型，副将保留最弱护卫栈'));
+      const rallyBarHtml = `<div class="ex-rally-bar">
+        <button type="button" id="btn-ex-rally-a" class="btn-gold btn-sm" ${planA.ok ? '' : 'disabled'} title="${rallyTip}">${i18nT('army.btn.rallyTo', '⚔ 主力集结至{hero}').replace('{hero}', hADisp)}</button>
+        <button type="button" id="btn-ex-rally-b" class="btn-gold btn-sm" ${planB.ok ? '' : 'disabled'} title="${rallyTip}">${i18nT('army.btn.rallyTo', '⚔ 主力集结至{hero}').replace('{hero}', hBDisp)}</button>
+      </div>`;
       this.openModal(
         `<div class="modal-title">${icon('hero', 20)} ${en ? 'Hero Meeting · Army & Relic Exchange' : '英雄会师 · 部队与宝物交接'}</div>
+         ${rallyBarHtml}
          <div class="hero-sheet-grid">${renderCol(hA, hB, 'a')}${renderCol(hB, hA, 'b')}</div>
          <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${en ? 'Finish Exchange' : '完成交接'}</button></div>`
       );
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
+      const rerenderKeepFocus = () => {
+        const prev = this._isRerenderingModal;
+        this._isRerenderingModal = true;
+        try { render(); } finally { this._isRerenderingModal = prev; }
+      };
+      const doRally = (target, other) => {
+        const res = planHeroRally(target, other);
+        if (!res.ok) return;
+        target.army = res.mainArmy;
+        target.formation = res.mainFormation;
+        other.army = res.subArmy;
+        const tDisp = en ? heroShortName(target) : (target.name || '英雄').split(' · ')[0];
+        playRichSfx('formation');
+        this.toast(
+          i18nT('army.toast.rallyDone', '⚔ 主力已集结至【{hero}】（战力 {p0}→{p1}）')
+            .replace('{hero}', tDisp)
+            .replace('{p0}', String(res.beforePower))
+            .replace('{p1}', String(res.afterPower)),
+          'good'
+        );
+        onChange();
+        rerenderKeepFocus();
+      };
+      const rallyABtn = $('btn-ex-rally-a');
+      if (rallyABtn) rallyABtn.onclick = () => doRally(hA, hB);
+      const rallyBBtn = $('btn-ex-rally-b');
+      if (rallyBBtn) rallyBBtn.onclick = () => doRally(hB, hA);
       this.els.modalBox.querySelectorAll('[data-ex-army]').forEach(btn => {
         btn.onclick = () => {
           const [side, idxStr] = btn.dataset.exArmy.split(':');
@@ -10701,14 +15234,15 @@ export class UI {
           src.army.splice(idx, 1);
           if (ex) ex.count += st.count; else dst.army.push(st);
           playRichSfx('ui_tab');
-          onChange(); render();
+          onChange();
+          rerenderKeepFocus();
         };
       });
       this.els.modalBox.querySelectorAll('[data-ex-art]').forEach(btn => {
         btn.onclick = () => {
           const [side, idxStr] = btn.dataset.exArt.split(':');
           onChange('transferArtifact', side === 'a' ? hA : hB, side === 'a' ? hB : hA, Number(idxStr));
-          render();
+          rerenderKeepFocus();
         };
       });
       this._modalRerender = render;
@@ -10817,7 +15351,7 @@ export class UI {
 
   // ---------- 设置与多槽位存档（典藏版分组面板 + 全量中英双语即时热切换 + 智能画质与性能 HUD） ----------
   openSettings(opts) {
-    const { muted, getMuted, quality, volumes, getVolumes: getLiveVolumes, dayLocked, uiScale, colorblind, ironman, perfHud, perfHudEnabled, getPerfHud, slots, getSlots, flashSlot, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onTogglePerfHud, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange, onOpenHeroSheet, onOpenKingdom, onOpenCodex, onOpenAchievements } = opts;
+    const { muted, getMuted, quality, volumes, getVolumes: getLiveVolumes, dayLocked, uiScale, colorblind, ironman, perfHud, perfHudEnabled, getPerfHud, slots, getSlots, flashSlot, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onTogglePerfHud, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange, onOpenHeroSheet, onOpenKingdom, onOpenCodex, onOpenAchievements, offlineState, getOfflineState, onPrepareOffline, onCheckOffline } = opts;
     const quickLinks = [
       { id: 'set-quick-hero', label: i18nT('set.quick.hero', '英雄'), ico: 'hero', fn: onOpenHeroSheet },
       { id: 'set-quick-kingdom', label: i18nT('set.quick.kingdom', '王国'), ico: 'crown', fn: onOpenKingdom },
@@ -10910,6 +15444,25 @@ export class UI {
         .replace('{tris}', trisK);
     };
     const initPerfSummary = buildPerfSummaryText();
+    const hasOffline = !!(offlineState || typeof getOfflineState === 'function' || typeof onPrepareOffline === 'function' || typeof onCheckOffline === 'function');
+    const initOfflineSnapshot = hasOffline ? (typeof getOfflineState === 'function' ? getOfflineState() : offlineState) : null;
+    const offSt = hasOffline ? formatOfflineUiState(initOfflineSnapshot) : null;
+    const offlineHtml = hasOffline
+      ? `<div id="set-offline-panel" class="panel-box set-group-panel set-offline-panel" data-set-group="offline" data-offline-status="${offSt.status}">
+           <h3>📦 ${escHtmlUi(i18nT('set.grp.offline', '离线游玩与缓存自检'))}</h3>
+           <div class="set-offline-row">
+             <div class="set-offline-meta">
+               <div class="set-offline-head"><span class="set-offline-lbl">${escHtmlUi(i18nT('set.offline.status', '离线核心状态'))}</span><span id="set-offline-badge" class="set-offline-badge is-${offSt.status}">${escHtmlUi(offSt.badgeText)}</span></div>
+               <div id="set-offline-detail" class="set-offline-detail" role="status" aria-live="polite">${escHtmlUi(offSt.detailText)}</div>
+               <div id="set-offline-opt" class="set-offline-opt">${escHtmlUi(i18nT('set.offline.optNote', '音乐、音效与在线字体为可选，不计入核心就绪'))}</div>
+             </div>
+             <div class="set-offline-actions">
+               <button type="button" id="btn-offline-prepare" class="btn-gold btn-sm"${offSt.isBusy ? ' disabled aria-busy="true"' : ''}>${escHtmlUi(offSt.prepareLabel)}</button>
+               <button type="button" id="btn-offline-recheck" class="btn-gold btn-sm"${offSt.isBusy ? ' disabled' : ''}>${escHtmlUi(i18nT('set.offline.recheck', '自检'))}</button>
+             </div>
+           </div>
+         </div>`
+      : '';
 
     this.openModal(
       `<div class="modal-title">${icon('gear', 20)} ${i18nT('set.title', '系统设置')}</div>
@@ -10988,6 +15541,7 @@ export class UI {
              <input type="file" id="set-import-file" accept="application/json,.json" hidden>
            </div>
          </div>
+         ${offlineHtml}
        </div>
        <div style="text-align:center;font-size:11px;color:var(--text-dim);margin-top:8px;letter-spacing:.4px">
          ${en
@@ -11099,8 +15653,10 @@ export class UI {
         setLang(btn.dataset.lang);
         this.syncStartProgressTooltips();
         this.renderStartPickers();
+        this.syncStartSaveBrief?.();
+        this.syncStartSaveArchiveBtn?.();
         if (onLangChange) onLangChange();
-        else this.openSettings({ ...opts, muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, perfHud: curPerfHud, flashSlot: null });
+        else this.openSettings({ ...opts, muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, perfHud: curPerfHud, offlineState: typeof getOfflineState === 'function' ? getOfflineState() : offlineState, flashSlot: null });
       };
     });
     this._modalRerender = () => this.openSettings({
@@ -11112,6 +15668,7 @@ export class UI {
       quality: curQ,
       uiScale: (typeof document !== 'undefined' && document.documentElement?.dataset?.uiScale) || curSc,
       perfHud: curPerfHud,
+      offlineState: typeof getOfflineState === 'function' ? getOfflineState() : offlineState,
       flashSlot: null,
     });
     this.els.modalBox.querySelectorAll('[data-slot-save]').forEach(btn => {
@@ -11120,13 +15677,37 @@ export class UI {
         const ok = onSaveSlot?.(sNum);
         playRichSfx('ui_tab');
         if (ok !== false && typeof getSlots === 'function') {
-          this.openSettings({ ...opts, slots: getSlots(), muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: sNum });
+          this.openSettings({ ...opts, slots: getSlots(), muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, offlineState: typeof getOfflineState === 'function' ? getOfflineState() : offlineState, flashSlot: sNum });
         }
       };
     });
     this.els.modalBox.querySelectorAll('[data-slot-load]').forEach(btn => {
       btn.onclick = () => { onLoadSlot?.(Number(btn.dataset.slotLoad)); this.closeModal(); };
     });
+    const runOfflineAction = (fn) => {
+      if (typeof fn !== 'function') return;
+      const recover = () => {
+        let curSnap = null;
+        try {
+          curSnap = typeof getOfflineState === 'function' ? getOfflineState() : offlineState;
+        } catch (e) {
+          curSnap = null;
+        }
+        const nextSnap = (curSnap && curSnap.status !== 'preparing')
+          ? curSnap
+          : { ...(curSnap || {}), status: 'missing', phase: 'noCache' };
+        this.updateOfflineSection(nextSnap);
+      };
+      try {
+        Promise.resolve(fn()).catch(recover);
+      } catch (e) {
+        recover();
+      }
+    };
+    const offlinePrepBtn = $('btn-offline-prepare');
+    if (offlinePrepBtn) offlinePrepBtn.onclick = () => runOfflineAction(onPrepareOffline);
+    const offlineCheckBtn = $('btn-offline-recheck');
+    if (offlineCheckBtn) offlineCheckBtn.onclick = () => runOfflineAction(onCheckOffline);
 
     $('set-export').onclick = () => {
       if (onExport) {
@@ -11152,11 +15733,7 @@ export class UI {
       reader.onload = () => {
         if (onImport) {
           const ok = onImport(reader.result);
-          if (ok) {
-            this.toast(en ? 'Save imported — reload to apply' : '存档已导入，刷新生效', 'good');
-            clearTimeout(this._importCloseTimer);
-            this._importCloseTimer = setTimeout(() => { this._importCloseTimer = null; this.closeModal(); }, 800);
-          }
+          if (ok) this.closeModal();
         }
       };
       reader.readAsText(file);
@@ -11920,26 +16497,59 @@ export class UI {
         <span class="br-rib-dot" aria-hidden="true">·</span>
         <span class="br-rib-seg is-medal ${summary.flawless ? 'is-flawless' : 'is-win'}">🎖 ${summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')}</span>
       </div>` : '';
+      const nextRec = summary?.nextReplay;
+      let restartBtnLabel = en ? 'New Campaign' : '重新开始';
+      let nextRecHtml = '';
+      if (nextRec && typeof nextRec === 'object') {
+        const realIds = ['classic', 'twin_crowns', 'ashen', 'skirmish'];
+        const clearedSc = (getProfile() || {}).clearedScenarios || {};
+        const doneCount = Number.isFinite(Number(nextRec.done))
+          ? Number(nextRec.done)
+          : realIds.filter(id => !!clearedSc[id]).length;
+        if (nextRec.kind === 'scenario') {
+          const scKey = nextRec.scenario && Object.prototype.hasOwnProperty.call(SCENARIOS, nextRec.scenario) ? nextRec.scenario : 'classic';
+          const hcKey = nextRec.heroClass && Object.prototype.hasOwnProperty.call(HERO_CLASSES, nextRec.heroClass) ? nextRec.heroClass : 'paladin';
+          const scLabel = i18nT('scen.' + scKey, SCENARIOS[scKey]?.name || scKey);
+          const hcFallback = HERO_CLASSES[hcKey]?.name?.split(' · ')?.[1] || HERO_CLASSES[hcKey]?.title || hcKey;
+          const hcLabel = i18nT('clstag.' + hcKey, hcFallback);
+          restartBtnLabel = i18nT('cg.restartScen', en ? '⚔ Play {scen} ({hero})' : '⚔ 挑战《{scen}》（{hero}）')
+            .replaceAll('{scen}', scLabel)
+            .replaceAll('{hero}', hcLabel);
+          const recTxt = i18nT('cg.nextRecScen', en ? '🎯 Next Goal: Conquer [{scen}] (Realms {done}/4)' : '🎯 下一战推荐：征服《{scen}》（大陆皇冠 {done}/4）')
+            .replaceAll('{scen}', scLabel)
+            .replaceAll('{done}', String(doneCount));
+          nextRecHtml = `<div class="cg-next-rec">${escHtmlUi(recTxt)}</div>`;
+        } else if (nextRec.kind === 'hard') {
+          restartBtnLabel = i18nT('cg.restartHard', en ? '🔥 New Hard Campaign' : '🔥 进阶【困难】新征程');
+          const recTxt = i18nT('cg.nextRecHard', en ? '🎯 Next Goal: Conquer [Hard] Difficulty (Realms 4/4)' : '🎯 下一战推荐：进阶【困难】难度（大陆皇冠 4/4）');
+          nextRecHtml = `<div class="cg-next-rec">${escHtmlUi(recTxt)}</div>`;
+        } else if (nextRec.kind === 'dragon_fury') {
+          restartBtnLabel = i18nT('cg.restartDragon', en ? '⚡ Dragon Fury Run' : '⚡ 挑战【巨龙狂潮】');
+          const recTxt = i18nT('cg.nextRecDragon', en ? '🎯 Next Goal: Beat [Dragon Fury] Mutator (Realms 4/4)' : '🎯 下一战推荐：挑战【巨龙狂潮】词条（大陆皇冠 4/4）');
+          nextRecHtml = `<div class="cg-next-rec">${escHtmlUi(recTxt)}</div>`;
+        }
+      }
       this.openModal(
         `<canvas id="cg-canvas"></canvas>
          <div class="cg-content">
            <div class="cg-title">${en ? 'VICTORY' : '胜 利'}</div>
            <div class="cg-sub">${epTxt}</div>
            ${sumRibbon}
-           <div class="cg-stats">${statsHtml}</div>
+           <div class="cg-stats">${statsHtml}${nextRecHtml}</div>
            <div class="modal-btns">
              ${onNextChapter ? `<button type="button" id="btn-cg-next-ch" class="btn-gold btn-primary">${en ? '⚔ Next Chapter (Carry Hero)' : '⚔ 进军下一章（继承英雄）'}</button>` : ''}
-             <button id="btn-cg-copy" class="btn-gold" type="button">${copied ? (en ? '✔ Copied' : '✔ 已复制战报') : `📋 ${en ? 'Copy Chronicle' : '复制通关战报'}`}</button>
-             <button type="button" id="btn-cg-continue" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">${en ? 'Continue Roaming' : '继续漫游'}</button>
-             <button type="button" id="btn-cg-restart" class="btn-gold">${en ? 'New Campaign' : '重新开始'}</button>
+             <button type="button" id="btn-cg-continue" class="btn-gold ${onNextChapter ? 'cg-btn-secondary' : 'btn-primary'}">${en ? 'Continue Roaming' : '继续漫游'}</button>
+             <button id="btn-cg-copy" class="btn-gold cg-btn-secondary" type="button">${copied ? (en ? '✔ Copied' : '✔ 已复制战报') : `📋 ${en ? 'Copy Chronicle' : '复制通关战报'}`}</button>
+             <button type="button" id="btn-cg-restart" class="btn-gold cg-btn-secondary">${escHtmlUi(restartBtnLabel)}</button>
            </div>
            <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>
          </div>`
       );
       $('btn-cg-copy').onclick = () => {
         const plain = `${en ? '[HoMM 3D · Grand Victory] ' : '【英雄无敌3D · 史诗凯旋】'}${epTxt} | ${String(statsHtml || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
+        const shareTxt = formatVictoryShareText(summary, { en, fallbackText: plain });
         const cgb = $('btn-cg-copy');
-        this.copyTextSafe(plain, {
+        this.copyTextSafe(shareTxt, {
           btn: cgb,
           onSuccess: () => {
             playRichSfx('ui_tab');
@@ -11950,7 +16560,7 @@ export class UI {
           onRevert: () => { copied = false; },
         });
       };
-      $('btn-cg-restart').onclick = onRestart;
+      $('btn-cg-restart').onclick = () => { this.stopConfetti(); this.closeModal(); onRestart?.(); };
       $('btn-cg-continue').onclick = () => { this.stopConfetti(); this.closeModal(); onContinue?.(); };
       if (onNextChapter) $('btn-cg-next-ch').onclick = () => { this.stopConfetti(); this.closeModal(); onNextChapter(); };
       this._modalRerender = render;
@@ -11961,7 +16571,7 @@ export class UI {
   }
   runConfetti() {
     this.stopConfetti();
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    if (isReducedMotion()) return;
     const cv = $('cg-canvas');
     if (!cv) return;
     const lowPerf = typeof document !== 'undefined' && document.body?.classList?.contains('perf-low');
@@ -12014,7 +16624,7 @@ export class UI {
   }
 
   // ---------- 结算画面 ----------
-  showEnd(win, stats, onRestart, onContinue, onRetry = null, summary = null) {
+  showEnd(win, stats, onRestart, onContinue, onRetry = null, summary = null, onBackToMap = null) {
     let copied = false;
     const render = () => {
       const en = getLang() === 'en';
@@ -12027,6 +16637,18 @@ export class UI {
         <span class="br-rib-dot" aria-hidden="true">·</span>
         <span class="br-rib-seg is-medal ${win ? (summary.flawless ? 'is-flawless' : 'is-win') : 'is-lose'}">🎖 ${win ? (summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')) : i18nT('br.ribbonDefiant', '虽败犹荣')}</span>
       </div>` : '';
+      const hasBack = !win && !!onBackToMap;
+      const retryLabel = hasBack
+        ? escHtmlUi(i18nT('end.retryShort', '⚔ 再战本场'))
+        : (en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗');
+      const restartPrimary = !hasBack && !(!win && onRetry) && !(win && onContinue);
+      const endKeyHint = win && onContinue
+        ? i18nT('modal.returnMapHint', '按回车或空格键返回大地图')
+        : (hasBack
+            ? i18nT('modal.defeatBackHint', '按回车或 ESC 退回战前地图')
+            : (!win && onRetry
+                ? i18nT('modal.retryHint', '按回车键重战本场')
+                : i18nT('modal.restartHint', '按回车键重新启程')));
       this.openModal(
         `<div class="br-crest-head ${win ? 'win' : 'lose'}">
            <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 28)}</div>
@@ -12035,18 +16657,20 @@ export class UI {
          ${sumRibbon}
          <div class="end-stats">${statsHtml}</div>
          <div class="modal-btns">
-           ${!win && onRetry ? `<button type="button" id="btn-retry-battle" class="btn-gold btn-primary">${en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗'}</button>` : ''}
+           ${hasBack ? `<button type="button" id="btn-back-prebattle" class="btn-gold btn-primary">${escHtmlUi(i18nT('end.backPrebattle', '↩ 退回战前地图'))}</button>` : ''}
+           ${!win && onRetry ? `<button type="button" id="btn-retry-battle" class="btn-gold${hasBack ? '' : ' btn-primary'}">${retryLabel}</button>` : ''}
            ${win ? `<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="${en ? 'Copy victory honor summary to clipboard' : '复制本局通关荣誉评分与战绩卡片'}">${copied ? (en ? '✔ Copied' : '✔ 已复制') : `📋 ${en ? 'Copy Summary' : '复制战绩'}`}</button>` : ''}
            ${win && onContinue ? `<button type="button" id="btn-continue" class="btn-gold btn-primary">${en ? 'Continue Roaming' : '继续漫游'}</button>` : ''}
-           <button type="button" id="btn-restart" class="btn-gold ${(!win && onRetry) || (win && onContinue) ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
+           <button type="button" id="btn-restart" class="btn-gold${restartPrimary ? ' btn-primary' : ''}">${en ? 'New Campaign' : '重新开始'}</button>
          </div>
-         <div class="modal-key-hint">${win && onContinue ? i18nT('modal.returnMapHint', '按回车或空格键返回大地图') : (!win && onRetry ? i18nT('modal.retryHint', '按回车键重战本场 · ESC 关闭') : i18nT('modal.restartHint', '按回车键重新启程 · ESC 关闭'))}</div>`
+         <div class="modal-key-hint">${endKeyHint}</div>`
       );
       const ceBtn = $('btn-copy-end');
       if (ceBtn) ceBtn.onclick = () => {
         const plain = (statsHtml || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').trim();
         const txt = `${en ? '🏆 [HoMM 3D · Age of Thrones — Campaign Victory]' : '🏆【英雄无敌 3D · 王座纪元 — 战役通关荣誉战绩】'}\n${plain}`;
-        this.copyTextSafe(txt, {
+        const shareTxt = formatVictoryShareText(summary, { en, fallbackText: txt });
+        this.copyTextSafe(shareTxt, {
           btn: ceBtn,
           onSuccess: () => {
             playRichSfx('ui_tab');
@@ -12057,15 +16681,32 @@ export class UI {
           onRevert: () => { copied = false; },
         });
       };
-      $('btn-restart').onclick = onRestart;
-      if (win && onContinue) $('btn-continue').onclick = () => { this.closeModal(); onContinue(); };
-      if (!win && onRetry) $('btn-retry-battle').onclick = () => { this.closeModal(); onRetry(); };
+      const restartBtn = $('btn-restart');
+      if (restartBtn) restartBtn.onclick = () => { this.closeModal(); onRestart?.(); };
+      const contBtn = $('btn-continue');
+      if (win && onContinue && contBtn) contBtn.onclick = () => { this.closeModal(); onContinue(); };
+      const backBtn = $('btn-back-prebattle');
+      if (hasBack && backBtn) backBtn.onclick = () => { this.closeModal(); onBackToMap(); };
+      const retryBtn = $('btn-retry-battle');
+      if (!win && onRetry && retryBtn) retryBtn.onclick = () => { this.closeModal(); onRetry(); };
       this._modalRerender = render;
-      this._modalOnEsc = () => {
-        this.closeModal();
-        if (win && onContinue) onContinue();
-        else onRestart?.();
+      const onEsc = () => {
+        if (win && onContinue) {
+          this.closeModal();
+          onContinue();
+          return;
+        }
+        if (hasBack) {
+          this.closeModal();
+          onBackToMap();
+          return;
+        }
+        this._modalOnEsc = onEsc;
+        const rb = $('btn-restart');
+        try { rb?.focus?.({ preventScroll: true }); } catch (e) {}
+        return false;
       };
+      this._modalOnEsc = onEsc;
     };
     render();
   }
